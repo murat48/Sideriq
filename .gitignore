@@ -13,3 +13,4 @@ out/
 artifacts/
 cache/
 typechain-types/
+.secrets/

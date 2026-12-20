@@ -1,0 +1,19 @@
+{
+  "name": "sideriq",
+  "private": true,
+  "description": "SIDERIQ — omnichain trading and RWA derivatives with ML-DSA account authorization, built on Stellar.",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["packages/*", "apps/*", "contracts/evm"],
+  "scripts": {
+    "test": "npm run test:contracts && npm run test:sdk && npm run test:evm",
+    "test:contracts": "cd contracts/stellar && cargo test --workspace && cd ../stellar-lz && cargo test --workspace",
+    "test:sdk": "npm -w @sideriq/sdk test",
+    "test:evm": "npm -w @sideriq/evm test",
+    "build:contracts": "cd contracts/stellar && stellar contract build && cd ../stellar-lz && stellar contract build --package sideriq-gateway",
+    "deploy:testnet": "./scripts/deploy-testnet.sh",
+    "seed:testnet": "./scripts/seed-testnet.sh",
+    "demo": "npm -w @sideriq/web run dev",
+    "build": "npm -w @sideriq/sdk run build && npm -w @sideriq/web run build"
+  }
+}

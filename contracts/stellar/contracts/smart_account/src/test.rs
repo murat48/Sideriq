@@ -313,3 +313,23 @@ fn e2e_rotation_revokes_old_key() {
     assert_eq!(c.usd.balance(&c.engine), u(1));
     let _ = S7;
 }
+
+/// Cross-implementation vector: packages/sdk/test/sdk.test.ts asserts the same bytes.
+#[test]
+fn signed_message_test_vector() {
+    let env = Env::default();
+    let acct = Address::from_str(&env, "CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V");
+    let payload = BytesN::from_array(&env, &[9u8; 32]);
+    let m = signed_message(&env, &payload, &acct);
+    let mut buf = std::vec![0u8; m.len() as usize];
+    m.copy_into_slice(&mut buf);
+    let hex: std::string::String = buf.iter().map(|b| std::format!("{:02x}", b)).collect();
+    assert_eq!(
+        hex,
+        "0909090909090909090909090909090909090909090909090909090909090909\
+         0000001200000001\
+         94c311f9c3d370df85460a1ea895fd2bc3adff7a181327b666da29539174a2cf"
+            .replace(' ', ""),
+        "{hex}"
+    );
+}

@@ -1,0 +1,28 @@
+[
+  {
+    "at": "2026-12-20T20:05:16Z",
+    "kind": "protected_buy_g_account",
+    "tx": "ad89dc93bb4a18e6a59f4654142b56394de729fb78e27198905b95620956f442",
+    "order_id": 1,
+    "option_position": 1,
+    "spent_testusd": "1000",
+    "received_tgold": "0.2555756",
+    "premium_testusd": "12",
+    "note": "spot leg + option leg in one transaction"
+  },
+  {
+    "at": "2026-12-20T20:19:37.523Z",
+    "kind": "mldsa_protected_buy",
+    "tx": "9214669e9eeabbe103065c753eecc01b316d6d44b3128c3c54a27270afa9a199",
+    "smart_account": "CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2",
+    "offer_id": "2",
+    "rejected_tampered": true,
+    "rejected_wrong_key": true
+  },
+  {
+    "at": "2026-12-20T20:19:38.674Z",
+    "kind": "mldsa_policy_rejection",
+    "rejected": true,
+    "detail": "HostError: Error(Auth, InvalidAction)"
+  }
+]
