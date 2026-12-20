@@ -1,0 +1,25 @@
+import deployments from "../../../deployments/testnet.json";
+
+export const NETWORK = "testnet" as const;
+export const RPC_URL = process.env.NEXT_PUBLIC_STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
+export const PASSPHRASE = process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015";
+export const EXPLORER = "https://stellar.expert/explorer/testnet";
+
+/** Contract addresses written by scripts/deploy-testnet.sh. Public data only. */
+export const D = deployments as Record<string, string>;
+
+export const SMART_ACCOUNT_WASM_HASH = "79ddf3d65f1cdc9f793d0182a76bd077e2319cf1594f03a412484e2097f8b86b";
+
+export const LZ = {
+  stellar: { eid: 40600, endpoint: D.lz_endpoint, gateway: D.gateway },
+  arbitrumSepolia: { eid: 40231, endpoint: "0x6EDCE65403992e310A62460808c4b910D972f10f" },
+};
+
+export const TOKENS: Record<string, { symbol: string; decimals: number; label: string }> = {
+  [D.testusd]: { symbol: "TESTUSD", decimals: 7, label: "Test settlement token (not USDT0, no value)" },
+  [D.tgold]: { symbol: "TGOLD", decimals: 7, label: "Test gold token, 1 unit = 1 oz FIXTURE (no backing)" },
+};
+
+export const txUrl = (h: string) => `${EXPLORER}/tx/${h}`;
+export const contractUrl = (c: string) => `${EXPLORER}/contract/${c}`;
+export const accountUrl = (a: string) => (a.startsWith("C") ? contractUrl(a) : `${EXPLORER}/account/${a}`);

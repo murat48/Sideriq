@@ -3,8 +3,14 @@
   "private": true,
   "description": "SIDERIQ — omnichain trading and RWA derivatives with ML-DSA account authorization, built on Stellar.",
   "license": "Apache-2.0",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["packages/*", "apps/*", "contracts/evm"],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "contracts/evm"
+  ],
   "scripts": {
     "test": "npm run test:contracts && npm run test:sdk && npm run test:evm",
     "test:contracts": "cd contracts/stellar && cargo test --workspace && cd ../stellar-lz && cargo test --workspace",
@@ -14,6 +20,9 @@
     "deploy:testnet": "./scripts/deploy-testnet.sh",
     "seed:testnet": "./scripts/seed-testnet.sh",
     "demo": "npm -w @sideriq/web run dev",
-    "build": "npm -w @sideriq/sdk run build && npm -w @sideriq/web run build"
-  }
+    "build": "npm -w @sideriq/sdk run build && npm -w @sideriq/web run build",
+    "keeper:fixture": "node --experimental-strip-types scripts/ts/fixture-keeper.ts",
+    "demo:mldsa": "node --experimental-strip-types scripts/ts/mldsa-demo.ts"
+  },
+  "type": "module"
 }

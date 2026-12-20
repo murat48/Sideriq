@@ -1,0 +1,157 @@
+"use client";
+import Link from "next/link";
+import { Addr, Badge, Card, PageHeader, Stat, useAsync } from "@/components/ui";
+import { D, LZ } from "@/lib/config";
+import { f7, rel, ts } from "@/lib/format";
+import { allOffers, ammReserves, engineSolvency, feedPrices, instruments, marketCounts, marketSolvency, marketTotals, spotPrice } from "@/lib/protocol";
+
+export default function Dashboard() {
+  const inst = useAsync(async () => {
+    const list = await instruments();
+    return Promise.all(
+      list.map(async (i) => ({
+        i,
+        spot: await spotPrice(i.id).catch((e: Error) => e.message),
+        feeds: await feedPrices(i),
+      })),
+    );
+  }, [], 30_000);
+  const mk = useAsync(async () => {
+    const [counts, totals, solv, offers, amm, eng] = await Promise.all([
+      marketCounts(),
+      marketTotals(),
+      marketSolvency(),
+      allOffers(),
+      ammReserves(),
+      engineSolvency(D.testusd),
+    ]);
+    const open = offers.filter((o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000);
+    return { counts, totals, solv, open, amm, eng };
+  }, [], 30_000);
+
+  return (
+    <>
+      <PageHeader
+        title="Dashboard"
+        sub="Live state read directly from SIDERIQ contracts on Stellar testnet. No indexer, no cached numbers: every value below is a contract simulation made now."
+      />
+
+      <div className="grid gap-4 md:grid-cols-4">
+        <Stat label="Options collateral locked" value={mk.data ? f7(mk.data.totals.offer_collateral + mk.data.totals.position_collateral) : "…"} sub="TESTUSD, fully collateralized" />
+        <Stat
+          label="Market solvency"
+          value={mk.data ? (mk.data.solv[0] >= mk.data.solv[1] ? "OK" : "DEFICIT") : "…"}
+          sub={mk.data ? `balance ${f7(mk.data.solv[0])} ≥ liabilities ${f7(mk.data.solv[1])}` : ""}
+        />
+        <Stat label="Open option offers" value={mk.data ? mk.data.open.length : "…"} sub={mk.data ? `${mk.data.counts.offers} offers / ${mk.data.counts.positions} positions all-time` : ""} />
+        <Stat label="TEST AMM reserves" value={mk.data?.amm ? `${f7(mk.data.amm[0], 0)} / ${f7(mk.data.amm[1], 2)}` : "…"} sub="TESTUSD / TGOLD (test venue)" />
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <Card title="Instruments & oracle guard" className="lg:col-span-2">
+          {inst.error && <p className="text-sm text-rose-300">{inst.error}</p>}
+          {inst.data?.map(({ i, spot, feeds }) => (
+            <div key={i.id} className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-lg font-semibold text-white">{i.id}</span>
+                <Badge tone={i.class[0] === "Rwa" ? "fixture" : "mute"}>{i.class[0] === "Rwa" ? "RWA (test)" : "crypto: spot only"}</Badge>
+                {i.options_enabled && <Badge tone="ok">options enabled</Badge>}
+                {i.spot_enabled && <Badge tone="ok">spot enabled</Badge>}
+              </div>
+              <p className="text-sm text-mute">
+                {i.underlying} · issuer: {i.issuer} · {i.restrictions}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat
+                  label="Guarded reference price"
+                  value={typeof spot === "string" ? <span className="text-base text-rose-300">rejected</span> : f7(spot.price)}
+                  sub={typeof spot === "string" ? spot : `median of ≥${i.oracle.min_sources} fresh feeds, ${ts(spot.timestamp)}`}
+                />
+                <Stat label="Max deviation" value={`${i.oracle.max_dev_bps} bps`} sub="feeds further from median are discarded" />
+                <Stat label="Expiry observation window" value={`${Number(i.oracle.obs_window) / 60} min`} sub="settles on the last record ≤ expiry" />
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Feed</th>
+                    <th>Oracle</th>
+                    <th className="num">Last price</th>
+                    <th className="num">Age</th>
+                    <th className="num">Max age</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {feeds.map(({ feed, last }) => (
+                    <tr key={feed.oracle}>
+                      <td>
+                        {feed.label} <Badge tone="fixture">fixture</Badge>
+                      </td>
+                      <td>
+                        <Addr a={feed.oracle} />
+                      </td>
+                      <td className="num">{last ? f7(last.price / 10n ** BigInt(feed.decimals - 7)) : "—"}</td>
+                      <td className="num">{last ? rel(last.timestamp) : "—"}</td>
+                      <td className="num">{Number(feed.max_age) / 60}m</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="text-xs text-mute">
+                No verified tokenized-gold price feed was available on Stellar testnet. Both feeds are FIXTURE oracles run by the deployer key, so
+                prices are demo inputs, not market data. The guard logic (freshness, deviation, quorum, asset identity) is the real code path.
+              </p>
+            </div>
+          ))}
+        </Card>
+
+        <Card title="Deployment">
+          <dl className="space-y-2 text-sm">
+            {(
+              [
+                ["Registry", D.registry],
+                ["Options market", D.options_market],
+                ["Order engine", D.order_engine],
+                ["TEST AMM", D.test_amm],
+                ["LayerZero gateway", D.gateway],
+                ["LZ EndpointV2", D.lz_endpoint],
+                ["TESTUSD (SAC)", D.testusd],
+                ["TGOLD (SAC)", D.tgold],
+              ] as const
+            ).map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-2">
+                <dt className="text-mute">{k}</dt>
+                <dd>
+                  <Addr a={v} />
+                </dd>
+              </div>
+            ))}
+            <div className="flex justify-between gap-2">
+              <dt className="text-mute">LayerZero EIDs</dt>
+              <dd className="font-mono text-ice">
+                {LZ.stellar.eid} ↔ {LZ.arbitrumSepolia.eid}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-mute">Engine escrow (TESTUSD)</dt>
+              <dd className="font-mono">{mk.data ? `${f7(mk.data.eng[0])} / owed ${f7(mk.data.eng[1])}` : "…"}</dd>
+            </div>
+          </dl>
+          <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
+            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/protected">
+              Protected Order →
+            </Link>
+            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/options">
+              Option offers →
+            </Link>
+            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/security">
+              ML-DSA account →
+            </Link>
+            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/activity">
+              Evidence →
+            </Link>
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}

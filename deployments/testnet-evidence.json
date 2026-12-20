@@ -24,5 +24,47 @@
     "kind": "mldsa_policy_rejection",
     "rejected": true,
     "detail": "HostError: Error(Auth, InvalidAction)"
+  },
+  {
+    "at": "2026-12-20T20:46:32.096Z",
+    "kind": "fixture_expiry_observation",
+    "position_id": 2,
+    "timestamp": 1797798900,
+    "oracle_a_price_14dp": "375000000000000000",
+    "oracle_b_price_14dp": "375100000000000000",
+    "note": "FIXTURE oracle prices posted by fixture admin; not market data"
+  },
+  {
+    "at": "2026-12-20T20:46:32.096Z",
+    "kind": "settle",
+    "tx": "4d6158453c333623c4c1a4db9e077ea8bec041c6c4926bebff933102bc2e7987",
+    "position_id": 2,
+    "settle_price": "3750.5",
+    "buyer_payout_testusd": "37.375",
+    "writer_payout_testusd": "62.625",
+    "collateral_testusd": "100",
+    "check": "0.25 * (3900 - 3750.5) = 37.375; payouts sum to collateral"
+  },
+  {
+    "at": "2026-12-20T20:46:32.096Z",
+    "kind": "claim_buyer_smart_account",
+    "tx": "be6a284e4e221e02a27418294094cd86b78e82042274279ddb6ecfb82b53d0f8",
+    "account": "CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2",
+    "amount_testusd": "37.375"
+  },
+  {
+    "at": "2026-12-20T20:46:32.096Z",
+    "kind": "claim_writer",
+    "tx": "a59f9f845a2f2c896c85713ada6a31b0d2282f2ea8237afa6ed2fa26d579db4a",
+    "account": "GBVRW5N2VL7ZB3BG7QZPLNW7TE4RXBAAUY46UOL47JZ4YLZCI6NBUGUL",
+    "amount_testusd": "62.625"
+  },
+  {
+    "at": "2026-12-20T20:46:32.096Z",
+    "kind": "solvency_after_claims",
+    "options_market": {
+      "balance": "700.195",
+      "liabilities": "700.195"
+    }
   }
 ]
