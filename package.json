@@ -22,7 +22,12 @@
     "demo": "npm -w @sideriq/web run dev",
     "build": "npm -w @sideriq/sdk run build && npm -w @sideriq/web run build",
     "keeper:fixture": "node --experimental-strip-types scripts/ts/fixture-keeper.ts",
-    "demo:mldsa": "node --experimental-strip-types scripts/ts/mldsa-demo.ts"
+    "demo:mldsa": "node --experimental-strip-types scripts/ts/mldsa-demo.ts",
+    "deploy:evm": "npm -w @sideriq/evm run deploy:arbsep",
+    "wire:lz": "node --experimental-strip-types scripts/ts/lz-wire.ts",
+    "submit:evm": "npm -w @sideriq/evm run submit:arbsep",
+    "keeper:crosschain": "node --experimental-strip-types scripts/ts/crosschain-keeper.ts",
+    "check:abi": "./scripts/check-abi.sh"
   },
   "type": "module"
 }

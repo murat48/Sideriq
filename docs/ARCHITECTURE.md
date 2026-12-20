@@ -1,0 +1,98 @@
+# Architecture
+
+## Components
+
+```
+                         Arbitrum Sepolia (EID 40231)                         Stellar testnet (EID 40600)
+                ┌──────────────────────────────────┐   LayerZero V2   ┌───────────────────────────────────────────┐
+ EVM wallet ───▶│ SideriqIntentGateway (OApp)       │ ───────────────▶ │ SIDERIQ gateway OApp (soroban-sdk 25.1.1)  │
+                │  submitIntent / requestCancel     │  ORDER / CANCEL   │  __lz_receive: dedupe by GUID, decode,     │
+                │  holds NO funds                   │ ◀─────────────── │  record or reject; fund_intent; send_ack   │
+                │  monotonic ACK state              │        ACK        └──────────────┬────────────────────────────┘
+                └──────────────────────────────────┘                                  │ create_remote_order
+                                                                                       ▼
+ Freighter (Ed25519) ─┐                       ┌─────────────────────────────────────────────────────────────────┐
+                      ├── create_order /      │ OrderEngine (soroban-sdk 30)                                       │
+ ML-DSA smart account ┘   protected_buy  ───▶ │  escrow → [adapter swap, balance-delta verified] → [options fill] │
+  (__check_auth: ML-DSA-65                    │  Buy / Sell / StopLoss / Protected; permissionless execute         │
+   + trading policy)                          └───────┬──────────────────────────┬───────────────────────────────┘
+                                                      │ swap_exact_in            │ fill_offer(payer=engine, owner=user)
+                                                      ▼                          ▼
+                                          ┌──────────────────┐     ┌────────────────────────────────────────────┐
+                                          │ TEST AMM adapter │     │ OptionsMarket                                │
+                                          └──────────────────┘     │  offers (writer collateral locked up front)  │
+                                                                   │  positions, settle (oracle guard), credits   │
+                                                                   └────────────────┬───────────────────────────┘
+                                                                                    │ observe_at / observe_spot
+                                          ┌─────────────────────────────────────────▼──────────────────────────┐
+                                          │ Registry: instruments, AssetClass (options only for Rwa), OraclePolicy│
+                                          │ SEP-40 feeds (FIXTURE A, FIXTURE B): quorum, median, deviation, age   │
+                                          └──────────────────────────────────────────────────────────────────────┘
+```
+
+### Why two Rust workspaces
+
+LayerZero's Stellar OApp libraries pin `soroban-sdk` 25.1.1. The ML-DSA host function (`env.crypto().ml_dsa_65_verify`) only exists in `soroban-sdk` 30. The gateway therefore lives in `contracts/stellar-lz` (SDK 25) and calls the engine (SDK 30) through **mirrored contract types**. Soroban encodes contract types by field and variant *name*, so a mirror is wire-compatible as long as the names and field types match exactly. `scripts/check-abi.sh` compares the two contract specs and fails on any drift.
+
+## Contracts
+
+| Contract | Responsibility | Admin powers (cannot touch user funds) |
+|---|---|---|
+| `registry` | Instruments (token, decimals, class, issuer identity, restrictions), oracle policy, risk caps; `spot_price` runs the oracle guard | list/disable instruments, two-step admin transfer, upgrade |
+| `options_market` | Offers, fills, positions, settlement, void fallback, credits, claims; solvency asserted after each funds-moving call | pause, fee ≤ 500 bps, withdraw **accrued fees only**; not upgradeable |
+| `order_engine` | Escrowed orders; atomic Protected Orders; adapter allow-list; gateway-only `create_remote_order` | pause, adapter allow-list, set gateway |
+| `smart_account` | ML-DSA-65 custom account; per-context policy; timelocked recovery | none (self-administered by the owner key) |
+| `test_amm` | Constant-product pool implementing the `SwapAdapter` interface | liquidity management (test venue) |
+| `fixture_oracle` | SEP-40 FIXTURE source with aligned, non-future timestamps | sets prices (it is a fixture) |
+| `gateway` (LZ) | OApp receive and send; intents; test funding; ACKs | owner: peers, enforced options, engine address |
+
+## Universal Protected Order: one transaction
+
+1. `protected_buy(owner, instrument, terms, adapter, offer_id, deadline)` with `owner.require_auth()`. For a smart account this triggers `__check_auth`, which verifies the ML-DSA signature and checks every auth context against the policy.
+2. The engine creates the order and escrows `spot_amount_in + max_premium` of the settlement token from the owner. It verifies its balance delta.
+3. Spot leg: the instrument must be RWA and spot-enabled, and the adapter allow-listed. It transfers `spot_amount_in` to the adapter, calls `swap_exact_in`, and checks that the engine's balance delta of the underlying is at least `min_qty_out`. The effective price must be ≤ `limit_price`. Execution-time price protection comes from the user's own limit and min-out, not from the oracle. The oracle guard governs stop-loss triggers and option settlement.
+4. Option leg: it checks that the offer's payoff equals `terms.payoff`, that its expiry is in `[expiry_min, expiry_max]`, that `protect_qty` ≤ received, and that premium ≤ `max_premium`. Then `fill_offer(payer=engine, owner=user, …)`.
+5. It delivers the underlying to the owner, refunds unused escrow, stores the `ExecResult` and emits events.
+
+Any failed check reverts the whole transaction, including the escrow.
+
+## Cross-chain intent state machine
+
+Canonical execution state lives on **Stellar**. The EVM side only mirrors ACKs, and only forward: its status never moves backwards.
+
+```
+EVM: Sent ──(ACK RECEIVED)──▶ Received ──(ACK FUNDED)──▶ Funded ──(ACK EXECUTED)──▶ Executed
+                                   └──────────────(ACK CANCELLED)──────────────▶ Cancelled
+Stellar gateway: Received → Funded(engine order) → Executed | Cancelled
+                 malformed or unknown → recorded in `rejected(guid)`, never panics (no stuck channel)
+```
+
+- **Idempotency:** LayerZero GUIDs are recorded, and a duplicate delivery is a no-op. A duplicate order ID is rejected with code 20.
+- **Cancel:** `requestCancel` on EVM sends CANCEL. On Stellar, an unfunded intent is marked cancelled; a funded, unexecuted engine order is cancelled through `gateway_cancel` and refunded to the **Stellar owner**, never to the EVM sender. There is no time-based refund on the source chain, so a late execution cannot race a refund.
+- **Funding (testnet):** `fundingRef = 0` means no source-chain tokens moved. A keeper calls `fund_intent`, which pays the escrow from a TESTUSD test balance. In production `fundingRef` would bind a verified USDT0 OFT receipt (not implemented).
+- **ACK:** `send_ack(order_id, …)` encodes `(order_id, status, stellar_order, amount, option_position)` and sends it over LayerZero with enforced options for message type 1.
+
+## Payload v1 (big-endian)
+
+| Message | Length | Layout |
+|---|---|---|
+| ORDER | 313 B | `ver(1)=1, kind(1)=1, orderId(32), ownerType(1), owner(32), instrument(12, ASCII, NUL-padded), orderType(1), amountIn(16), limitPrice(16), minOut(16), payoffType(1), strikeHigh(16), strikeLow(16), protectQty(16), maxPremium(16), expiryMin(8), expiryMax(8), deadline(8), fundingRef(32), refundTo(32), policyHash(32)` |
+| CANCEL | 34 B | `ver, kind=2, orderId(32)` |
+| ACK | 67 B | `ver, kind=0x81, orderId(32), status(1), stellarOrder(8), amount(16), optionPosition(8)` |
+
+Rust (`gateway/src/codec.rs`), Solidity (`SideriqCodec.sol`) and TypeScript (`packages/sdk/src/codec.ts`) are each tested against the same vector file, `vector_order_v1.hex`. The EVM side runs the same validation as the Stellar decoder, so users do not pay to send messages that would be rejected.
+
+## ML-DSA smart account
+
+- Signed message: `payload(32) ‖ XDR(ScVal::Address(account))`, with the FIPS 204 context `SIDERIQ/smart-account/auth/v1`. Binding the account address prevents cross-account replay. Soroban's payload already binds the network, nonce, expiry ledger and invocation tree.
+- `AuthSig { role: Owner | Recovery, sig: BytesN<3309> }`.
+- **Owner** contexts are checked against the policy:
+  - Self-calls are allowed (rotate, policy, recovery settings).
+  - A token `transfer` must come from this account, go to an allow-listed recipient, and stay within `per_tx` and the rolling `per_day` limit.
+  - Any other call must be in the `calls` allow-list.
+- **Recovery** can only call `recovery_propose` and `recovery_finalize`. Finalize waits out a delay of at least 24 h; the owner can cancel in the meantime.
+- Measured cost is about 2.63M CPU instructions per `__check_auth`. A full ML-DSA-authorized `protected_buy` fits comfortably in the per-transaction limits.
+
+## Web app
+
+Next.js (App Router) reads all state by simulating contract calls through Stellar RPC; there is no backend database. Writes go through Freighter. In "act as smart account" mode, the app records the simulation, signs the smart account's auth entries with ML-DSA-65 in the browser (`signSmartAccountEntries`), re-simulates and submits, and Freighter pays the fee. `/api/deployments` serves only the public files in `deployments/`.

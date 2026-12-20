@@ -64,7 +64,7 @@ export default function Trade() {
     <>
       <PageHeader
         title="Trade"
-        sub="Spot, limit and stop orders for TGOLD on Stellar. Funds are escrowed in the order engine; execution is permissionless (any keeper may execute) and succeeds only if the limit, min-out and oracle guard all hold at execution time."
+        sub="Spot, limit and stop orders for TGOLD on Stellar. Funds are escrowed in the order engine; execution is permissionless (any keeper may execute) and succeeds only if your limit and min-out hold at execution time. Stop-loss triggers use the guarded oracle reference."
       />
       <div className="grid gap-4 lg:grid-cols-5">
         <Card title="New order" className="lg:col-span-2" right={<Badge tone="fixture">test AMM venue</Badge>}>

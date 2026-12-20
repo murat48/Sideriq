@@ -1,0 +1,50 @@
+# Threat model
+
+Scope: the Soroban contracts, the EVM intent gateway, the TypeScript SDK and the web app on **testnet**. Nothing here has been audited.
+
+## Assets
+
+User escrow in the order engine, writer collateral and credits in the options market, smart-account balances, protocol fees, and the integrity of cross-chain intents.
+
+## Trust assumptions
+
+| Party | Trusted for | Not trusted for |
+|---|---|---|
+| Registry admin | Listing instruments and oracle policies, upgrading the registry | Moving any user funds. Changing terms of existing offers, which snapshot their oracle policy |
+| Options market admin | Pause (new offers and fills only), fee ≤ 5%, withdrawing accrued fees | Collateral, credits, filled terms. The contract is not upgradeable |
+| Order engine admin | Adapter allow-list, gateway address, pause | Escrow. Outputs always go to the order owner; adapters are balance-checked |
+| Oracle feeds | Expiry and reference prices within the guard's quorum and deviation bounds | A single feed cannot set the price, because quorum and median apply |
+| FIXTURE oracle admin (testnet) | **Everything about the price**: it is a fixture | — |
+| LayerZero DVNs/executor | Delivering authentic messages from the configured peer | Funds. Intents cannot spend a Stellar user's balance |
+| Keeper | Liveness (execute, settle, fund_intent, send_ack) | Correctness. Every keeper action is permissionless and fully checked on-chain |
+
+## Threats and mitigations
+
+| # | Threat | Mitigation | Residual |
+|---|---|---|---|
+| T1 | Server or admin key drains user funds | No admin path moves collateral, escrow or credits; fees only. Per-token solvency is asserted after each funds-moving call | Registry upgrade could list a malicious instrument for **new** offers. Existing offers are protected by the snapshot |
+| T2 | Malicious or buggy swap adapter | Allow-list; engine checks its own balance deltas, `min_out` and the limit with exact integer math; atomic revert (tested with a lying adapter) | Adapter price quality is bounded only by the user's limit and min-out |
+| T3 | Oracle manipulation or stale price | Freshness (`max_age`), future-skew bound, decimals and resolution must match metadata, asset identity, quorum `min_sources`, deviation filter, median, deterministic expiry record | On testnet both feeds are FIXTURES controlled by one key. **No real oracle independence** |
+| T4 | Settlement timing games | Settle only after `expiry + 2 × resolution`; walk-back observation; the caller cannot choose the record; void fallback after `void_after` | A coordinated oracle outage triggers void (premium refund), by design |
+| T5 | ML-DSA signature forgery or replay | On-chain `ml_dsa_65_verify`; message binds the Soroban payload (network, nonce, expiry, invocation tree) **and** the account address; FIPS 204 context string | Relies on ML-DSA-65's security and the correctness of the host implementation |
+| T6 | Compromised session, valid signature misused | Policy: call allow-list, recipient allow-list, per-tx and per-day spend limits (on-chain rejection demonstrated on testnet) | Within policy limits a compromised key can still trade badly |
+| T7 | Lost owner key | Recovery key (ML-DSA) with a timelock of at least 24 h; the owner can cancel | If both keys are lost, funds are lost |
+| T8 | Cross-chain spoofing | Only the endpoint may call `lz_receive`; the peer is checked per EID; cancel requires the same origin (`src_eid`, sender) as the order | Depends on LayerZero DVN security; DVN and executor defaults are unverified (see INTEGRATION_MATRIX) |
+| T9 | Replayed or duplicated LZ messages | GUID dedupe; duplicate order ID rejected (code 20); EVM ACK status is monotonic | — |
+| T10 | Malformed message blocks the channel | Decoder never panics; the message is recorded as rejected with a code; EVM validates before sending | — |
+| T11 | Cross-chain refund race | No time-based source refund; cancel is a message; refunds happen on Stellar to the Stellar owner; ACK reports the outcome | A lost ACK leaves the EVM mirror stale. The Stellar state is canonical and queryable |
+| T12 | Crypto options sneaked in | Registry rejects `options_enabled` for non-RWA classes; market and engine re-check `AssetClass::Rwa` | — |
+| T13 | Rounding exploits | Conservative rounding (see FINANCIAL_MODEL), telescoping slices, property tests | — |
+| T14 | Frontend key exposure | No secrets in `NEXT_PUBLIC_*`; ML-DSA secret stays in the tab (localStorage, testnet demo only); Freighter holds the Ed25519 key | localStorage is readable by any script on the origin (XSS risk). Production needs a hardware or OS keystore |
+| T15 | Signer secrets in repo or logs | `.secrets/` and `.env*` are gitignored; scripts read keys from the Stellar CLI keystore and never print them | Local machine security |
+
+## What ML-DSA does *not* cover
+
+Stellar consensus, Ed25519 transaction source and fee-payer accounts, EVM accounts, LayerZero DVNs and executors, token issuer keys, USDT0, oracle signers, RPC and TLS transport, and the web app's supply chain. SIDERIQ never claims the whole system is quantum-safe.
+
+## Known gaps
+
+- No external audit, and no formal verification.
+- The cross-chain round trip has not been executed on testnet yet (EVM side not deployed).
+- Executor gas for Stellar `lz_receive` (200 000) is a configurable guess, because the docs are ambiguous.
+- FIXTURE oracles and the TEST AMM are single-operator test infrastructure.

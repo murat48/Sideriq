@@ -24,7 +24,7 @@ import {
 } from "./lib.ts";
 
 const d = deployments();
-const offerId = BigInt(process.argv[2] ?? "2");
+const offerId = BigInt(process.argv[2] ?? process.env.OFFER_ID ?? "1");
 const keeper = cliKeypair("sideriq-keeper"); // fee payer only: it cannot authorise the smart account
 
 // 1. key ---------------------------------------------------------------------

@@ -110,7 +110,7 @@ export default function Protected() {
               <Row k="Premium (incl. fee)" v={`${f7(p.premium, 4)} TESTUSD`} />
               <Row k="Max protection payout" v={`${f7((p.protectQty * maxPayoutPerUnit(offer.payoff)) / S7)} TESTUSD`} />
               <Row k="Escrow (spend + max premium)" v={`${f7(amt! + p.premium)} TESTUSD`} />
-              <Row k="Oracle reference" v={p.ref ? f7(p.ref.price) : <span className="text-amber-300">unavailable: oracle guard will reject</span>} />
+              <Row k="Oracle reference (info)" v={p.ref ? f7(p.ref.price) : <span className="text-amber-300">stale: settlement waits for fresh feeds</span>} />
               {lim && p.price > lim && <p className="pt-1 text-amber-300">Quote is above your limit; the order would revert.</p>}
             </div>
           )}
