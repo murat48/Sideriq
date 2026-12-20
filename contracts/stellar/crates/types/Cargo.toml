@@ -1,0 +1,17 @@
+[package]
+name = "sideriq-types"
+description = "Shared Soroban contract types, cross-contract client interfaces and the oracle observation routine used by SIDERIQ contracts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sideriq-math = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

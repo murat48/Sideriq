@@ -1,0 +1,22 @@
+[package]
+name = "sideriq-smart-account"
+description = "SIDERIQ smart account: Soroban custom account authorised by native ML-DSA (FIPS 204) signatures with an on-chain trading policy."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sideriq-types = { workspace = true }
+sideriq-math = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ml-dsa = { workspace = true }
+sideriq-testkit = { path = "../../crates/testkit" }
+sha2 = "0.10"

@@ -1,0 +1,20 @@
+[package]
+name = "sideriq-test-amm"
+description = "SIDERIQ TEST AMM: constant-product pool used as a local/testnet spot venue. Clearly labelled test liquidity; not a production DEX."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sideriq-types = { workspace = true }
+sideriq-math = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+

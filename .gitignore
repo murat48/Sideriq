@@ -1,0 +1,15 @@
+target/
+node_modules/
+.next/
+test_snapshots/
+.env
+.env.*
+!.env.example
+*.log
+/deployments/*.secret.*
+coverage/
+dist/
+out/
+artifacts/
+cache/
+typechain-types/

@@ -1,0 +1,15 @@
+[package]
+name = "sideriq-testkit"
+description = "Test-only helpers: tokens, fixture oracles and instrument builders for SIDERIQ contract tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+sideriq-types = { workspace = true }
+sideriq-fixture-oracle = { path = "../../contracts/fixture_oracle" }

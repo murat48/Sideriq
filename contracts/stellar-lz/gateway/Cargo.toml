@@ -1,0 +1,22 @@
+[package]
+name = "sideriq-gateway"
+description = "SIDERIQ Stellar gateway: LayerZero V2 OApp receiving authenticated cross-chain order intents, binding destination funding to them, and sending acknowledgements."
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { version = "=25.1.1", features = ["hazmat-address", "hazmat-crypto"] }
+endpoint-v2 = { path = "../vendor/layerzero/protocol-stellar-v2/endpoint-v2", default-features = false, features = ["library"] }
+utils = { path = "../vendor/layerzero/common-utils-stellar-contracts" }
+common-macros = { path = "../vendor/layerzero/common-utils-macros-stellar-contracts" }
+oapp = { path = "../vendor/layerzero/oapp-stellar-contracts" }
+oapp-macros = { path = "../vendor/layerzero/oapp-macros-stellar-contracts" }
+
+[dev-dependencies]
+soroban-sdk = { version = "=25.1.1", features = ["hazmat-address", "hazmat-crypto", "testutils"] }

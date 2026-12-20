@@ -1,0 +1,24 @@
+[package]
+name = "sideriq-order-engine"
+description = "SIDERIQ order engine: escrowed spot/limit/stop orders and the atomic Universal Protected Order (spot leg + option leg in one Stellar transaction)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sideriq-types = { workspace = true }
+sideriq-math = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+sideriq-fixture-oracle = { path = "../fixture_oracle" }
+sideriq-registry = { path = "../registry" }
+sideriq-options-market = { path = "../options_market" }
+sideriq-test-amm = { path = "../test_amm" }
+sideriq-testkit = { path = "../../crates/testkit" }

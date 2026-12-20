@@ -1,0 +1,18 @@
+[package]
+name = "sideriq-fixture-oracle"
+description = "SEP-40-compatible FIXTURE oracle for local tests and clearly labelled testnet demos. Prices are set by its admin; it is NOT a market data feed."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sideriq-types = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

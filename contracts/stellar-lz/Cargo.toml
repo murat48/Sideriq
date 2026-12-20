@@ -1,0 +1,18 @@
+# Separate workspace: the LayerZero Stellar OApp libraries pin soroban-sdk
+# 25.1.1, while the SIDERIQ core contracts need soroban-sdk 30 (ML-DSA host
+# functions). Contracts talk across this boundary only through on-chain
+# cross-contract calls, whose XDR ABI does not depend on the SDK version.
+[workspace]
+resolver = "2"
+members = ["gateway"]
+exclude = ["vendor"]
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true

@@ -1,0 +1,21 @@
+[package]
+name = "endpoint-v2"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+library = []
+testutils = ["soroban-sdk/testutils"]
+
+[dependencies]
+cfg-if = { version = "1.0", default-features = false }
+soroban-sdk = { version = "25.1.1", features = ["hazmat-address", "hazmat-crypto"] }
+# workspace dependencies
+utils = { path = "../../common-utils-stellar-contracts" }
+common-macros = { path = "../../common-utils-macros-stellar-contracts" }
+
