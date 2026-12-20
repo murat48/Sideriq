@@ -460,3 +460,22 @@ fn ack_is_sent_to_source_peer_with_exact_layout() {
     sent.copy_into_slice(&mut buf);
     assert_eq!(buf, encode_ack(&a.order_id, ACK_RECEIVED, 0, 0, 0));
 }
+
+/// Shared cross-implementation vector: produced by contracts/evm SideriqCodec
+/// (test "matches the shared 313-byte vector") and packages/sdk encodeOrder.
+#[test]
+fn decodes_shared_evm_vector() {
+    let hex = include_str!("vector_order_v1.hex").trim();
+    let bytes: std::vec::Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+    assert_eq!(bytes.len(), ORDER_LEN);
+    let Inbound::Order(o) = decode(&bytes).unwrap() else { panic!() };
+    assert_eq!(o.order_id, [0xab; 32]);
+    assert_eq!(&o.instrument[..o.instrument_len], b"TGOLD");
+    assert_eq!(o.amount_in, 1_000 * S7);
+    assert_eq!(o.limit_price, 4_000 * S7);
+    assert_eq!((o.strike_high, o.strike_low), (3_800 * S7, 3_400 * S7));
+    assert_eq!(o.max_premium, 12 * S7);
+    assert_eq!(o.deadline, 1_800_003_600);
+    assert_eq!(o.refund_to, [0x33; 32]);
+    assert_eq!(encode_order(&o).to_vec(), bytes);
+}

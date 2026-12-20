@@ -25,6 +25,7 @@ use common_macros::{contract_impl, lz_contract, only_auth};
 use endpoint_v2::{MessagingFee, MessagingReceipt, Origin};
 use engine::{EngineClient, EngineOrderStatus, OrderKind, PayoffKind, ProtectedTerms};
 use oapp::oapp_core::init_ownable_oapp;
+use oapp::oapp_options_type3::OAppOptionsType3;
 use oapp::oapp_receiver::LzReceiveInternal;
 use oapp::oapp_sender::{FeePayer, OAppSenderInternal};
 use oapp_macros::oapp;
@@ -90,6 +91,8 @@ pub const ACK_RECEIVED: u8 = 1;
 pub const ACK_FUNDED: u8 = 2;
 pub const ACK_EXECUTED: u8 = 3;
 pub const ACK_CANCELLED: u8 = 4;
+/// LayerZero msg_type for ACKs (enforced options are configured per type).
+pub const MSG_ACK: u32 = 1;
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -351,7 +354,8 @@ impl SideriqGateway {
     pub fn quote_ack(env: &Env, order_id: &BytesN<32>, options: &Bytes, pay_in_zro: bool) -> Result<MessagingFee, GatewayError> {
         let i = load(env, order_id).ok_or(GatewayError::UnknownIntent)?;
         let msg = Self::ack_message(env, order_id)?;
-        Ok(Self::__quote(env, i.src_eid, &msg, options, pay_in_zro))
+        let opts = Self::combine_options(env, i.src_eid, MSG_ACK, options);
+        Ok(Self::__quote(env, i.src_eid, &msg, &opts, pay_in_zro))
     }
 
     /// Send the current status back to the source chain. Anyone may pay for
@@ -367,7 +371,8 @@ impl SideriqGateway {
         let i = load(env, order_id).ok_or(GatewayError::UnknownIntent)?;
         let msg = Self::ack_message(env, order_id)?;
         let (status, _, _, _) = Self::ack_status(env, order_id)?;
-        let r = Self::__lz_send(env, i.src_eid, &msg, options, &FeePayer::Verified(caller.clone()), fee, caller);
+        let opts = Self::combine_options(env, i.src_eid, MSG_ACK, options);
+        let r = Self::__lz_send(env, i.src_eid, &msg, &opts, &FeePayer::Verified(caller.clone()), fee, caller);
         AckSent { order_id: order_id.clone(), status, guid: r.guid.clone(), nonce: r.nonce }.publish(env);
         Ok(r)
     }

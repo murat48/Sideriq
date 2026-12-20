@@ -51,3 +51,17 @@ test("signed message matches the Rust contract test vector", () => {
     "09".repeat(32) + "00000012" + "00000001" + "94c311f9c3d370df85460a1ea895fd2bc3adff7a181327b666da29539174a2cf",
   );
 });
+
+test("encodeOrder reproduces the shared EVM/Rust vector", async () => {
+  const { readFileSync } = await import("node:fs");
+  const hex = readFileSync(new URL("./vector_order_v1.hex", import.meta.url), "utf8").trim();
+  const f = (b: number) => new Uint8Array(32).fill(b);
+  const S = 10_000_000n;
+  const out = encodeOrder({
+    orderId: f(0xab), ownerType: 0, owner: f(0x22), instrument: "TGOLD", orderType: 2,
+    amountIn: 1000n * S, limitPrice: 4000n * S, minOut: S / 4n, payoffType: 2, strikeHigh: 3800n * S, strikeLow: 3400n * S,
+    protectQty: S / 4n, maxPremium: 12n * S, expiryMin: 1_802_592_000n, expiryMax: 1_802_764_800n, deadline: 1_800_003_600n,
+    fundingRef: f(0), refundTo: f(0x33), policyHash: f(0x44),
+  });
+  assert.equal(Buffer.from(out).toString("hex"), hex);
+});
