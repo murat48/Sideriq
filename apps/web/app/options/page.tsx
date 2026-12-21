@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Addr, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
 import { f7, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
@@ -39,40 +39,37 @@ export default function Options() {
   return (
     <>
       <PageHeader
-        title="RWA protection: puts & put spreads"
-        sub="Fully collateralized, cash-settled protection on tokenized RWAs only. Writers lock the maximum payout up front; there is no leverage, no margin and no liquidation. Crypto underlyings (XLM, BTC, ETH) are rejected by the registry."
-        right={cfg.data && <Badge tone="mute">protocol fee {cfg.data[3] / 100}% of premium</Badge>}
+        title="Options: gold price protection"
+        sub="Protect gold you already hold, or earn premiums by offering protection. Every payout is locked up front by the writer: no leverage, no margin, no liquidations."
       />
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card title="Open offers" className="lg:col-span-3" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
+        <Card title="Available protection" className="lg:col-span-3" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
           {offers.error && <p className="text-sm text-rose-300">{offers.error}</p>}
           {open.length === 0 ? (
-            <Empty>No open offers. Write one below, or run scripts/seed-testnet.sh.</Empty>
+            <Empty>No protection offers are open right now. Writers can publish one below.</Empty>
           ) : (
             <table>
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Payoff</th>
-                  <th className="num">Available</th>
-                  <th className="num">Premium / unit</th>
-                  <th className="num">Max payout / unit</th>
-                  <th>Expiry</th>
+                  <th>Protection</th>
+                  <th className="num">Available (oz)</th>
+                  <th className="num">Price / oz</th>
+                  <th className="num">Max payout / oz</th>
+                  <th>Until</th>
                 </tr>
               </thead>
               <tbody>
                 {open.map((o) => (
                   <tr key={String(o.id)} onClick={() => setSel(o.id)} className={`cursor-pointer ${selected?.id === o.id ? "bg-ice/5" : "hover:bg-white/5"}`}>
-                    <td className="font-mono">{String(o.id)}</td>
                     <td>
-                      {o.instrument} {payoffLabel(o.payoff)}
+                      {coverLabel(o.payoff)}
                       {o.designated_buyer && <Badge tone="warn">private</Badge>}
                     </td>
                     <td className="num">{f7(o.qty_total - o.qty_filled, 4)}</td>
                     <td className="num">{f7(o.premium_per_unit)}</td>
                     <td className="num">{f7(maxPayoutPerUnit(o.payoff))}</td>
                     <td className="text-xs">
-                      {ts(o.expiry)} <span className="text-mute">({rel(o.expiry)})</span>
+                      {day(o.expiry)} <span className="text-mute">({rel(o.expiry)})</span>
                     </td>
                   </tr>
                 ))}
@@ -81,25 +78,21 @@ export default function Options() {
           )}
         </Card>
 
-        <Card title={selected ? `Buy protection: offer #${selected.id}` : "Buy protection"} className="lg:col-span-2">
+        <Card title="Buy protection" className="lg:col-span-2">
           {!selected ? (
-            <Empty>Select an offer.</Empty>
+            <Empty>Pick a protection level on the left.</Empty>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <Info k="Writer" v={<Addr a={selected.writer} />} />
-                <Info k="Collateral locked" v={`${f7(selected.collateral_total - selected.collateral_assigned)} TESTUSD`} />
-                <Info k="Settlement" v="median of guarded feeds at expiry" />
-                <Info k="Fallback" v="premium refund if no valid price" />
-              </div>
+              <p className="text-sm text-white">{coverLabel(selected.payoff)}</p>
+              <p className="text-xs text-mute">Until {ts(selected.expiry)}</p>
               <div className="mt-4">
-                <Field label="Quantity (TGOLD units protected)">
+                <Field label="How much gold to protect (oz)">
                   <Input value={qty} onChange={(e) => setQty(e.target.value)} />
                 </Field>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <Stat label="Premium" value={typeof quote.data === "object" && quote.data ? f7(quote.data[0], 4) : "—"} sub="TESTUSD, rounded up" />
-                <Stat label="Max payout" value={q ? f7((q * maxPayoutPerUnit(selected.payoff)) / S7) : "—"} sub="TESTUSD, fully collateralized" />
+                <Stat label="You pay" value={typeof quote.data === "object" && quote.data ? f7(quote.data[0], 4) : "—"} sub="TESTUSD, once" />
+                <Stat label="You can receive up to" value={q ? f7((q * maxPayoutPerUnit(selected.payoff)) / S7) : "—"} sub="TESTUSD, already locked" />
               </div>
               {typeof quote.data === "string" && <p className="mt-2 text-sm text-rose-300">{quote.data}</p>}
               {q && typeof quote.data === "object" && quote.data && (
@@ -108,20 +101,37 @@ export default function Options() {
                 </div>
               )}
               <div className="mt-4 flex items-center gap-2">
-                <Button onClick={fill} disabled={!w.actor || tx.busy || typeof quote.data !== "object" || !quote.data}>
+                <Button onClick={w.address ? fill : w.connect} disabled={w.address ? !w.actor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
                   {w.address ? "Buy protection" : "Connect wallet"}
                 </Button>
                 {w.actAs === "smart" && <Badge tone="warn">smart-account policy must allow options_market.fill_offer</Badge>}
               </div>
               <TxStatus s={tx} />
+              <Advanced title="Offer details">
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <Info k="Offer" v={`#${String(selected.id)} · ${payoffLabel(selected.payoff)}`} />
+                  <Info k="Writer" v={<Addr a={selected.writer} />} />
+                  <Info k="Collateral locked" v={`${f7(selected.collateral_total - selected.collateral_assigned)} TESTUSD`} />
+                  <Info k="Settlement price" v={selected.oracle.feeds.map((f) => f.label).join(", ")} />
+                  <Info k="Fallback" v="premium refund if no valid price" />
+                  <Info k="Protocol fee" v={cfg.data ? `${cfg.data[3] / 100}% of premium` : "…"} />
+                </div>
+              </Advanced>
             </>
           )}
         </Card>
       </div>
-      <WriteOffer onDone={offers.refresh} />
+      <Advanced title="For writers: earn premiums by offering protection">
+        <WriteOffer onDone={offers.refresh} />
+      </Advanced>
     </>
   );
 }
+
+function coverLabel(p: PayoffNative) {
+  return p[0] === "PutSpread" ? `Covers drops from $${f7(p[1], 0)} to $${f7(p[2], 0)}` : `Covers drops below $${f7(p[1], 0)}`;
+}
+const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 function Info({ k, v }: { k: string; v: React.ReactNode }) {
   return (
@@ -167,7 +177,7 @@ function WriteOffer({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Card title="Write an offer (writer side)" className="mt-4">
+    <Card title="Write a protection offer">
       <div className="grid gap-3 md:grid-cols-6">
         <Field label="Payoff">
           <Select value={kind} onChange={(e) => setKind(e.target.value as "Put" | "PutSpread")}>

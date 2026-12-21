@@ -45,6 +45,8 @@ export interface Offer {
   collateral_total: bigint;
   collateral_assigned: bigint;
   status: [string];
+  /** Oracle policy snapshotted when the offer was created. */
+  oracle: { feeds: Feed[]; min_sources: number };
   [k: string]: unknown;
 }
 

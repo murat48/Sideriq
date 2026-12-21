@@ -48,12 +48,48 @@ type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKi
 let kitPromise: Promise<Kit> | null = null;
 function loadKit(): Promise<Kit> {
   kitPromise ??= (async () => {
-    const [{ StellarWalletsKit }, { defaultModules }, { Networks }] = await Promise.all([
+    const [{ StellarWalletsKit }, { Networks }, ...m] = await Promise.all([
       import("@creit.tech/stellar-wallets-kit/sdk"),
-      import("@creit.tech/stellar-wallets-kit/modules/utils"),
       import("@creit.tech/stellar-wallets-kit/types"),
+      import("@creit.tech/stellar-wallets-kit/modules/albedo"),
+      import("@creit.tech/stellar-wallets-kit/modules/varial"),
+      import("@creit.tech/stellar-wallets-kit/modules/xbull"),
+      import("@creit.tech/stellar-wallets-kit/modules/lobstr"),
+      import("@creit.tech/stellar-wallets-kit/modules/rabet"),
+      import("@creit.tech/stellar-wallets-kit/modules/hana"),
+      import("@creit.tech/stellar-wallets-kit/modules/klever"),
+      import("@creit.tech/stellar-wallets-kit/modules/onekey"),
+      import("@creit.tech/stellar-wallets-kit/modules/bitget"),
+      import("@creit.tech/stellar-wallets-kit/modules/fordefi"),
+      import("@creit.tech/stellar-wallets-kit/modules/cactuslink"),
+      import("@creit.tech/stellar-wallets-kit/modules/dcent"),
+      import("@creit.tech/stellar-wallets-kit/modules/scopuly"),
+      import("@creit.tech/stellar-wallets-kit/modules/ghostsig"),
     ]);
-    StellarWalletsKit.init({ modules: defaultModules(), network: Networks.TESTNET });
+    const [albedo, varial, xbull, lobstr, rabet, hana, klever, onekey, bitget, fordefi, cactus, dcent, scopuly, ghostsig] = m;
+    // The kit's defaultModules() minus MetaMask: its Stellar adapter opens a connection to the
+    // MetaMask extension as soon as it is constructed (an unhandled "Failed to connect to MetaMask"
+    // when MetaMask is absent) and creates its session on Stellar mainnet only, so it cannot
+    // serve this testnet app. MetaMask is still used on the EVM side of the Cross-chain page.
+    StellarWalletsKit.init({
+      network: Networks.TESTNET,
+      modules: [
+        new albedo.AlbedoModule(),
+        new varial.VarialModule(),
+        new xbull.xBullModule(),
+        new lobstr.LobstrModule(),
+        new rabet.RabetModule(),
+        new hana.HanaModule(),
+        new klever.KleverModule(),
+        new onekey.OneKeyModule(),
+        new bitget.BitgetModule(),
+        new fordefi.FordefiModule(),
+        new cactus.CactusLinkModule(),
+        new dcent.DcentModule(),
+        new scopuly.ScopulyModule(),
+        new ghostsig.GhostsigModule(),
+      ],
+    });
     return StellarWalletsKit;
   })();
   return kitPromise;

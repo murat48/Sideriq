@@ -65,8 +65,8 @@ export default function Trade() {
   return (
     <>
       <PageHeader
-        title="Trade"
-        sub="Spot, limit and stop orders for TGOLD on Stellar. Funds are escrowed in the order engine; execution is permissionless (any keeper may execute) and succeeds only if your limit and min-out hold at execution time. Stop-loss triggers use the guarded oracle reference."
+        title="Spot trading"
+        sub="Buy or sell TGOLD without protection, now or at a price you set. Stop-loss orders trigger on the Reflector gold price. Funds stay in the order engine until the order executes or you cancel it."
       />
       <div className="grid gap-4 lg:grid-cols-5">
         <Card title="New order" className="lg:col-span-2" right={<Badge tone="fixture">{venueName} · test liquidity</Badge>}>
@@ -118,7 +118,7 @@ export default function Trade() {
             <Stat label="Effective price" value={execPrice ? f7(execPrice) : "—"} sub={q.data?.ref ? `oracle ref ${f7(q.data.ref.price)}` : "oracle ref unavailable (stale?)"} />
           </div>
           <div className="mt-4 flex items-center gap-3">
-            <Button onClick={submit} disabled={!w.actor || !amt || !lim || tx.busy}>
+            <Button onClick={w.address ? submit : w.connect} disabled={w.address ? !w.actor || !amt || !lim || tx.busy : w.connecting}>
               {!w.address ? "Connect wallet" : side === "StopLoss" ? "Place stop-loss" : type === "market" ? `${side} now` : "Place limit order"}
             </Button>
             {w.actAs === "smart" && <Badge tone="ok">ML-DSA signed</Badge>}

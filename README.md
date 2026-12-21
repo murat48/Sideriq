@@ -96,7 +96,7 @@ node --experimental-strip-types scripts/ts/lz-compose.ts 0x<src tx>   # permissi
 npm run demo                # start the web app at http://localhost:3000
 ```
 
-**Demo start:** `npm install && npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
+**Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
 Test totals at the time of writing are 118 passing:
 

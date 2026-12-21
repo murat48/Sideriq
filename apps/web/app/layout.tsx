@@ -14,14 +14,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans antialiased">
         <WalletProvider>
           <div className="border-b border-gold/30 bg-gold/10 px-4 py-1.5 text-center text-xs text-gold">
-            Stellar TESTNET build. TESTUSD and TGOLD are test tokens with no value; TGOLD is priced from Reflector's public testnet XAU/USD feed. Not an offer of any financial product.
+            Testnet demo: TESTUSD and TGOLD are test tokens with no value. Not a financial product.
           </div>
           <Nav />
           <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
           <footer className="mx-auto max-w-7xl px-4 pb-10 text-xs text-mute">
-            SIDERIQ is hackathon software. Account authorization uses ML-DSA-65 (FIPS 204); this does not make the whole system
-            post-quantum secure (transactions are still fee-paid and sequenced by Ed25519 accounts, and the network itself is not
-            post-quantum). See docs/LIMITATIONS.md.
+            SIDERIQ is unaudited hackathon software on Stellar testnet. Gold prices come from the Reflector testnet oracle. ML-DSA-65
+            protects smart-account authorization only; it does not make the whole system post-quantum secure. See docs/LIMITATIONS.md.
           </footer>
         </WalletProvider>
       </body>

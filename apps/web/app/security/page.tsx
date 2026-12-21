@@ -129,8 +129,8 @@ export default function Security() {
   return (
     <>
       <PageHeader
-        title="Security: ML-DSA smart account"
-        sub="A Soroban custom account whose owner key is ML-DSA-65 (FIPS 204), verified on-chain with the Protocol 30 host function. Every authorization is also checked against a trading policy: allow-listed contract calls, allow-listed recipients, per-transaction and per-day spend limits."
+        title="Account security"
+        sub="Optional: create a smart account whose key is ML-DSA-65 (FIPS 204), checked on-chain by Stellar, with built-in spending limits and allowed recipients. Your normal wallet still pays the network fees."
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -183,7 +183,7 @@ export default function Security() {
                 Your connected wallet pays the deployment fee; it never holds the ML-DSA key.
               </p>
               <div className="mt-4">
-                <Button onClick={create} disabled={!w.address || tx.busy}>{w.address ? "Create smart account" : "Connect a wallet first"}</Button>
+                <Button onClick={w.address ? create : w.connect} disabled={w.address ? tx.busy : w.connecting}>{w.address ? "Create smart account" : "Connect wallet"}</Button>
               </div>
             </>
           ) : (

@@ -1,19 +1,55 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
 import { Badge, Button } from "./ui";
 
 const LINKS = [
-  ["/", "Dashboard"],
-  ["/trade", "Trade"],
+  ["/protected", "Buy & Protect"],
   ["/options", "Options"],
-  ["/protected", "Protected Orders"],
-  ["/transfer", "Transfer"],
   ["/portfolio", "Portfolio"],
-  ["/security", "Security"],
-  ["/activity", "Activity"],
 ] as const;
+
+const MORE = [
+  ["/transfer", "Cross-chain", "Order from Arbitrum Sepolia via LayerZero"],
+  ["/security", "Account security", "ML-DSA-65 smart account"],
+  ["/trade", "Spot trading", "Limit and stop-loss orders"],
+  ["/activity", "Activity", "Recent on-chain events"],
+  ["/system", "System & evidence", "Contracts, oracle guard, proofs"],
+] as const;
+
+function More({ path }: { path: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  const active = MORE.some(([href]) => path.startsWith(href));
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className={`rounded-md px-2.5 py-1 text-sm ${active || open ? "bg-ice/10 text-ice" : "text-mute hover:text-white"}`}
+      >
+        More ▾
+      </button>
+      {open && (
+        <div className="absolute left-0 z-20 mt-2 w-64 rounded-lg border border-line bg-panel p-1 shadow-xl">
+          {MORE.map(([href, label, sub]) => (
+            <Link key={href} href={href} className="block rounded-md px-3 py-2 hover:bg-ice/10">
+              <div className="text-sm text-white">{label}</div>
+              <div className="text-xs text-mute">{sub}</div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Nav() {
   const path = usePathname();
@@ -27,13 +63,14 @@ export function Nav() {
         </Link>
         <div className="flex flex-1 flex-wrap gap-1">
           {LINKS.map(([href, label]) => {
-            const active = href === "/" ? path === "/" : path.startsWith(href);
+            const active = path.startsWith(href);
             return (
               <Link key={href} href={href} className={`rounded-md px-2.5 py-1 text-sm ${active ? "bg-ice/10 text-ice" : "text-mute hover:text-white"}`}>
                 {label}
               </Link>
             );
           })}
+          <More path={path} />
         </div>
         <div className="flex items-center gap-2">
           {w.smart && (
@@ -44,7 +81,7 @@ export function Nav() {
               title="Which account acts in trading flows"
             >
               <option value="wallet">Act as: {w.walletName ?? "wallet"} account</option>
-              <option value="smart">Act as: ML-DSA smart account</option>
+              <option value="smart">Act as: smart account</option>
             </select>
           )}
           {w.address ? (

@@ -1,0 +1,63 @@
+import { Asset, BASE_FEE, Horizon, Keypair, Operation, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import deployments from "../../../../../deployments/testnet.json";
+
+/**
+ * TESTNET faucet for TESTUSD (a test token with no value).
+ *
+ * Pays from a dedicated distribution account, never from the issuer, so a
+ * leaked key can only give away that account's test balance. The secret is
+ * read from the server-only env var FAUCET_SECRET (never NEXT_PUBLIC_*) and is
+ * never returned or logged. Without it the faucet reports "not configured".
+ */
+export const dynamic = "force-dynamic";
+
+const AMOUNT = "5000";
+const PER_ADDRESS_MS = 24 * 3600 * 1000;
+const GLOBAL_PER_HOUR = 60;
+const PASSPHRASE = "Test SDF Network ; September 2015";
+const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+
+const lastByAddress = new Map<string, number>();
+let windowStart = 0;
+let windowCount = 0;
+
+export async function POST(req: Request) {
+  const secret = process.env.FAUCET_SECRET;
+  if (!secret) return Response.json({ error: "The test faucet is not configured on this server." }, { status: 503 });
+
+  const { address } = (await req.json().catch(() => ({}))) as { address?: string };
+  if (!address || !StrKey.isValidEd25519PublicKey(address)) return Response.json({ error: "Send a valid Stellar G-address." }, { status: 400 });
+
+  const now = Date.now();
+  const last = lastByAddress.get(address) ?? 0;
+  if (now - last < PER_ADDRESS_MS) return Response.json({ error: "This address already received test TESTUSD today." }, { status: 429 });
+  if (now - windowStart > 3600_000) {
+    windowStart = now;
+    windowCount = 0;
+  }
+  if (windowCount >= GLOBAL_PER_HOUR) return Response.json({ error: "The faucet is busy, try again later." }, { status: 429 });
+
+  const [code, issuer] = (deployments as Record<string, string>).testusd_asset.split(":");
+  const asset = new Asset(code, issuer);
+  try {
+    const dest = await horizon.loadAccount(address).catch(() => null);
+    if (!dest) return Response.json({ error: "Fund the account with test XLM first." }, { status: 400 });
+    if (!dest.balances.some((b) => "asset_code" in b && b.asset_code === code && b.asset_issuer === issuer))
+      return Response.json({ error: "Add the TESTUSD trustline first." }, { status: 400 });
+
+    const kp = Keypair.fromSecret(secret);
+    const src = await horizon.loadAccount(kp.publicKey());
+    const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(Operation.payment({ destination: address, asset, amount: AMOUNT }))
+      .setTimeout(60)
+      .build();
+    tx.sign(kp);
+    lastByAddress.set(address, now);
+    windowCount++;
+    const r = await horizon.submitTransaction(tx);
+    return Response.json({ hash: r.hash, amount: AMOUNT });
+  } catch {
+    lastByAddress.delete(address);
+    return Response.json({ error: "The faucet payment failed. Try again in a minute." }, { status: 502 });
+  }
+}

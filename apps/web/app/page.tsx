@@ -1,162 +1,158 @@
 "use client";
 import Link from "next/link";
-import { Addr, Badge, Card, PageHeader, Stat, useAsync } from "@/components/ui";
-import { D, LZ } from "@/lib/config";
-import { f7, rel, ts } from "@/lib/format";
-import { allOffers, ammReserves, engineSolvency, feedPrices, instruments, isFixtureFeed, marketCounts, marketSolvency, marketTotals, spotPrice } from "@/lib/protocol";
+import { useState, type ReactNode } from "react";
+import { Button, Card, TxLink, useAsync } from "@/components/ui";
+import { f7, rel } from "@/lib/format";
+import { accountStatus, addTrustlines, friendbot, requestTestUsd, TEST_ASSETS } from "@/lib/onboard";
+import { spotPrice } from "@/lib/protocol";
+import { useWallet } from "@/lib/wallet";
 
-export default function Dashboard() {
-  const inst = useAsync(async () => {
-    const list = await instruments();
-    return Promise.all(
-      list.map(async (i) => ({
-        i,
-        spot: await spotPrice(i.id).catch((e: Error) => e.message),
-        feeds: await feedPrices(i),
-      })),
-    );
-  }, [], 30_000);
-  const mk = useAsync(async () => {
-    const [counts, totals, solv, offers, amm, eng] = await Promise.all([
-      marketCounts(),
-      marketTotals(),
-      marketSolvency(),
-      allOffers(),
-      ammReserves(),
-      engineSolvency(D.testusd),
-    ]);
-    const open = offers.filter((o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000);
-    return { counts, totals, solv, open, amm, eng };
-  }, [], 30_000);
+export default function Home() {
+  const price = useAsync(() => spotPrice("TGOLD"), [], 60_000);
 
   return (
-    <>
-      <PageHeader
-        title="Dashboard"
-        sub="Live state read directly from SIDERIQ contracts on Stellar testnet. No indexer, no cached numbers: every value below is a contract simulation made now."
-      />
-
-      <div className="grid gap-4 md:grid-cols-4">
-        <Stat label="Options collateral locked" value={mk.data ? f7(mk.data.totals.offer_collateral + mk.data.totals.position_collateral) : "…"} sub="TESTUSD, fully collateralized" />
-        <Stat
-          label="Market solvency"
-          value={mk.data ? (mk.data.solv[0] >= mk.data.solv[1] ? "OK" : "DEFICIT") : "…"}
-          sub={mk.data ? `balance ${f7(mk.data.solv[0])} ≥ liabilities ${f7(mk.data.solv[1])}` : ""}
-        />
-        <Stat label="Open option offers" value={mk.data ? mk.data.open.length : "…"} sub={mk.data ? `${mk.data.counts.offers} offers / ${mk.data.counts.positions} positions all-time` : ""} />
-        <Stat label="TEST AMM reserves" value={mk.data?.amm ? `${f7(mk.data.amm[0], 0)} / ${f7(mk.data.amm[1], 2)}` : "…"} sub="TESTUSD / TGOLD (test venue)" />
-      </div>
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Card title="Instruments & oracle guard" className="lg:col-span-2">
-          {inst.error && <p className="text-sm text-rose-300">{inst.error}</p>}
-          {inst.data?.map(({ i, spot, feeds }) => (
-            <div key={i.id} className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-semibold text-white">{i.id}</span>
-                <Badge tone={i.class[0] === "Rwa" ? "fixture" : "mute"}>{i.class[0] === "Rwa" ? "RWA (test)" : "crypto: spot only"}</Badge>
-                {i.options_enabled && <Badge tone="ok">options enabled</Badge>}
-                {i.spot_enabled && <Badge tone="ok">spot enabled</Badge>}
-              </div>
-              <p className="text-sm text-mute">
-                {i.underlying} · issuer: {i.issuer} · {i.restrictions}
-              </p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Stat
-                  label="Guarded reference price"
-                  value={typeof spot === "string" ? <span className="text-base text-rose-300">rejected</span> : f7(spot.price)}
-                  sub={typeof spot === "string" ? spot : `median of ≥${i.oracle.min_sources} fresh feeds, ${ts(spot.timestamp)}`}
-                />
-                <Stat label="Max deviation" value={`${i.oracle.max_dev_bps} bps`} sub="feeds further from median are discarded" />
-                <Stat label="Expiry observation window" value={`${Number(i.oracle.obs_window) / 60} min`} sub="settles on the last record ≤ expiry" />
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Feed</th>
-                    <th>Oracle</th>
-                    <th className="num">Last price</th>
-                    <th className="num">Age</th>
-                    <th className="num">Max age</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {feeds.map(({ feed, last }) => (
-                    <tr key={feed.oracle}>
-                      <td>
-                        {feed.label} {isFixtureFeed(feed.label) ? <Badge tone="fixture">fixture</Badge> : <Badge tone="ok">live oracle</Badge>}
-                      </td>
-                      <td>
-                        <Addr a={feed.oracle} />
-                      </td>
-                      <td className="num">{last ? f7(last.price / 10n ** BigInt(feed.decimals - 7)) : "—"}</td>
-                      <td className="num">{last ? rel(last.timestamp) : "—"}</td>
-                      <td className="num">{Number(feed.max_age) / 60}m</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="text-xs text-mute">
-                {feeds.some(({ feed }) => isFixtureFeed(feed.label))
-                  ? "FIXTURE feeds are run by the deployer key: their prices are demo inputs, not market data."
-                  : "XAU/USD comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes XAU on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
-                The guard logic (freshness, deviation, quorum, asset identity) runs on-chain on every read.
-              </p>
-            </div>
-          ))}
-        </Card>
-
-        <Card title="Deployment">
-          <dl className="space-y-2 text-sm">
-            {(
-              [
-                ["Registry", D.registry],
-                ["Options market", D.options_market],
-                ["Order engine", D.order_engine],
-                ["TEST AMM", D.test_amm],
-                ["Soroswap adapter", D.soroswap_adapter],
-                ["Aquarius adapter", D.aquarius_adapter],
-                ["LayerZero gateway", D.gateway],
-                ["TESTUSD OFT (LayerZero)", D.testusd_oft],
-                ["LZ EndpointV2", D.lz_endpoint],
-                ["TESTUSD (SAC)", D.testusd],
-                ["TGOLD (SAC)", D.tgold],
-              ] as const
-            ).map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-2">
-                <dt className="text-mute">{k}</dt>
-                <dd>
-                  <Addr a={v} />
-                </dd>
-              </div>
-            ))}
-            <div className="flex justify-between gap-2">
-              <dt className="text-mute">LayerZero EIDs</dt>
-              <dd className="font-mono text-ice">
-                {LZ.stellar.eid} ↔ {LZ.arbitrumSepolia.eid}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-mute">Engine escrow (TESTUSD)</dt>
-              <dd className="font-mono">{mk.data ? `${f7(mk.data.eng[0])} / owed ${f7(mk.data.eng[1])}` : "…"}</dd>
-            </div>
-          </dl>
-          <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/protected">
-              Protected Order →
+    <div className="space-y-8">
+      <section className="grid items-center gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <h1 className="text-3xl font-semibold leading-tight text-white sm:text-4xl">
+            Buy tokenized gold
+            <br />
+            <span className="text-ice">with protection built in.</span>
+          </h1>
+          <p className="mt-3 max-w-2xl text-mute">
+            One click buys gold on a Stellar DEX and, in the same transaction, a fully collateralized put that pays you if the price
+            falls. If any part fails, nothing happens: no half-filled orders, no leverage, no liquidations.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link href="/protected" className="rounded-md bg-ice px-4 py-2 text-sm font-medium text-ink hover:bg-white">
+              Buy &amp; protect gold →
             </Link>
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/options">
-              Option offers →
-            </Link>
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/security">
-              ML-DSA account →
-            </Link>
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/activity">
-              Evidence →
+            <Link href="/system" className="rounded-md border border-line px-4 py-2 text-sm text-ice hover:border-ice/60">
+              How it works
             </Link>
           </div>
+        </div>
+        <Card>
+          <div className="text-xs uppercase tracking-wider text-mute">Gold price (XAU/USD)</div>
+          <div className="mt-1 font-mono text-3xl text-white">
+            {price.data ? `$${f7(price.data.price)}` : price.error ? "unavailable" : "…"}
+          </div>
+          <div className="mt-1 text-xs text-mute">
+            {price.data
+              ? `Reflector oracle · updated ${rel(price.data.timestamp)}`
+              : price.error
+                ? "No fresh oracle price right now (Reflector publishes gold on weekdays only)."
+                : "Loading from the Reflector oracle…"}
+          </div>
         </Card>
+      </section>
+
+      <GetStarted />
+
+      <section className="grid gap-4 md:grid-cols-3">
+        <Feature href="/protected" title="Buy & protect" text="Buy TGOLD and downside protection together, priced live from Soroswap and Aquarius." />
+        <Feature href="/options" title="Options" text="Buy protection on gold you already hold, or earn premiums by writing fully collateralized offers." />
+        <Feature href="/transfer" title="From another chain" text="Send an order with its funds from Arbitrum Sepolia; it executes on Stellar and reports back." />
+      </section>
+    </div>
+  );
+}
+
+function Feature({ href, title, text }: { href: string; title: string; text: string }) {
+  return (
+    <Link href={href} className="rounded-xl border border-line bg-panel p-5 transition hover:border-ice/50">
+      <div className="font-medium text-white">{title} →</div>
+      <p className="mt-1 text-sm text-mute">{text}</p>
+    </Link>
+  );
+}
+
+function GetStarted() {
+  const w = useWallet();
+  const st = useAsync(async () => (w.address ? accountStatus(w.address) : null), [w.address], 15_000);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [lastTx, setLastTx] = useState<string | null>(null);
+  const s = st.data;
+
+  async function step(name: string, f: () => Promise<unknown>) {
+    setBusy(name);
+    setErr(null);
+    try {
+      const r = await f();
+      if (r && typeof r === "object" && "hash" in r) setLastTx(String((r as { hash: string }).hash));
+      await st.refresh();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const connected = !!w.address;
+  const funded = !!s?.exists && s.xlm >= 5;
+  const trusted = !!s?.trust.TESTUSD && !!s?.trust.TGOLD;
+  const hasUsd = (s?.testusd ?? 0) >= 100;
+  const missing = TEST_ASSETS.filter((a) => (a.getCode() === "TESTUSD" ? !s?.trust.TESTUSD : !s?.trust.TGOLD));
+
+  return (
+    <Card title="Get started (testnet, about 2 minutes)">
+      <ol className="space-y-3">
+        <Step n={1} done={connected} title="Connect a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo and more. Switch the wallet to Testnet.">
+          <Button onClick={w.connect} disabled={w.connecting}>
+            {w.connecting ? "Connecting…" : "Connect wallet"}
+          </Button>
+        </Step>
+        <Step n={2} done={funded} locked={!connected} title="Get free test XLM" text="Pays network fees. Comes from Stellar's testnet friendbot.">
+          <Button onClick={() => step("xlm", () => friendbot(w.address!))} disabled={!!busy}>
+            {busy === "xlm" ? "Funding…" : "Get test XLM"}
+          </Button>
+        </Step>
+        <Step n={3} done={trusted} locked={!funded} title="Enable the test tokens" text="Adds TESTUSD (test dollars) and TGOLD (test gold) to your wallet. One signature.">
+          <Button onClick={() => step("trust", () => addTrustlines(w.address!, w.sign, missing))} disabled={!!busy}>
+            {busy === "trust" ? "Waiting for wallet…" : "Enable tokens"}
+          </Button>
+        </Step>
+        <Step
+          n={4}
+          done={hasUsd}
+          locked={!trusted}
+          title="Get test dollars"
+          text={s?.trust.TESTUSD ? `Balance: ${s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 })} TESTUSD (test token, no value).` : "5,000 TESTUSD from the testnet faucet. No value."}
+        >
+          <Button onClick={() => step("usd", () => requestTestUsd(w.address!))} disabled={!!busy}>
+            {busy === "usd" ? "Sending…" : "Get 5,000 TESTUSD"}
+          </Button>
+        </Step>
+        <Step n={5} done={false} locked={!hasUsd} title="Buy gold with protection" text="Choose an amount and a protection level. That's it.">
+          <Link href="/protected" className="rounded-md bg-ice px-3 py-1.5 text-sm font-medium text-ink hover:bg-white">
+            Start →
+          </Link>
+        </Step>
+      </ol>
+      {err && <p className="mt-3 text-sm text-rose-300">{err}</p>}
+      {lastTx && (
+        <p className="mt-3 text-sm text-emerald-300">
+          Done · <TxLink hash={lastTx} />
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function Step({ n, done, locked, title, text, children }: { n: number; done: boolean; locked?: boolean; title: string; text: string; children: ReactNode }) {
+  return (
+    <li className={`flex flex-wrap items-center gap-4 rounded-lg border p-3 ${done ? "border-emerald-400/30 bg-emerald-400/5" : "border-line"} ${locked ? "opacity-50" : ""}`}>
+      <span
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${done ? "bg-emerald-400/20 text-emerald-300" : "bg-ice/10 text-ice"}`}
+      >
+        {done ? "✓" : n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="font-medium text-white">{title}</div>
+        <div className="text-sm text-mute">{text}</div>
       </div>
-    </>
+      {!done && !locked && <div>{children}</div>}
+    </li>
   );
 }

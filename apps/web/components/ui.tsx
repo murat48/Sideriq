@@ -170,6 +170,19 @@ export function TxStatus({ s }: { s: TxState }) {
   );
 }
 
+/** Collapsed-by-default section for technical settings and details. */
+export function Advanced({ title = "Advanced", children, defaultOpen = false }: { title?: string; children: ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details open={defaultOpen} className="group mt-4 rounded-lg border border-line bg-ink/40">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-medium uppercase tracking-wider text-mute hover:text-ice">
+        {title}
+        <span className="transition group-open:rotate-90">›</span>
+      </summary>
+      <div className="space-y-3 border-t border-line px-3 py-3">{children}</div>
+    </details>
+  );
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-lg border border-dashed border-line p-6 text-center text-sm text-mute">{children}</div>;
 }

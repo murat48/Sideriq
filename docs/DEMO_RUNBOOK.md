@@ -30,7 +30,7 @@ npm run keeper:fixture          # posts FIXTURE XAU to oracles A and B every 5 m
 npm run demo                    # http://localhost:3000
 ```
 
-Click **Connect wallet** and pick any wallet from the Stellar Wallets Kit list (Freighter/Varial, xBull, LOBSTR, Albedo, …). Switch it to **Testnet** and fund the account with friendbot. To get TESTUSD, add a trustline to `TESTUSD:GBGVGMO6HFI777ZAFFHWB4BZETECQ6AGRVWH5EMWE7RBKB2I756FGACT` in your wallet, then send some from a funded CLI identity:
+The home page has a **Get started** checklist: connect a wallet (Stellar Wallets Kit: Freighter/Varial, xBull, LOBSTR, Albedo, …, switched to **Testnet**), get test XLM from friendbot, enable the TESTUSD/TGOLD trustlines with one signature, and get 5 000 TESTUSD from the in-app faucet. The faucet needs `./scripts/setup-faucet.sh` once (it writes the server-only `FAUCET_SECRET` to `apps/web/.env.local`). Without it, add a trustline to `TESTUSD:GBGVGMO6HFI777ZAFFHWB4BZETECQ6AGRVWH5EMWE7RBKB2I756FGACT` in your wallet, then send some from a funded CLI identity:
 
 ```bash
 stellar contract invoke --network testnet --source sideriq-user \
@@ -40,10 +40,10 @@ stellar contract invoke --network testnet --source sideriq-user \
 
 ## 3. Demo script (about 6 minutes)
 
-1. **Dashboard.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
+1. **Home → More → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
 2. **Options.** Select offer #3 (put spread 3 600 / 3 300, Reflector policy). Show premium, max payout and the payoff curve. Mention that the writer's collateral is locked up front, and that the registry rejects crypto underlyings.
 3. **Security → Create smart account.** The browser generates an ML-DSA-65 key; the connected wallet pays the deployment. Then **Fund** it with 2 500 TESTUSD.
-4. **Protected Orders** ("Act as: ML-DSA smart account" is selected automatically). Pick a venue (Soroswap, Aquarius or TEST AMM). Spend 1 000 TESTUSD with limit 4 000. The breakdown shows the spot quote, min out, protected quantity and premium, alongside the protected vs unprotected payoff chart. Click **Execute protected buy**. Status reads "Signing authorization with ML-DSA-65…", then confirmed. The result card shows spent, received, premium and option position, as one transaction.
+4. **Buy & Protect** ("Act as: smart account" is selected automatically). Spend 1 000 TESTUSD and pick a protection level; the best venue (Soroswap or Aquarius) is chosen automatically. The review shows what you receive, the protection cost and the payout, next to the protected vs unprotected chart; **Advanced settings & details** shows venue quotes, slippage, limit price, min out and escrow. Click **Buy & protect**. Status reads "Signing authorization with ML-DSA-65…", then confirmed. The result card shows spent, received, premium and option position, as one transaction.
 5. **Negative case.** On Protected Orders, set spend to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move.
 6. **Portfolio.** The new position appears with status Open and its expiry. Settle and Claim buttons appear once the position is past expiry plus the observation delay. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
 7. **Activity.** Recorded evidence (each row links to stellar.expert) and live contract events.

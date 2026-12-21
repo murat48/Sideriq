@@ -1,17 +1,18 @@
 "use client";
 import { useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
-import { BrowserProvider, Contract, type Eip1193Provider } from "ethers";
+import { Contract } from "ethers";
 import { encodeOrder } from "@sideriq/sdk";
-import { Addr, Badge, Button, Card, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Advanced, Badge, Button, Card, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D, LZ } from "@/lib/config";
 import { f7, safeP7, ts } from "@/lib/format";
 import { allOffers } from "@/lib/protocol";
 import { hex, read, tryRead, unhex } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
+import { ARB_SEPOLIA, arbRead, evmBalances, useEvmWallet } from "@/lib/evm";
+import { accountStatus } from "@/lib/onboard";
 
 const S7 = 10_000_000n;
-const ARB_SEPOLIA = 421614n;
 const ABI = [
   "function quoteSubmit((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o,address user,bytes extraOptions) view returns ((uint256 nativeFee,uint256 lzTokenFee))",
   "function submitIntent((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o,bytes extraOptions) payable returns (bytes32 orderId,(bytes32 guid,uint64 nonce,(uint256 nativeFee,uint256 lzTokenFee) fee) receipt)",
@@ -31,12 +32,6 @@ const EVM_STATUS = ["None", "Sent", "Received", "Funded", "Executed", "Cancelled
 /** TESTUSD OFT: shared decimals 6, local 7, so amounts are whole multiples of 10 base units. */
 const up10 = (v: bigint) => ((v + 9n) / 10n) * 10n;
 
-declare global {
-  interface Window {
-    ethereum?: Eip1193Provider;
-  }
-}
-
 /** Stellar owner as (type, 32 raw bytes): G = ed25519 key, C = contract id. */
 function stellarOwner(a: string): [0 | 1, Uint8Array] {
   return a.startsWith("C") ? [1, StrKey.decodeContract(a)] : [0, StrKey.decodeEd25519PublicKey(a)];
@@ -44,6 +39,7 @@ function stellarOwner(a: string): [0 | 1, Uint8Array] {
 
 export default function Transfer() {
   const w = useWallet();
+  const ev = useEvmWallet();
   const tx = useTx();
   const evm = useAsync(async () => {
     const r = await fetch("/api/deployments?file=arbitrum");
@@ -56,14 +52,30 @@ export default function Transfer() {
   const [lookup, setLookup] = useState("");
   const [sent, setSent] = useState<string | null>(null);
   const [funded, setFunded] = useState(true);
+  const [ownerInput, setOwnerInput] = useState("");
+  const bal = useAsync(async () => (ev.address ? evmBalances(ev.address, evm.data?.testusd_oft) : null), [ev.address, evm.data?.testusd_oft], 20_000);
+
+  // Stellar account that receives the gold + protection: typed in, or the connected Stellar wallet.
+  const ownerAddr = (ownerInput.trim() || w.actor) ?? null;
+  const ownerValid = !!ownerAddr && (StrKey.isValidEd25519PublicKey(ownerAddr) || StrKey.isValidContract(ownerAddr));
+  const ownerSt = useAsync(async () => (ownerValid && ownerAddr!.startsWith("G") ? accountStatus(ownerAddr!) : null), [ownerAddr, ownerValid], 30_000);
+  const ownerProblem = !ownerAddr
+    ? "Connect a Stellar wallet or paste a Stellar address."
+    : !ownerValid
+      ? "Not a valid Stellar address (G… or C…)."
+      : ownerSt.data && !ownerSt.data.exists
+        ? "This Stellar account does not exist yet: fund it with test XLM (home page, step 2)."
+        : ownerSt.data && !ownerSt.data.trust.TGOLD
+          ? "This Stellar account cannot receive TGOLD yet: enable the test tokens (home page, step 3)."
+          : null;
 
   const offer = (offers.data ?? []).find((o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 + 900 && !o.designated_buyer);
   const amt = safeP7(spend);
   const lim = safeP7(limit);
 
   function order() {
-    if (!w.actor || !amt || !lim || !offer) return null;
-    const [ownerType, owner] = stellarOwner(w.actor);
+    if (!ownerAddr || !ownerValid || !amt || !lim || !offer) return null;
+    const [ownerType, owner] = stellarOwner(ownerAddr);
     const minOut = (amt * S7 * 99n) / (lim * 100n); // at least 99% of what the limit price implies
     const protectQty = minOut;
     const premium = (protectQty * offer.premium_per_unit + S7 - 1n) / S7;
@@ -116,15 +128,8 @@ export default function Transfer() {
     const addr = evm.data?.intent_gateway;
     if (!o || !addr) return;
     await tx.run(async (st) => {
-      if (!window.ethereum) throw new Error("No EVM wallet found (install MetaMask or similar).");
-      st("Connecting EVM wallet…");
-      const provider = new BrowserProvider(window.ethereum);
-      await provider.send("eth_requestAccounts", []);
-      const net = await provider.getNetwork();
-      if (net.chainId !== ARB_SEPOLIA) {
-        await provider.send("wallet_switchEthereumChain", [{ chainId: "0x66eee" }]);
-      }
-      const signer = await provider.getSigner();
+      st("Checking MetaMask network…");
+      const signer = await ev.signer();
       const me = await signer.getAddress();
       const c = new Contract(addr, ABI, signer);
       let t;
@@ -133,7 +138,7 @@ export default function Transfer() {
         const token = new Contract(await c.oft(), ERC20, signer);
         const escrow: bigint = await c.escrowAmount(o);
         const bal: bigint = await token.balanceOf(me);
-        if (bal < escrow) throw new Error(`Need ${f7(escrow)} TESTUSD on Arbitrum Sepolia, have ${f7(bal)}. Bridge TESTUSD from Stellar first (scripts/ts/oft-bridge.ts).`);
+        if (bal < escrow) throw new Error(`Need ${f7(escrow)} TESTUSD on Arbitrum Sepolia, have ${f7(bal)}.`);
         if ((await token.allowance(me, addr)) < escrow) {
           st(`Approve ${f7(escrow)} TESTUSD for the intent gateway…`);
           await (await token.approve(addr, escrow)).wait();
@@ -152,6 +157,7 @@ export default function Transfer() {
       await t.wait();
       setSent(orderId);
       setLookup(orderId);
+      bal.refresh();
       return { hash: t.hash };
     });
   }
@@ -164,12 +170,11 @@ export default function Transfer() {
     const stellar = await tryRead<Record<string, unknown>>(D.gateway, "intent", [key]);
     const ack = await tryRead<[number, bigint, bigint, bigint]>(D.gateway, "ack_status", [key]);
     let evmState: unknown = null;
-    if (evm.data?.intent_gateway && window.ethereum) {
+    if (evm.data?.intent_gateway) {
       try {
-        const c = new Contract(evm.data.intent_gateway, ABI, new BrowserProvider(window.ethereum));
-        evmState = await c.intents(lookup);
+        evmState = await new Contract(evm.data.intent_gateway, ABI, arbRead).intents(lookup);
       } catch {
-        /* wallet not on Arbitrum Sepolia */
+        /* RPC unavailable */
       }
     }
     return { stellar, ack, evmState: evmState as null | { status: bigint; stellarOrder: bigint; optionPosition: bigint } };
@@ -180,66 +185,142 @@ export default function Transfer() {
   return (
     <>
       <PageHeader
-        title="Cross-chain intents (LayerZero V2)"
-        sub="Submit a Protected Order from Arbitrum Sepolia. Its TESTUSD escrow travels through the LayerZero OFT to the SIDERIQ gateway on Stellar with the 313-byte order as the compose message; the gateway binds that credit to the order, the order engine executes it, and the result is acknowledged back over LayerZero."
+        title="Order from another chain"
+        sub="Pay with TESTUSD on Arbitrum Sepolia from MetaMask. Your order and its funds travel to Stellar through LayerZero, gold and protection are bought there for your Stellar account, and the result comes back."
       />
-      <div className="grid gap-4 md:grid-cols-4">
-        <Stat label="Stellar EID" value={LZ.stellar.eid} sub={<Addr a={LZ.stellar.endpoint} />} />
-        <Stat label="Arbitrum Sepolia EID" value={LZ.arbitrumSepolia.eid} sub={<span className="font-mono">{LZ.arbitrumSepolia.endpoint.slice(0, 10)}…</span>} />
-        <Stat label="Stellar gateway (OApp)" value={gw.data ? `${gw.data.count} intents` : "…"} sub={<Addr a={D.gateway} />} />
-        <Stat
-          label="EVM intent gateway"
-          value={deployed ? <span className="text-base">deployed</span> : <span className="text-base text-amber-300">not deployed</span>}
-          sub={deployed ? <span className="font-mono">{evm.data!.intent_gateway!.slice(0, 12)}…</span> : "needs Arbitrum Sepolia ETH; see DEMO_RUNBOOK"}
-        />
-      </div>
 
-      <div className="mt-4 rounded-md border border-gold/40 bg-gold/5 p-3 text-sm text-gold">
-        Funding: TESTUSD moves through a LayerZero OFT (Stellar: LayerZero&apos;s Stellar OFT locking the TESTUSD SAC; Arbitrum: a mint/burn
-        TESTUSD OFT with no mint function). It is the same OFT mechanism USDT0 uses, shown with a test token: TESTUSD has no value and is
-        not USDT0, and USDT0 itself is mainnet-only. The message-only path, funded on Stellar from a labelled test escrow, is still available.
-      </div>
+      <Card title="Connect your wallets" className="mb-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className={`rounded-lg border p-4 ${ev.address && ev.onArbSepolia ? "border-emerald-400/30 bg-emerald-400/5" : "border-line"}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-white">Pay from: MetaMask (Arbitrum Sepolia)</div>
+                <div className="text-xs text-mute">Signs the order and pays TESTUSD + the LayerZero fee in ETH.</div>
+              </div>
+              {ev.address ? (
+                <button onClick={ev.disconnect} title="Disconnect" className="rounded-md border border-line px-2 py-1 font-mono text-xs text-ice hover:border-ice">
+                  {ev.address.slice(0, 6)}…{ev.address.slice(-4)}
+                </button>
+              ) : (
+                <Button onClick={ev.connect} disabled={ev.connecting}>
+                  {ev.connecting ? "Check MetaMask…" : "Connect MetaMask"}
+                </Button>
+              )}
+            </div>
+            {ev.installed === false && !ev.address && (
+              <p className="mt-2 text-xs text-amber-300">
+                MetaMask not detected.{" "}
+                <a className="underline" href="https://metamask.io/download/" target="_blank" rel="noreferrer">
+                  Install it
+                </a>
+                , then reload this page.
+              </p>
+            )}
+            {ev.address && !ev.onArbSepolia && (
+              <div className="mt-2 flex items-center gap-2 text-xs text-amber-300">
+                MetaMask is on another network.
+                <Button kind="ghost" onClick={ev.switchNetwork}>
+                  Switch to Arbitrum Sepolia
+                </Button>
+              </div>
+            )}
+            {ev.address && (
+              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <div className="text-xs text-mute">ETH (fees)</div>
+                  <div className="font-mono">{bal.data ? (Number(bal.data.eth) / 1e18).toFixed(5) : "…"}</div>
+                  {bal.data && bal.data.eth === 0n && (
+                    <a className="text-xs text-ice underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
+                      Get test ETH
+                    </a>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs text-mute">TESTUSD</div>
+                  <div className="font-mono">{bal.data ? f7(bal.data.usd) : "…"}</div>
+                  {bal.data && bal.data.usd === 0n && <span className="text-xs text-mute">none on Arbitrum yet</span>}
+                </div>
+              </div>
+            )}
+            {ev.error && <p className="mt-2 break-words text-xs text-rose-300">{ev.error}</p>}
+          </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card title="1. Compose intent">
+          <div className={`rounded-lg border p-4 ${ownerValid && !ownerProblem ? "border-emerald-400/30 bg-emerald-400/5" : "border-line"}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-white">Receive on: your Stellar account</div>
+                <div className="text-xs text-mute">Gets the TGOLD and the protection. Connect a Stellar wallet or paste an address.</div>
+              </div>
+              {!w.address && (
+                <Button kind="ghost" onClick={w.connect} disabled={w.connecting}>
+                  {w.connecting ? "Connecting…" : "Connect Stellar wallet"}
+                </Button>
+              )}
+            </div>
+            <div className="mt-3">
+              <Input value={ownerInput} placeholder={w.actor ?? "G… or C… Stellar address"} onChange={(e) => setOwnerInput(e.target.value)} />
+              <p className="mt-1 text-xs text-mute">
+                {ownerInput.trim()
+                  ? "Using the pasted address."
+                  : w.actor
+                    ? `Using your connected ${w.actAs === "smart" ? "ML-DSA smart account" : (w.walletName ?? "Stellar wallet")}.`
+                    : ""}
+              </p>
+              {ownerProblem && <p className="mt-1 text-xs text-amber-300">{ownerProblem}</p>}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="1. Send your order">
           <div className="space-y-3">
-            <Field label="Stellar owner (receives TGOLD + protection)" hint={w.actAs === "smart" ? "ML-DSA smart account" : "connect a wallet or create a smart account"}>
-              <Input readOnly value={w.actor ?? ""} placeholder="connect a wallet" />
-            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Spend (TESTUSD)">
+              <Field label="Spend (TESTUSD on Arbitrum)">
                 <Input value={spend} onChange={(e) => setSpend(e.target.value)} />
               </Field>
-              <Field label="Limit price">
+              <Field label="Max price per oz">
                 <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
               </Field>
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={funded} onChange={(e) => setFunded(e.target.checked)} disabled={!evm.data?.testusd_oft} />
-              Send the escrow with the order (TESTUSD via LayerZero OFT)
+              Send the funds with the order (recommended)
               {!evm.data?.testusd_oft && <Badge tone="warn">OFT not deployed</Badge>}
             </label>
             <p className="text-sm text-mute">
-              Protection: {offer ? <>offer #{String(offer.id)}, expiry {ts(offer.expiry)}</> : "no open offer with enough remaining validity"}
+              Protection: {offer ? <>until {ts(offer.expiry)}</> : "no protection offer is open long enough right now"}
             </p>
           </div>
-          {preview && (
-            <div className="mt-3">
-              <div className="mb-1 text-xs uppercase tracking-wider text-mute">Payload v1 ({preview.length} bytes, orderId assigned on-chain)</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-ink p-2 font-mono text-[10px] text-ice/80">{hex(preview)}</pre>
-            </div>
-          )}
           <div className="mt-4 flex items-center gap-3">
-            <Button onClick={submit} disabled={!deployed || !o || tx.busy || (funded && !evm.data?.testusd_oft)}>
-              {funded ? "Send TESTUSD + order from Arbitrum Sepolia" : "Submit intent from Arbitrum Sepolia"}
-            </Button>
+            {ev.address ? (
+              <Button onClick={submit} disabled={!deployed || !o || !!ownerProblem || tx.busy || (funded && !evm.data?.testusd_oft)}>
+                {funded ? "Send order + funds" : "Send order (test escrow funding)"}
+              </Button>
+            ) : (
+              <Button onClick={ev.connect} disabled={ev.connecting}>
+                Connect MetaMask to send
+              </Button>
+            )}
             {!deployed && <Badge tone="warn">EVM side not deployed yet</Badge>}
           </div>
+          {funded && o && bal.data && bal.data.usd < o.amountIn + o.maxPremium && (
+            <p className="mt-2 text-sm text-amber-300">
+              Not enough TESTUSD on Arbitrum Sepolia: this order needs about {f7(o.amountIn + o.maxPremium)}, you have {f7(bal.data.usd)}. Lower the amount, or bridge
+              TESTUSD from Stellar first.
+            </p>
+          )}
           <TxStatus s={tx} />
+          {preview && (
+            <Advanced title={`Message payload (${preview.length} bytes)`}>
+              <p className="text-xs text-mute">Payload v1; the order id is assigned on-chain.</p>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-ink p-2 font-mono text-[10px] text-ice/80">{hex(preview)}</pre>
+            </Advanced>
+          )}
         </Card>
 
-        <Card title="2. Track intent">
-          <Field label="Order id (bytes32)">
+        <Card title="2. Track it">
+          <Field label="Order ID">
             <Input value={lookup} onChange={(e) => setLookup(e.target.value.trim())} placeholder="0x…" />
           </Field>
           {sent && <p className="mt-2 text-xs text-mute">Sent {sent.slice(0, 18)}…. LayerZero delivery to Stellar typically takes minutes on testnet.</p>}
@@ -253,13 +334,32 @@ export default function Transfer() {
               {status.data.ack && <p className="text-xs text-mute">Stellar ACK status {status.data.ack[0]}, engine order #{String(status.data.ack[1])}, amount {f7(status.data.ack[2])}</p>}
             </div>
           )}
-          <p className="mt-4 text-xs text-mute">
-            Security: the Stellar gateway accepts messages only from the LayerZero endpoint for the configured peer (Arbitrum Sepolia gateway), dedupes by GUID
-            and rejects malformed payloads by recording them, never panicking. Source-chain users cannot move Stellar funds they do not own: execution
-            outputs and refunds go only to the Stellar owner named in the intent.
-          </p>
         </Card>
       </div>
+
+      <Advanced title="Technical details (LayerZero)">
+        <div className="grid gap-4 md:grid-cols-4">
+          <Stat label="Stellar EID" value={LZ.stellar.eid} sub={<Addr a={LZ.stellar.endpoint} />} />
+          <Stat label="Arbitrum Sepolia EID" value={LZ.arbitrumSepolia.eid} sub={<span className="font-mono">{LZ.arbitrumSepolia.endpoint.slice(0, 10)}…</span>} />
+          <Stat label="Stellar gateway (OApp)" value={gw.data ? `${gw.data.count} intents` : "…"} sub={<Addr a={D.gateway} />} />
+          <Stat
+            label="EVM intent gateway"
+            value={deployed ? <span className="text-base">deployed</span> : <span className="text-base text-amber-300">not deployed</span>}
+            sub={deployed ? <span className="font-mono">{evm.data!.intent_gateway!.slice(0, 12)}…</span> : "needs Arbitrum Sepolia ETH; see DEMO_RUNBOOK"}
+          />
+        </div>
+        <p className="text-sm text-mute">
+          Funding: TESTUSD moves through a LayerZero OFT (Stellar: LayerZero&apos;s Stellar OFT locking the TESTUSD SAC; Arbitrum: a mint/burn
+          TESTUSD OFT with no mint function), with the order as the OFT compose message. It is the same OFT mechanism USDT0 uses, shown with a
+          test token: TESTUSD has no value and is not USDT0, and USDT0 itself is mainnet-only. The message-only path, funded on Stellar from a
+          labelled test escrow, is still available.
+        </p>
+        <p className="text-sm text-mute">
+          Security: the Stellar gateway accepts messages only from the LayerZero endpoint for the configured peer (Arbitrum Sepolia gateway), dedupes
+          by GUID and records malformed payloads as rejected instead of panicking. Source-chain users cannot move Stellar funds they do not own:
+          execution outputs and refunds go only to the Stellar owner named in the order.
+        </p>
+      </Advanced>
     </>
   );
 }
