@@ -1,0 +1,12 @@
+{
+  "deploy_tx": "0x6f72797417feebc3191c446864c8680359839f77b3009426d1fedb57cbd1c686",
+  "set_peer_tx": "0x307768128a778df98e4b30109aa557d46f5be7a55cf1188473f12c938a70a3aa",
+  "network": "arbitrumSepolia",
+  "chain_id": 421614,
+  "lz_eid": 40231,
+  "endpoint": "0x6EDCE65403992e310A62460808c4b910D972f10f",
+  "intent_gateway": "0x0d9754Ae90395A2D878ed84389D233275cCa25D6",
+  "stellar_peer": "0xebf9a6e82f8c3ed6ce43e493f1639566de1190fe2cf1fdf485a343d8de1eb158",
+  "stellar_gateway": "CDV7TJXIF6GD5VWOIPSJH4LDSVTN4EMQ7YWPD7PUQWRUHWG6D2YVQRPG",
+  "enforced_options": "0x00030100110100000000000000000000000000061a80"
+}

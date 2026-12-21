@@ -45,6 +45,6 @@ Stellar consensus, Ed25519 transaction source and fee-payer accounts, EVM accoun
 ## Known gaps
 
 - No external audit, and no formal verification.
-- The cross-chain round trip has not been executed on testnet yet (EVM side not deployed).
-- Executor gas for Stellar `lz_receive` (200 000) is a configurable guess, because the docs are ambiguous.
+- Under-provisioned executor gas leaves verified messages undelivered (observed once at 200 000). Liveness can be restored by anyone calling `lz_receive`; safety is unaffected.
+- Executor gas 400 000 is derived from measurement (one failure at 200 000, one automatic success at 400 000), not from LayerZero documentation. Heavier messages may need more.
 - FIXTURE oracles and the TEST AMM are single-operator test infrastructure.

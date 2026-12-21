@@ -1,0 +1,134 @@
+[
+  {
+    "at": "2026-12-21T07:09:27.545Z",
+    "kind": "evm_submit_intent",
+    "tx": "0x735a4a033fbd7ca85b52006046aeadaf53c36e8ec74f584b3081f47b1cbd2057",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "stellar_owner": "CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2",
+    "offer_id": "1",
+    "lz_fee_wei": "17918959959973"
+  },
+  {
+    "at": "2026-12-21T07:14:00Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "lz_executor_failed_gas",
+    "note": "Default executor reverted on Stellar: simulated 2148220 stroops > profiled 2005947 stroops for lzReceive gas=200000. Stellar gas option maps to a fee budget; raised enforced option to 400000 for subsequent messages (tx 0x917a00f793ef92cf4b69120bcfe61dd4d317578eb958939fe467c72a8be0c19f)."
+  },
+  {
+    "at": "2026-12-21T07:18:30Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "stellar_lz_receive_manual",
+    "tx": "90a019f84cd927032ff6a1d68605572dc49a509b6ce9aeecf373fe91653c9f24",
+    "guid": "0x48c4f199ae238029bba501ae5faee40429c86adba40ddfd7f6ec42567f922e9d",
+    "note": "DVN-verified message executed permissionlessly via gateway.lz_receive by the keeper (scripts/ts/lz-deliver.ts)"
+  },
+  {
+    "at": "2026-12-21T07:18:58.850Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "stellar_intent_delivered",
+    "guid": "0x48c4f199ae238029bba501ae5faee40429c86adba40ddfd7f6ec42567f922e9d",
+    "owner": "CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2",
+    "escrow": "10121176001"
+  },
+  {
+    "at": "2026-12-21T07:19:03.370Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "stellar_fund_intent",
+    "tx": "4be33a928229bd30d524c75465971d02d81734cfe558cf6671f278b402640198",
+    "engine_order": "3",
+    "funding": "pre-funded TESTUSD test escrow"
+  },
+  {
+    "at": "2026-12-21T07:19:08.611Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "stellar_execute",
+    "tx": "5a332f65991fed21f2e7a5e7cb2bc6bec69149620e45175012723a49dfa640b3",
+    "engine_order": "3",
+    "offer_id": "1",
+    "spent": "10000000000",
+    "received": "2553141",
+    "option_position": "3",
+    "premium": "118800000"
+  },
+  {
+    "at": "2026-12-21T07:19:13.894Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "stellar_send_ack",
+    "tx": "bd479ba19b24610a3e02d16031cf52147969a6380d2c61641fe176382f77952d",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T07:20:08.568Z",
+    "order_id": "0xaec77d5f70a53503f24b54775523da9edf0cf1a88c07212c596589914bed73bd",
+    "kind": "evm_ack_received",
+    "lz_status": "DELIVERED",
+    "dst_tx": "0x1f4d9c0826fb6d2ec426413e885dc1221664f65d6d2f00e1917bbc5a9e98eca2",
+    "evm_status": "Executed (4)",
+    "stellar_order": "3",
+    "amount_tgold_base": "2553141",
+    "option_position": "3",
+    "note": "Full round trip: Arbitrum Sepolia intent -> Stellar delivery -> test-escrow funding -> atomic spot+option execution -> LayerZero ACK back to Arbitrum. Message delivery demonstrated; token transfer pre-funded."
+  },
+  {
+    "at": "2026-12-21T07:21:09.779Z",
+    "kind": "evm_submit_intent",
+    "tx": "0xe7372f429b9671ab8d0dd1e4d8716ed0faec9af2927149e253cd5607c997a310",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "stellar_owner": "CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2",
+    "offer_id": "1",
+    "lz_fee_wei": "19458633463643"
+  },
+  {
+    "at": "2026-12-21T07:22:41.023Z",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "kind": "stellar_intent_delivered",
+    "guid": "0xd2210ac318dbe19d0b756e098eddcc11241517ba0cb1ebbbcbea5382ddb3ecde",
+    "owner": "CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2",
+    "escrow": "5060588001"
+  },
+  {
+    "at": "2026-12-21T07:22:48.503Z",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "kind": "stellar_fund_intent",
+    "tx": "4eaca8c1d2f86166287a36f254072c8148d3ce9651fc0111fb1e53f2db70adf1",
+    "engine_order": "4",
+    "funding": "pre-funded TESTUSD test escrow"
+  },
+  {
+    "at": "2026-12-21T07:22:53.609Z",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "kind": "stellar_execute",
+    "tx": "7535b8335507646cc2f33170e89cdda402584152ca3a582afa9b812ef0357d29",
+    "engine_order": "4",
+    "offer_id": "1",
+    "spent": "5000000000",
+    "received": "1276080",
+    "option_position": "4",
+    "premium": "59400000"
+  },
+  {
+    "at": "2026-12-21T07:22:58.536Z",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "kind": "stellar_send_ack",
+    "tx": "d2b2bb5507bb93538194ea281565cb6a0bc05af909e1e9b8024bcbf889aba7af",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T07:22:58.588Z",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "kind": "lz_auto_delivery_stellar",
+    "src_tx": "0xe7372f429b9671ab8d0dd1e4d8716ed0faec9af2927149e253cd5607c997a310",
+    "stellar_tx": "7ff4d909c8fc29ddf692f02b3b26843ab9aa9dcb416d0919ae41dc8900bb05c9",
+    "note": "Delivered by the default LayerZero executor with enforced gas 400000 (no manual step)"
+  },
+  {
+    "at": "2026-12-21T07:23:37.804Z",
+    "order_id": "0x7a124f16d420abcbef004b225fcf51bafaae2091611f4126e8dfa11990a0c5b7",
+    "kind": "evm_ack_received",
+    "evm_status": "Executed (4)",
+    "ack_src_tx": "d2b2bb5507bb93538194ea281565cb6a0bc05af909e1e9b8024bcbf889aba7af",
+    "note": "Second round trip, fully automatic LayerZero delivery in both directions"
+  }
+]

@@ -27,7 +27,8 @@
     "wire:lz": "node --experimental-strip-types scripts/ts/lz-wire.ts",
     "submit:evm": "npm -w @sideriq/evm run submit:arbsep",
     "keeper:crosschain": "node --experimental-strip-types scripts/ts/crosschain-keeper.ts",
-    "check:abi": "./scripts/check-abi.sh"
+    "check:abi": "./scripts/check-abi.sh",
+    "deliver:lz": "node --experimental-strip-types scripts/ts/lz-deliver.ts"
   },
   "type": "module"
 }

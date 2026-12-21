@@ -66,5 +66,13 @@
       "balance": "700.195",
       "liabilities": "700.195"
     }
+  },
+  {
+    "at": "2026-12-21T07:09:13.465Z",
+    "kind": "lz_wire_stellar",
+    "set_peer_tx": "d0449d9ece9e75bf0e3d2ceac5983faac98187ec58925e9055a08c31a8bb5435",
+    "enforced_options_tx": "a63e7daab7f667257feac5e12919cdffd33104c14619f725a59d282383794572",
+    "peer": "0x0000000000000000000000000d9754ae90395a2d878ed84389d233275cca25d6",
+    "options": "000301001101000000000000000000000000000249f0"
   }
 ]

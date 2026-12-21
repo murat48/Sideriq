@@ -59,7 +59,7 @@ The evidence is appended to `deployments/testnet-evidence.json`. That file alrea
 
 ## 5. Cross-chain round trip (requires Arbitrum Sepolia ETH)
 
-Status: **not yet executed**. Steps once the EVM deployer is funded:
+Status: **demonstrated twice** on 2026-12-21 (orders `0xaec77d5f…73bd` and `0x7a124f16…c5b7`; the second ran fully automatically). The EVM gateway is already deployed and wired, so a new run needs only the last two commands:
 
 ```bash
 export EVM_DEPLOYER_KEY=0x…            # testnet key; never commit it
@@ -71,4 +71,10 @@ npm run keeper:crosschain -- 0x<orderId printed above>   # waits for delivery, f
 
 Track the message on https://testnet.layerzeroscan.com. The Transfer page shows the five-step status for the order ID. Evidence is written to `deployments/crosschain-evidence.json`.
 
-If delivery to Stellar stalls, the most likely cause is executor gas. Redeploy the enforced options with a different `LZ_STELLAR_GAS` (`npm run deploy:evm` is idempotent and re-sets options).
+If LayerZero Scan shows `SIMULATION_REVERTED` with "Gas limit exceeded" on Stellar, the message is still verified and anyone can execute it:
+
+```bash
+npm run deliver:lz -- 0x<source tx hash>
+```
+
+The keeper then proceeds automatically. To change the budget for future messages, run `LZ_STELLAR_GAS=<n> npm run deploy:evm` (idempotent; it only re-sets options).

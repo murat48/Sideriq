@@ -17,9 +17,9 @@ SIDERIQ is a hackathon build on public testnets. Read this before drawing conclu
 ## Cross-chain
 
 - The Stellar gateway is deployed against the real LayerZero EndpointV2 on Stellar testnet.
-- The **EVM gateway is not yet deployed**, because the deployer wallet needs Arbitrum Sepolia ETH. The round trip (intent → Stellar → ACK) has therefore **not** been demonstrated on-chain.
-- Once it runs, what it demonstrates is **message delivery; token transfer is simulated or pre-funded**. Intents carry `fundingRef = 0`, and the Stellar side is funded from a TESTUSD test escrow by `fund_intent`.
-- Executor gas for Stellar `lz_receive` defaults to 200 000 (`LZ_STELLAR_GAS`), because LayerZero's docs give conflicting guidance. DVN and executor defaults for the 40231↔40600 pathway were not independently verified.
+- The round trip (Arbitrum Sepolia intent → Stellar execution → ACK back) was demonstrated twice on testnet. What it demonstrates is **message delivery; token transfer is simulated or pre-funded**. Intents carry `fundingRef = 0`, and the Stellar side is funded from a TESTUSD test escrow by `fund_intent`.
+- The first message to Stellar was not executed by LayerZero's default executor: with gas 200 000 its simulation exceeded the budget. We delivered that verified message ourselves through the permissionless `lz_receive` (`scripts/ts/lz-deliver.ts`) and raised the enforced option to 400 000. With 400 000, the second round trip was delivered automatically in both directions.
+- The keeper (`fund_intent`, `execute`, `send_ack`) is a script, not a hosted service.
 - There is no cross-chain atomicity. Only the Stellar-local spot + option execution is atomic.
 
 ## Post-quantum scope

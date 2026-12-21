@@ -38,4 +38,4 @@ All SIDERIQ code in this repository was written during *Stellar Hacks: Full Orbi
 
 - No claim of being "first", and no claim of whole-system quantum safety.
 - No claim of a USDT0, Matrixdock XAUm, real oracle or live DEX integration (see INTEGRATION_MATRIX).
-- No claim that the cross-chain round trip has been demonstrated until `deployments/crosschain-evidence.json` contains it.
+- The cross-chain round trip is claimed only as recorded in `deployments/crosschain-evidence.json`, including the fact that the first Stellar delivery was executed manually.

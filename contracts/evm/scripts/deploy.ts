@@ -11,7 +11,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 const ROOT = join(__dirname, "..", "..", "..");
 const ENDPOINT = process.env.LZ_EVM_ENDPOINT ?? "0x6EDCE65403992e310A62460808c4b910D972f10f"; // EndpointV2, Arbitrum Sepolia (eid 40231)
 const STELLAR_EID = Number(process.env.STELLAR_EID ?? 40600);
-const STELLAR_GAS = BigInt(process.env.LZ_STELLAR_GAS ?? 200_000); // docs: Stellar configuration page, basic lz_receive
+const STELLAR_GAS = BigInt(process.env.LZ_STELLAR_GAS ?? 400_000); // 200_000 measured too low for Stellar (executor budget exceeded)
 
 function type3LzReceive(gas: bigint): string {
   return "0x0003" + "01" + "0011" + "01" + gas.toString(16).padStart(32, "0");

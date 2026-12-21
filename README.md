@@ -19,8 +19,8 @@ Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verif
 | Oracle guard: freshness, quorum, deviation filter, asset/feed identity, decimals, resolution | ✅ unit tests + live (rejects stale feeds) | Dashboard |
 | Spot market, limit and stop-loss orders with permissionless keeper execution | ✅ contracts + UI | unit tests; UI |
 | LayerZero V2 Stellar gateway OApp deployed against the real Stellar EndpointV2 | ✅ deployed | `CDV7TJXI…QRPG` |
-| EVM intent gateway (Arbitrum Sepolia) | ⚠️ built and tested locally (6 Hardhat tests), **not deployed**: the deployer wallet needs Arbitrum Sepolia ETH | `contracts/evm` |
-| Cross-chain round trip (Arbitrum to Stellar intent, ACK back) | ❌ not demonstrated yet | blocked on the EVM deployment above |
+| EVM intent gateway (Arbitrum Sepolia) | ✅ deployed, peered with the Stellar gateway | `0x0d9754Ae90395A2D878ed84389D233275cCa25D6` |
+| Cross-chain round trip: Arbitrum Sepolia intent → LayerZero → Stellar delivery → test-escrow funding → atomic spot + option execution → LayerZero ACK → Arbitrum status `Executed` | ✅ testnet, twice. Run 1: the default executor ran out of budget on Stellar, so the verified message was executed via permissionless `lz_receive`. Run 2 (gas raised to 400 000): fully automatic LayerZero delivery both ways | `deployments/crosschain-evidence.json` |
 | USDT0 | ❌ not integrated: USDT0 is mainnet-only, and no stand-in is called USDT0 | — |
 | Matrixdock XAUm, real gold feeds | ❌ not verified; TGOLD and FIXTURE oracles stand in | [INTEGRATION_MATRIX](docs/INTEGRATION_MATRIX.md) |
 
@@ -70,6 +70,10 @@ npm run deploy:testnet      # idempotent testnet deployment → deployments/test
 npm run seed:testnet        # mint test tokens, AMM liquidity, FIXTURE prices, offers
 npm run keeper:fixture      # post FIXTURE XAU prices every 5 min (needed for fresh quotes)
 npm run demo:mldsa          # on-chain ML-DSA demo (positive + 3 negative cases)
+npm run deploy:evm          # Arbitrum Sepolia gateway (needs EVM_DEPLOYER_KEY)
+npm run submit:evm          # send a Protected Order intent from Arbitrum Sepolia
+npm run keeper:crosschain -- 0x<orderId>   # fund, execute, ACK on Stellar
+npm run deliver:lz -- 0x<src tx>           # permissionless lz_receive for a verified message
 
 npm run demo                # start the web app at http://localhost:3000
 ```

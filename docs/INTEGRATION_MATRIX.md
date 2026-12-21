@@ -27,13 +27,13 @@ Verification date: **2026-12-21** (UTC). "Probe" means a call we actually made, 
 | Pathway 40600 → 40231 | — | Stellar endpoint `is_supported_eid(40231)` = true ✅ |
 | Peer encoding | EVM address left-padded to bytes32; Stellar C-address = 32-byte contract ID | Implemented in `contracts/evm/scripts/deploy.ts` and `scripts/ts/lz-wire.ts` |
 | Options | Type 3: `0003 01 0011 01 <u128 gas>` | Encoded in the EVM `setEnforcedOptions` and the Stellar `set_enforced_options` |
-| Executor gas for Stellar `lz_receive` | 200 000 (env `LZ_STELLAR_GAS`) | **Not verified.** The docs conflict (5 000 vs 200 000), so it is configurable |
-| DVN / executor config for 40231↔40600 | defaults | **Not verified**: no custom config set, so defaults are relied on |
+| Executor gas for Stellar `lz_receive` | **400 000** (env `LZ_STELLAR_GAS`) | **Measured.** Stellar's `lz_receive` "gas" option acts as a fee budget in stroops. With 200 000 the executor's simulation needed 2 148 220 stroops against a profiled 2 005 947 and reverted; the enforced option is now 400 000 (tx `0x917a00f7…`). Our gateway's `lz_receive` cost 1 303 150 stroops resource fee when delivered manually |
+| DVN / executor config for 40231↔40600 | defaults | Works with defaults ✅: the DVN verified on Stellar in about 10 s; the Stellar → Arbitrum ACK was executed by the default executor |
 | OApp libraries (Stellar) | LayerZero `monorepo-external` @ `02ccabdc1a9b011a42777fa94a54460ddf0fb445`, vendored (MIT) | builds and tests ✅ |
 | OApp libraries (EVM) | `@layerzerolabs/oapp-evm` 0.4.1 | 6 Hardhat tests with an endpoint mock ✅ |
 | SIDERIQ Stellar gateway | `CDV7TJXIF6GD5VWOIPSJH4LDSVTN4EMQ7YWPD7PUQWRUHWG6D2YVQRPG` | deployed, `endpoint()` returns the address above ✅ |
-| SIDERIQ EVM gateway | — | **Not deployed**: deployer `0xe2632AE8017f11a17f94D0306be12EC59d17f031` balance is 0 |
-| End-to-end message delivery | — | **Not demonstrated yet** |
+| SIDERIQ EVM gateway | `0x0d9754Ae90395A2D878ed84389D233275cCa25D6` (Arbitrum Sepolia) | deployed; `setPeer(40600, 0xebf9a6e8…b158)` ✅ |
+| End-to-end message delivery | src tx `0x735a4a03…2057` → Stellar `lz_receive` `90a019f8…9f24` → ACK `bd479ba1…952d` → Arbitrum `0x1f4d9c08…eca2` | **Demonstrated** ✅. Run 2 (src `0xe7372f42…a310` → Stellar `7ff4d909…05c9`) was delivered automatically by the default executor at gas 400 000 (see `deployments/crosschain-evidence.json`) |
 
 ## Assets
 
