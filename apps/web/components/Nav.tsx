@@ -43,17 +43,22 @@ export function Nav() {
               className="rounded-md border border-line bg-ink px-2 py-1 text-xs text-ice"
               title="Which account acts in trading flows"
             >
-              <option value="wallet">Act as: Freighter account</option>
+              <option value="wallet">Act as: {w.walletName ?? "wallet"} account</option>
               <option value="smart">Act as: ML-DSA smart account</option>
             </select>
           )}
           {w.address ? (
-            <span className="rounded-md border border-line px-2 py-1 font-mono text-xs text-ice" title={w.address}>
+            <button
+              onClick={w.disconnect}
+              className="rounded-md border border-line px-2 py-1 font-mono text-xs text-ice hover:border-ice"
+              title={`${w.walletName ?? "Wallet"}: ${w.address}. Click to disconnect.`}
+            >
+              {w.walletName ? `${w.walletName} · ` : ""}
               {w.address.slice(0, 5)}…{w.address.slice(-4)}
-            </span>
+            </button>
           ) : (
             <Button onClick={w.connect} disabled={w.connecting}>
-              {w.connecting ? "Connecting…" : "Connect Freighter"}
+              {w.connecting ? "Connecting…" : "Connect wallet"}
             </Button>
           )}
         </div>

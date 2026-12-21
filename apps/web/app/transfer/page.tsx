@@ -203,8 +203,8 @@ export default function Transfer() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card title="1. Compose intent">
           <div className="space-y-3">
-            <Field label="Stellar owner (receives TGOLD + protection)" hint={w.actAs === "smart" ? "ML-DSA smart account" : "connect Freighter or create a smart account"}>
-              <Input readOnly value={w.actor ?? ""} placeholder="connect Freighter" />
+            <Field label="Stellar owner (receives TGOLD + protection)" hint={w.actAs === "smart" ? "ML-DSA smart account" : "connect a wallet or create a smart account"}>
+              <Input readOnly value={w.actor ?? ""} placeholder="connect a wallet" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Spend (TESTUSD)">

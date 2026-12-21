@@ -40,7 +40,7 @@ User escrow in the order engine, writer collateral and credits in the options ma
 | T11 | Cross-chain refund race | No time-based source refund; cancel is a message; refunds happen on Stellar to the Stellar owner; ACK reports the outcome | A lost ACK leaves the EVM mirror stale. The Stellar state is canonical and queryable |
 | T12 | Crypto options sneaked in | Registry rejects `options_enabled` for non-RWA classes; market and engine re-check `AssetClass::Rwa` | — |
 | T13 | Rounding exploits | Conservative rounding (see FINANCIAL_MODEL), telescoping slices, property tests | — |
-| T14 | Frontend key exposure | No secrets in `NEXT_PUBLIC_*`; ML-DSA secret stays in the tab (localStorage, testnet demo only); Freighter holds the Ed25519 key | localStorage is readable by any script on the origin (XSS risk). Production needs a hardware or OS keystore |
+| T14 | Frontend key exposure | No secrets in `NEXT_PUBLIC_*`; ML-DSA secret stays in the tab (localStorage, testnet demo only); the user's wallet (via Stellar Wallets Kit) holds the Ed25519 key | localStorage is readable by any script on the origin (XSS risk). Production needs a hardware or OS keystore |
 | T15 | Signer secrets in repo or logs | `.secrets/` and `.env*` are gitignored; scripts read keys from the Stellar CLI keystore and never print them | Local machine security |
 
 ## What ML-DSA does *not* cover

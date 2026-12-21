@@ -180,10 +180,10 @@ export default function Security() {
             <>
               <p className="text-sm text-mute">
                 Generates an ML-DSA-65 key pair in this browser, then deploys a smart account (constructor: public key + default trading policy).
-                Freighter pays the deployment fee; it never holds the ML-DSA key.
+                Your connected wallet pays the deployment fee; it never holds the ML-DSA key.
               </p>
               <div className="mt-4">
-                <Button onClick={create} disabled={!w.address || tx.busy}>{w.address ? "Create smart account" : "Connect Freighter first"}</Button>
+                <Button onClick={create} disabled={!w.address || tx.busy}>{w.address ? "Create smart account" : "Connect a wallet first"}</Button>
               </div>
             </>
           ) : (
@@ -195,7 +195,7 @@ export default function Security() {
                 The ML-DSA secret key is stored in this browser&apos;s localStorage. That is acceptable for a testnet demo only.
               </p>
               <div className="mt-4 space-y-3">
-                <Field label="Fund from Freighter (TESTUSD)">
+                <Field label="Fund from your wallet (TESTUSD)">
                   <div className="flex gap-2">
                     <Input value={fund} onChange={(e) => setFund(e.target.value)} />
                     <Button kind="ghost" onClick={fundIt} disabled={tx.busy}>Send</Button>
@@ -204,7 +204,7 @@ export default function Security() {
                 <Button kind="ghost" onClick={setRecovery} disabled={tx.busy}>Set ML-DSA recovery key (24h timelock)</Button>
                 <div className="flex gap-2">
                   <Button kind="ghost" onClick={() => w.setActAs(w.actAs === "smart" ? "wallet" : "smart")}>
-                    Acting as: {w.actAs === "smart" ? "smart account" : "Freighter"}
+                    Acting as: {w.actAs === "smart" ? "smart account" : (w.walletName ?? "wallet")}
                   </Button>
                   <Button kind="danger" onClick={() => confirm("Forget this smart account key in this browser? Funds in it become inaccessible.") && w.setSmart(null)}>Forget</Button>
                 </div>

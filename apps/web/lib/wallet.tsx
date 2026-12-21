@@ -1,12 +1,13 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import * as freighter from "@stellar/freighter-api";
 import { PASSPHRASE } from "./config";
 import { hex, unhex, type SmartSigner, type Signer } from "./stellar";
 
 /**
  * Wallet state:
- *  - `address`: the Freighter G-account. It pays fees and signs ordinary auth.
+ *  - `address`: the G-account of the wallet picked in Stellar Wallets Kit
+ *    (Freighter/Varial, xBull, Lobstr, Albedo, Rabet, Hana, WalletConnect, …).
+ *    It pays fees and signs ordinary auth.
  *  - `smart`: an optional ML-DSA-65 smart account (C-address) whose secret key
  *    is held only in this browser's localStorage. This is a TESTNET demo
  *    convenience. A production signer belongs in a hardware or OS keystore.
@@ -21,6 +22,8 @@ interface StoredSmart {
 
 interface WalletCtx {
   address: string | null;
+  /** Name of the connected wallet, e.g. "Freighter", "xBull", "LOBSTR". */
+  walletName: string | null;
   connecting: boolean;
   error: string | null;
   connect(): Promise<void>;
@@ -35,10 +38,33 @@ interface WalletCtx {
 }
 
 const Ctx = createContext<WalletCtx | null>(null);
+
+/**
+ * Stellar Wallets Kit, loaded on the client only: the kit touches browser
+ * globals at import time and keeps its own session (selected wallet + address)
+ * in localStorage, so a reload restores the connection.
+ */
+type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
+let kitPromise: Promise<Kit> | null = null;
+function loadKit(): Promise<Kit> {
+  kitPromise ??= (async () => {
+    const [{ StellarWalletsKit }, { defaultModules }, { Networks }] = await Promise.all([
+      import("@creit.tech/stellar-wallets-kit/sdk"),
+      import("@creit.tech/stellar-wallets-kit/modules/utils"),
+      import("@creit.tech/stellar-wallets-kit/types"),
+    ]);
+    StellarWalletsKit.init({ modules: defaultModules(), network: Networks.TESTNET });
+    return StellarWalletsKit;
+  })();
+  return kitPromise;
+}
+const errMsg = (e: unknown) =>
+  e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
 const SMART_KEY = "sideriq.testnet.smartAccount.v1";
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
+  const [walletName, setWalletName] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [smartRaw, setSmartRaw] = useState<StoredSmart | null>(null);
@@ -53,35 +79,56 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    let unsubs: (() => void)[] = [];
+    let alive = true;
     (async () => {
       try {
-        const c = await freighter.isConnected();
-        if (!c.isConnected) return;
-        const allowed = await freighter.isAllowed();
-        if (!allowed.isAllowed) return;
-        const r = await freighter.getAddress();
-        if (r.address) setAddress(r.address);
+        const kit = await loadKit();
+        if (!alive) return;
+        const { KitEventType } = await import("@creit.tech/stellar-wallets-kit/types");
+        unsubs = [
+          kit.on(KitEventType.STATE_UPDATED, (ev) => {
+            setAddress(ev.payload.address ?? null);
+            try {
+              setWalletName(ev.payload.address ? kit.selectedModule.productName : null);
+            } catch {
+              setWalletName(null);
+            }
+          }),
+          kit.on(KitEventType.DISCONNECT, () => {
+            setAddress(null);
+            setWalletName(null);
+          }),
+        ];
       } catch {
-        /* Freighter not installed */
+        /* kit failed to load: the app still works read-only */
       }
     })();
+    return () => {
+      alive = false;
+      unsubs.forEach((u) => u());
+    };
   }, []);
 
   const connect = useCallback(async () => {
     setConnecting(true);
     setError(null);
     try {
-      const c = await freighter.isConnected();
-      if (!c.isConnected) throw new Error("Freighter is not installed. Get it at freighter.app, then switch it to Testnet.");
-      const r = await freighter.requestAccess();
-      if (r.error) throw new Error(String(r.error.message ?? r.error));
-      const net = await freighter.getNetworkDetails();
-      if (net.networkPassphrase && net.networkPassphrase !== PASSPHRASE) {
-        throw new Error("Freighter is not on Testnet. Switch network to Testnet and retry.");
+      const kit = await loadKit();
+      const { address: a } = await kit.authModal();
+      const name = kit.selectedModule.productName;
+      // Not every wallet reports its network; when it does, it must be Testnet.
+      const net = await kit.getNetwork().catch(() => null);
+      if (net?.networkPassphrase && net.networkPassphrase !== PASSPHRASE) {
+        await kit.disconnect().catch(() => {});
+        throw new Error(`${name} is not on Testnet. Switch it to Testnet and retry.`);
       }
-      setAddress(r.address);
+      setAddress(a);
+      setWalletName(name);
     } catch (e) {
-      setError((e as Error).message);
+      const m = errMsg(e);
+      // closing the modal is not an error worth showing
+      if (!/clos|cancel|reject/i.test(m)) setError(m);
     } finally {
       setConnecting(false);
     }
@@ -90,9 +137,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const sign: Signer = useCallback(
     async (txXdr: string) => {
       if (!address) throw new Error("Connect a wallet first");
-      const r = await freighter.signTransaction(txXdr, { networkPassphrase: PASSPHRASE, address });
-      if (r.error) throw new Error(String(r.error.message ?? r.error));
-      return r.signedTxXdr;
+      const kit = await loadKit();
+      try {
+        const r = await kit.signTransaction(txXdr, { networkPassphrase: PASSPHRASE, address });
+        return r.signedTxXdr;
+      } catch (e) {
+        throw new Error(errMsg(e));
+      }
     },
     [address],
   );
@@ -117,10 +168,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const value: WalletCtx = {
     address,
+    walletName,
     connecting,
     error,
     connect,
-    disconnect: () => setAddress(null),
+    disconnect: () => {
+      setAddress(null);
+      setWalletName(null);
+      loadKit()
+        .then((k) => k.disconnect())
+        .catch(() => {});
+    },
     sign,
     smart,
     setSmart,

@@ -13,7 +13,7 @@
                 │  monotonic ACK state              │        ACK        └──────────────┬────────────────────────────┘
                 └──────────────────────────────────┘                                  │ create_remote_order
                                                                                        ▼
- Freighter (Ed25519) ─┐                       ┌─────────────────────────────────────────────────────────────────┐
+ Wallet (Ed25519) ────┐                       ┌─────────────────────────────────────────────────────────────────┐
                       ├── create_order /      │ OrderEngine (soroban-sdk 30)                                       │
  ML-DSA smart account ┘   protected_buy  ───▶ │  escrow → [adapter swap, balance-delta verified] → [options fill] │
   (__check_auth: ML-DSA-65                    │  Buy / Sell / StopLoss / Protected; permissionless execute         │
@@ -102,4 +102,4 @@ Rust (`gateway/src/codec.rs`), Solidity (`SideriqCodec.sol`) and TypeScript (`pa
 
 ## Web app
 
-Next.js (App Router) reads all state by simulating contract calls through Stellar RPC; there is no backend database. Writes go through Freighter. In "act as smart account" mode, the app records the simulation, signs the smart account's auth entries with ML-DSA-65 in the browser (`signSmartAccountEntries`), re-simulates and submits, and Freighter pays the fee. `/api/deployments` serves only the public files in `deployments/`.
+Next.js (App Router) reads all state by simulating contract calls through Stellar RPC; there is no backend database. Writes are signed by the wallet the user picks in Stellar Wallets Kit (Freighter/Varial, xBull, LOBSTR, Albedo, …). In "act as smart account" mode, the app records the simulation, signs the smart account's auth entries with ML-DSA-65 in the browser (`signSmartAccountEntries`), re-simulates and submits, and the connected wallet pays the fee. `/api/deployments` serves only the public files in `deployments/`.

@@ -64,7 +64,7 @@ docs/                     architecture, financial model, threat model, runbook, 
 - Rust 1.96.0 with the `wasm32v1-none` target (pinned in `rust-toolchain.toml`)
 - Stellar CLI 30.0.1
 - Node ≥ 22.12 (developed on Node 24) and npm (workspaces; no pnpm)
-- [Freighter](https://freighter.app) set to **Testnet** to use the web app
+- A Stellar wallet set to **Testnet** to use the web app. The app connects through [Stellar Wallets Kit](https://stellarwalletskit.dev): Freighter (now Varial), xBull, LOBSTR, Albedo, Rabet, Hana, Klever, OneKey, Bitget and others
 
 ## Commands
 
@@ -162,7 +162,7 @@ All SIDERIQ code was written during the hackathon. Third-party components are:
 - Third-party testnet contracts called (not vendored): Reflector FX oracle, Soroswap router/factory, Aquarius router and pools.
 - soroban-sdk 30.0.0 / 25.1.1.
 - `@stellar/stellar-sdk` 17.4.0, `@noble/post-quantum` 0.8.0, `ml-dsa` 0.1.3 (Rust tests only).
-- Next.js 16, React 19, Tailwind 4, ethers 6, Freighter API 6.
+- Next.js 16, React 19, Tailwind 4, ethers 6, Stellar Wallets Kit 2.8.0 (MIT).
 
 See [docs/HACKATHON_CONTRIBUTIONS.md](docs/HACKATHON_CONTRIBUTIONS.md).
 

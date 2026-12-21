@@ -5,14 +5,14 @@ import { useWallet } from "./wallet";
 
 /**
  * Returns a function that sends a contract call as the current actor:
- * the Freighter account itself, or (when "Act as: ML-DSA smart account" is
+ * the connected wallet's account itself, or (when "Act as: ML-DSA smart account" is
  * selected and `actorAuth` is true) with the smart account's authorization
- * entries signed by ML-DSA-65 in the browser. Freighter always pays the fee.
+ * entries signed by ML-DSA-65 in the browser. The connected wallet always pays the fee.
  */
 export function useAct() {
   const w = useWallet();
   return async (contract: string, method: string, args: xdr.ScVal[], onStatus: (s: string) => void, actorAuth = true): Promise<WriteResult> => {
-    if (!w.address) throw new Error("Connect Freighter first (it pays the network fee).");
+    if (!w.address) throw new Error("Connect a wallet first (it pays the network fee).");
     return invoke({
       source: w.address,
       sign: w.sign,

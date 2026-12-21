@@ -26,7 +26,7 @@ export default function Portfolio() {
   const claim = () => tx.run((st) => act(D.options_market, "claim", [addr(who!)], st, false)).then(() => data.refresh());
   const cancelOffer = (id: bigint) => tx.run((st) => act(D.options_market, "cancel_offer", [addr(who!), u64(id)], st)).then(() => data.refresh());
 
-  if (!who) return (<><PageHeader title="Portfolio" /><Empty>Connect Freighter to view balances and positions.</Empty></>);
+  if (!who) return (<><PageHeader title="Portfolio" /><Empty>Connect a wallet to view balances and positions.</Empty></>);
   const d = data.data;
   const nowS = Math.floor(Date.now() / 1000);
 

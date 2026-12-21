@@ -1,7 +1,7 @@
 "use client";
 /**
  * Thin, typed Soroban client for the browser. Reads use simulation (no
- * signature, no fee). Writes are signed by the connected Freighter account;
+ * signature, no fee). Writes are signed by the connected wallet (Stellar Wallets Kit);
  * when an ML-DSA smart account is the acting party, its authorization entries
  * are additionally signed in-browser with ML-DSA-65 (the secret key never
  * leaves this tab).
@@ -81,7 +81,7 @@ export interface WriteResult {
 }
 
 export async function invoke(opts: {
-  source: string; // fee-paying G-address (Freighter)
+  source: string; // fee-paying G-address (connected wallet)
   sign: Signer;
   contract: string;
   method: string;

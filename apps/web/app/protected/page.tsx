@@ -75,7 +75,7 @@ export default function Protected() {
       <PageHeader
         title="Universal Protected Order"
         sub="Buy tokenized gold and its downside protection atomically: escrow → spot swap (limit & min-out enforced) → put/put-spread fill for the received quantity, in one Stellar transaction. If any constraint fails, everything reverts."
-        right={w.actAs === "smart" ? <Badge tone="ok">authorized by ML-DSA-65</Badge> : <Badge tone="mute">authorized by Freighter (Ed25519)</Badge>}
+        right={w.actAs === "smart" ? <Badge tone="ok">authorized by ML-DSA-65</Badge> : <Badge tone="mute">authorized by {w.walletName ?? "wallet"} (Ed25519)</Badge>}
       />
       <div className="grid gap-4 lg:grid-cols-5">
         <Card title="Order" className="lg:col-span-2">

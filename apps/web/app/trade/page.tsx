@@ -128,7 +128,7 @@ export default function Trade() {
 
         <Card title="Your orders" className="lg:col-span-3" right={<Button kind="ghost" onClick={orders.refresh}>Refresh</Button>}>
           {!w.actor ? (
-            <Empty>Connect Freighter to see your orders.</Empty>
+            <Empty>Connect a wallet to see your orders.</Empty>
           ) : mine.length === 0 ? (
             <Empty>No orders for {w.actor.slice(0, 6)}… yet.</Empty>
           ) : (

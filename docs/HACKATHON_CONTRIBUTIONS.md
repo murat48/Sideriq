@@ -19,7 +19,7 @@ All SIDERIQ code in this repository was written during *Stellar Hacks: Full Orbi
 | EVM intent gateway OApp (message-only and OFT-funded intents), payload codec, TESTUSD OFT | `contracts/evm/src` |
 | Payload v1 format and shared vector across Rust, Solidity and TS | `*/vector_order_v1.hex`, codecs |
 | TypeScript SDK: ML-DSA signer for Soroban auth entries (incl. Protocol 30 AddressV2), codec, payoff math | `packages/sdk` |
-| Web app (8 pages, Freighter, in-browser ML-DSA signing, live contract reads) | `apps/web` |
+| Web app (8 pages, multi-wallet via Stellar Wallets Kit, in-browser ML-DSA signing, live contract reads) | `apps/web` |
 | Deployment, seeding (incl. Soroswap/Aquarius pools and Reflector-based offers), FIXTURE keeper, ML-DSA demo, LZ and OFT wiring, OFT bridge, manual `lz_receive`/`lz_compose` delivery, cross-chain keeper, ABI check | `scripts/`, `contracts/evm/scripts` |
 | Documentation | `README.md`, `docs/*`, `AGENTS.md` |
 
@@ -34,7 +34,8 @@ All SIDERIQ code in this repository was written during *Stellar Hacks: Full Orbi
 | soroban-sdk 30.0.0, 25.1.1 | Apache-2.0 | Contracts |
 | `ml-dsa` 0.1.3 (RustCrypto) | Apache-2.0 / MIT | Rust test-only signer |
 | `@noble/post-quantum` 0.8.0, `@noble/hashes` 2.5.1 | MIT | ML-DSA signing in JS |
-| `@stellar/stellar-sdk` 17.4.0, `@stellar/freighter-api` 6.0.2 | Apache-2.0 | Stellar client and wallet |
+| `@stellar/stellar-sdk` 17.4.0 | Apache-2.0 | Stellar client |
+| `@creit.tech/stellar-wallets-kit` 2.8.0 | MIT | Multi-wallet connection and signing |
 | Next.js 16, React 19, Tailwind CSS 4, ethers 6, Hardhat 2.30 | MIT | App and tooling |
 
 ## Not claimed
