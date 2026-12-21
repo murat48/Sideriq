@@ -7,7 +7,9 @@
                 ┌──────────────────────────────────┐   LayerZero V2   ┌───────────────────────────────────────────┐
  EVM wallet ───▶│ SideriqIntentGateway (OApp)       │ ───────────────▶ │ SIDERIQ gateway OApp (soroban-sdk 25.1.1)  │
                 │  submitIntent / requestCancel     │  ORDER / CANCEL   │  __lz_receive: dedupe by GUID, decode,     │
-                │  holds NO funds                   │ ◀─────────────── │  record or reject; fund_intent; send_ack   │
+                │  submitFundedIntent ──▶ TESTUSD   │  OFT + compose    │  record or reject; lz_compose (OFT-funded);│
+                │  OFT (mint/burn) ═══════════════════════════════════▶│  fund_intent (test escrow); send_ack       │
+                │  holds NO funds                   │ ◀─────────────── │  Stellar TESTUSD OFT: lock/unlock          │
                 │  monotonic ACK state              │        ACK        └──────────────┬────────────────────────────┘
                 └──────────────────────────────────┘                                  │ create_remote_order
                                                                                        ▼
@@ -18,15 +20,16 @@
    + trading policy)                          └───────┬──────────────────────────┬───────────────────────────────┘
                                                       │ swap_exact_in            │ fill_offer(payer=engine, owner=user)
                                                       ▼                          ▼
-                                          ┌──────────────────┐     ┌────────────────────────────────────────────┐
-                                          │ TEST AMM adapter │     │ OptionsMarket                                │
-                                          └──────────────────┘     │  offers (writer collateral locked up front)  │
+                                ┌────────────────────────────┐     ┌────────────────────────────────────────────┐
+                                │ adapters: Soroswap router,  │     │ OptionsMarket                                │
+                                │ Aquarius pool, TEST AMM     │     │  offers (writer collateral locked up front)  │
+                                └────────────────────────────┘     │                                              │
                                                                    │  positions, settle (oracle guard), credits   │
                                                                    └────────────────┬───────────────────────────┘
                                                                                     │ observe_at / observe_spot
                                           ┌─────────────────────────────────────────▼──────────────────────────┐
                                           │ Registry: instruments, AssetClass (options only for Rwa), OraclePolicy│
-                                          │ SEP-40 feeds (FIXTURE A, FIXTURE B): quorum, median, deviation, age   │
+                                          │ SEP-40 feeds (Reflector FX XAU; FIXTURE A/B for offers #1–#2): age…   │
                                           └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -43,8 +46,11 @@ LayerZero's Stellar OApp libraries pin `soroban-sdk` 25.1.1. The ML-DSA host fun
 | `order_engine` | Escrowed orders; atomic Protected Orders; adapter allow-list; gateway-only `create_remote_order` | pause, adapter allow-list, set gateway |
 | `smart_account` | ML-DSA-65 custom account; per-context policy; timelocked recovery | none (self-administered by the owner key) |
 | `test_amm` | Constant-product pool implementing the `SwapAdapter` interface | liquidity management (test venue) |
+| `soroswap_adapter` | Stateless `SwapAdapter` over the Soroswap router (`swap_exact_tokens_for_tokens`); the nested router transfer is pre-authorized with `authorize_as_current_contract`; returns the measured output | none (router fixed at construction) |
+| `aquarius_adapter` | Stateless `SwapAdapter` that picks the best of up to 4 Aquarius pools (`router.get_pools`) and swaps on the pool directly | none (router fixed at construction) |
 | `fixture_oracle` | SEP-40 FIXTURE source with aligned, non-future timestamps | sets prices (it is a fixture) |
-| `gateway` (LZ) | OApp receive and send; intents; test funding; ACKs | owner: peers, enforced options, engine address |
+| `gateway` (LZ) | OApp receive and send; intents; OFT compose funding; test funding; ACKs | owner: peers, enforced options, engine address, OFT address. No path moves credits, escrow or stranded tokens |
+| `testusd_oft` (LZ) | Vendored LayerZero OFT, `LockUnlock` over the TESTUSD SAC | OFT owner: peers, enforced options |
 
 ## Universal Protected Order: one transaction
 
@@ -69,7 +75,8 @@ Stellar gateway: Received → Funded(engine order) → Executed | Cancelled
 
 - **Idempotency:** LayerZero GUIDs are recorded, and a duplicate delivery is a no-op. A duplicate order ID is rejected with code 20.
 - **Cancel:** `requestCancel` on EVM sends CANCEL. On Stellar, an unfunded intent is marked cancelled; a funded, unexecuted engine order is cancelled through `gateway_cancel` and refunded to the **Stellar owner**, never to the EVM sender. There is no time-based refund on the source chain, so a late execution cannot race a refund.
-- **Funding (testnet):** `fundingRef = 0` means no source-chain tokens moved. A keeper calls `fund_intent`, which pays the escrow from a TESTUSD test balance. In production `fundingRef` would bind a verified USDT0 OFT receipt (not implemented).
+- **Funding, OFT path (`submitFundedIntent`):** the EVM gateway pulls `escrowAmount(order)` TESTUSD from the user (it must be a multiple of the OFT's shared-decimal step, 10 units at 7 dp, or the call reverts with `DustAmount`; the scripts and the web app round inputs accordingly) and calls `oft.send` to the Stellar gateway with the v1 order as compose message; `fundingRef` = the OFT address. On Stellar the OFT unlocks TESTUSD to the gateway, and the endpoint queues the compose. `lz_compose` (called by the executor, or by anyone) checks `from == OFT`, clears the compose at the endpoint, decodes the order, and opens the engine order with exactly that credit if `composeFrom` is the EVM peer. Otherwise the credit is refunded to the payload's Stellar owner (wrong origin, duplicate order, under-funded, past deadline, engine refusal), or, if the payload names no owner, counted in `stranded()`. A balance check closes every compose.
+- **Funding, message-only path (`submitIntent`):** `fundingRef = 0` means no source-chain tokens moved. A keeper calls `fund_intent`, which pays the escrow from a TESTUSD test balance.
 - **ACK:** `send_ack(order_id, …)` encodes `(order_id, status, stellar_order, amount, option_position)` and sends it over LayerZero with enforced options for message type 1.
 
 ## Payload v1 (big-endian)

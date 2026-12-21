@@ -130,5 +130,134 @@
     "evm_status": "Executed (4)",
     "ack_src_tx": "d2b2bb5507bb93538194ea281565cb6a0bc05af909e1e9b8024bcbf889aba7af",
     "note": "Second round trip, fully automatic LayerZero delivery in both directions"
+  },
+  {
+    "at": "2026-12-21T08:18:52.954Z",
+    "kind": "evm_submit_funded_intent",
+    "tx": "0x5f3249d4699285fc3bfe80a4e04b563d7711023d47d8cbc3dd234a267a6075d4",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "stellar_owner": "GDNB4MWT4MBJW2F3GI2UIQUZOOP6IX7JSKLVANVJA6AKEX5F5JZVBBBU",
+    "offer_id": "3",
+    "escrow_testusd": "10106294740",
+    "lz_fee_wei": "34862574172334"
+  },
+  {
+    "at": "2026-12-21T08:22:50.002Z",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "kind": "stellar_intent_delivered",
+    "guid": "0xfe1fd7972aaeb52ac22756b42d6cb13e7716e8b4d278d8fbb82a6cfe13b59289",
+    "owner": "GDNB4MWT4MBJW2F3GI2UIQUZOOP6IX7JSKLVANVJA6AKEX5F5JZVBBBU",
+    "escrow": "10106294740"
+  },
+  {
+    "at": "2026-12-21T08:23:40.891Z",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "kind": "stellar_intent_delivered",
+    "guid": "0xfe1fd7972aaeb52ac22756b42d6cb13e7716e8b4d278d8fbb82a6cfe13b59289",
+    "owner": "GDNB4MWT4MBJW2F3GI2UIQUZOOP6IX7JSKLVANVJA6AKEX5F5JZVBBBU",
+    "escrow": "10106294740"
+  },
+  {
+    "at": "2026-12-21T08:23:42.713Z",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "kind": "stellar_execute",
+    "tx": "d82ea13fbf36c9b24cd8192bb82084e2b2d6606ff163b652f142960e3e2a54f0",
+    "venue": "soroswap_adapter",
+    "engine_order": "7",
+    "offer_id": "3",
+    "spent": "10000000000",
+    "received": "2692471",
+    "option_position": "7",
+    "premium": "104210520"
+  },
+  {
+    "at": "2026-12-21T08:23:49.466Z",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "kind": "stellar_send_ack",
+    "tx": "fdef8d2d91c137366066c840c164141b8e15d7805a980b32afd198db22c5c5f3",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T08:26:43.329Z",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "kind": "stellar_execute_rejected_limit",
+    "venue": "soroswap_adapter",
+    "error": "Error(Contract, #10) LimitNotMet",
+    "note": "Rejected in simulation: pool price had moved to ~3815 TESTUSD/TGOLD against the order limit 3800. No funds moved; the intent stayed Funded. Pools were rebalanced by the deployer selling 0.2692686 TGOLD into each pool (~3714), then the keeper re-ran."
+  },
+  {
+    "at": "2026-12-21T08:26:43.329Z",
+    "order_id": "0x72edb03903eb923d95cfc5b0817f24a633ccab1acd748a9400e50289161dd327",
+    "kind": "evm_ack_received",
+    "evm_status": "Executed (4)",
+    "ack_src_tx": "fdef8d2d91c137366066c840c164141b8e15d7805a980b32afd198db22c5c5f3",
+    "ack_dst_tx": "0xaabac5b5b5a04351013fb7a1407364686341df8845d36ec2b15b6651de4f76be",
+    "stellar_order": "7",
+    "received_tgold": "2692471",
+    "option_position": "7",
+    "note": "OFT-funded round trip: TESTUSD escrow moved by LayerZero OFT + compose; ACK delivered automatically"
+  },
+  {
+    "at": "2026-12-21T08:27:30.907Z",
+    "kind": "evm_submit_funded_intent",
+    "tx": "0x27560f704068de589286b091e654d69eebfa68519017e48af606a5361173c6ed",
+    "order_id": "0x8edbd2b33775e7a25640d8584370d5f39b0fc68b6dd2f877c0a57eff6e1d0540",
+    "stellar_owner": "GDNB4MWT4MBJW2F3GI2UIQUZOOP6IX7JSKLVANVJA6AKEX5F5JZVBBBU",
+    "offer_id": "3",
+    "escrow_testusd": "808285510",
+    "lz_fee_wei": "81148482104695"
+  },
+  {
+    "at": "2026-12-21T08:30:13.680Z",
+    "order_id": "0x8edbd2b33775e7a25640d8584370d5f39b0fc68b6dd2f877c0a57eff6e1d0540",
+    "kind": "stellar_intent_delivered",
+    "guid": "0x3f10c391a5f8b5e0caa168d9737c4d002b4fb79f0cd63fd26912f29f45438dc3",
+    "owner": "GDNB4MWT4MBJW2F3GI2UIQUZOOP6IX7JSKLVANVJA6AKEX5F5JZVBBBU",
+    "escrow": "808285510"
+  },
+  {
+    "at": "2026-12-21T08:30:18.670Z",
+    "order_id": "0x8edbd2b33775e7a25640d8584370d5f39b0fc68b6dd2f877c0a57eff6e1d0540",
+    "kind": "stellar_execute",
+    "tx": "5d1a2dd2fd54f1802d491be59477ecd72de88d9e652da398ac181623eb84bae0",
+    "venue": "aquarius_adapter",
+    "engine_order": "8",
+    "offer_id": "3",
+    "spent": "800000000",
+    "received": "218098",
+    "option_position": "8",
+    "premium": "8123040"
+  },
+  {
+    "at": "2026-12-21T08:30:23.402Z",
+    "order_id": "0x8edbd2b33775e7a25640d8584370d5f39b0fc68b6dd2f877c0a57eff6e1d0540",
+    "kind": "stellar_send_ack",
+    "tx": "45e04079acaccdd28a77570a5e03c0a8b0676d974c9e57cac4a2ae62e1322a03",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T08:31:45.018Z",
+    "order_id": "0x8edbd2b33775e7a25640d8584370d5f39b0fc68b6dd2f877c0a57eff6e1d0540",
+    "kind": "lz_auto_delivery_oft_and_compose",
+    "src_tx": "0x27560f704068de589286b091e654d69eebfa68519017e48af606a5361173c6ed",
+    "oft_lz_receive_tx": "aef7d13ff731643047acf484f4e98dfc764f726f6130b22c8b07a69650c0ccc2",
+    "stellar_status": "Funded",
+    "engine_order": "8",
+    "note": "OFT lz_receive and lz_compose both delivered by the LayerZero executor (raised budgets), no manual step"
+  },
+  {
+    "at": "2026-12-21T08:31:45.018Z",
+    "order_id": "0x8edbd2b33775e7a25640d8584370d5f39b0fc68b6dd2f877c0a57eff6e1d0540",
+    "kind": "evm_ack_received",
+    "evm_status": "Executed (4)",
+    "ack_src_tx": "45e04079acaccdd28a77570a5e03c0a8b0676d974c9e57cac4a2ae62e1322a03",
+    "ack_dst_tx": "0x3cd0aab0fe8696a5cb74ef76067ac8781c920b061c7d8fb5d0d7b17c002481c6",
+    "venue": "aquarius_adapter",
+    "stellar_order": "8",
+    "received_tgold": "218098",
+    "option_position": "8",
+    "note": "Fully automatic OFT-funded round trip Arbitrum -> Stellar (Aquarius) -> Arbitrum"
   }
 ]

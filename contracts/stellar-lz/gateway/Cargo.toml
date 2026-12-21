@@ -17,6 +17,7 @@ utils = { path = "../vendor/layerzero/common-utils-stellar-contracts" }
 common-macros = { path = "../vendor/layerzero/common-utils-macros-stellar-contracts" }
 oapp = { path = "../vendor/layerzero/oapp-stellar-contracts" }
 oapp-macros = { path = "../vendor/layerzero/oapp-macros-stellar-contracts" }
+oft-core = { path = "../vendor/layerzero/oft-core-stellar-contracts" }
 
 [dev-dependencies]
 soroban-sdk = { version = "=25.1.1", features = ["hazmat-address", "hazmat-crypto", "testutils"] }

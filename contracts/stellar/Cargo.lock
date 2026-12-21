@@ -1802,6 +1802,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "sideriq-aquarius-adapter"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "sideriq-fixture-oracle"
 version = "0.1.0"
 dependencies = [
@@ -1863,6 +1870,13 @@ dependencies = [
  "sideriq-math",
  "sideriq-testkit",
  "sideriq-types",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "sideriq-soroswap-adapter"
+version = "0.1.0"
+dependencies = [
  "soroban-sdk",
 ]
 

@@ -15,10 +15,21 @@ const ARB_SEPOLIA = 421614n;
 const ABI = [
   "function quoteSubmit((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o,address user,bytes extraOptions) view returns ((uint256 nativeFee,uint256 lzTokenFee))",
   "function submitIntent((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o,bytes extraOptions) payable returns (bytes32 orderId,(bytes32 guid,uint64 nonce,(uint256 nativeFee,uint256 lzTokenFee) fee) receipt)",
+  "function quoteFundedSubmit((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o,address user,bytes oftOptions) view returns ((uint256 nativeFee,uint256 lzTokenFee))",
+  "function submitFundedIntent((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o,bytes oftOptions) payable returns (bytes32 orderId,(bytes32 guid,uint64 nonce,(uint256 nativeFee,uint256 lzTokenFee) fee) receipt)",
+  "function escrowAmount((uint8 ownerType,bytes32 owner,bytes12 instrument,uint8 orderType,uint128 amountIn,uint128 limitPrice,uint128 minOut,uint8 payoffType,uint128 strikeHigh,uint128 strikeLow,uint128 protectQty,uint128 maxPremium,uint64 expiryMin,uint64 expiryMax,uint64 deadline) o) pure returns (uint256)",
+  "function oft() view returns (address)",
   "function nextOrderId(address user) view returns (bytes32)",
   "function intents(bytes32) view returns (address user,uint8 status,bool cancelRequested,bytes32 guid,uint64 stellarOrder,uint128 amount,uint64 optionPosition,uint64 lastAckAt)",
 ];
+const ERC20 = [
+  "function balanceOf(address) view returns (uint256)",
+  "function allowance(address,address) view returns (uint256)",
+  "function approve(address,uint256) returns (bool)",
+];
 const EVM_STATUS = ["None", "Sent", "Received", "Funded", "Executed", "Cancelled"];
+/** TESTUSD OFT: shared decimals 6, local 7, so amounts are whole multiples of 10 base units. */
+const up10 = (v: bigint) => ((v + 9n) / 10n) * 10n;
 
 declare global {
   interface Window {
@@ -36,7 +47,7 @@ export default function Transfer() {
   const tx = useTx();
   const evm = useAsync(async () => {
     const r = await fetch("/api/deployments?file=arbitrum");
-    return (await r.json()) as { intent_gateway?: string; enforced_options?: string } | null;
+    return (await r.json()) as { intent_gateway?: string; enforced_options?: string; testusd_oft?: string } | null;
   }, []);
   const gw = useAsync(async () => ({ count: await read<bigint>(D.gateway, "intent_count"), engine: await read<string>(D.gateway, "engine") }), [], 30_000);
   const offers = useAsync(allOffers, []);
@@ -44,6 +55,7 @@ export default function Transfer() {
   const [limit, setLimit] = useState("4000");
   const [lookup, setLookup] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  const [funded, setFunded] = useState(true);
 
   const offer = (offers.data ?? []).find((o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 + 900 && !o.designated_buyer);
   const amt = safeP7(spend);
@@ -62,14 +74,14 @@ export default function Transfer() {
       owner: "0x" + hex(owner),
       instrument: "0x" + hex(inst),
       orderType: 2,
-      amountIn: amt,
+      amountIn: up10(amt),
       limitPrice: lim,
       minOut,
       payoffType: offer.payoff[0] === "Put" ? 1 : 2,
       strikeHigh: offer.payoff[1],
       strikeLow: offer.payoff[0] === "Put" ? 0n : offer.payoff[2],
       protectQty,
-      maxPremium: premium + premium / 50n + 1n,
+      maxPremium: up10(premium + premium / 50n + 1n),
       expiryMin: offer.expiry,
       expiryMax: offer.expiry,
       deadline: BigInt(Math.floor(Date.now() / 1000) + 3600),
@@ -94,7 +106,7 @@ export default function Transfer() {
         expiryMin: o.expiryMin,
         expiryMax: o.expiryMax,
         deadline: o.deadline,
-        fundingRef: new Uint8Array(32),
+        fundingRef: funded && evm.data?.testusd_oft ? unhex(evm.data.testusd_oft.slice(2).padStart(64, "0")) : new Uint8Array(32),
         refundTo: new Uint8Array(32),
         policyHash: new Uint8Array(32),
       })
@@ -113,12 +125,29 @@ export default function Transfer() {
         await provider.send("wallet_switchEthereumChain", [{ chainId: "0x66eee" }]);
       }
       const signer = await provider.getSigner();
+      const me = await signer.getAddress();
       const c = new Contract(addr, ABI, signer);
-      st("Quoting LayerZero fee…");
-      const fee = await c.quoteSubmit(o, await signer.getAddress(), "0x");
-      const orderId: string = await c.nextOrderId(await signer.getAddress());
-      st("Confirm submitIntent in your EVM wallet…");
-      const t = await c.submitIntent(o, "0x", { value: fee.nativeFee });
+      let t;
+      const orderId: string = await c.nextOrderId(me);
+      if (funded) {
+        const token = new Contract(await c.oft(), ERC20, signer);
+        const escrow: bigint = await c.escrowAmount(o);
+        const bal: bigint = await token.balanceOf(me);
+        if (bal < escrow) throw new Error(`Need ${f7(escrow)} TESTUSD on Arbitrum Sepolia, have ${f7(bal)}. Bridge TESTUSD from Stellar first (scripts/ts/oft-bridge.ts).`);
+        if ((await token.allowance(me, addr)) < escrow) {
+          st(`Approve ${f7(escrow)} TESTUSD for the intent gateway…`);
+          await (await token.approve(addr, escrow)).wait();
+        }
+        st("Quoting LayerZero fee (OFT transfer + compose)…");
+        const fee = await c.quoteFundedSubmit(o, me, "0x");
+        st("Confirm submitFundedIntent in your EVM wallet…");
+        t = await c.submitFundedIntent(o, "0x", { value: fee.nativeFee });
+      } else {
+        st("Quoting LayerZero fee…");
+        const fee = await c.quoteSubmit(o, me, "0x");
+        st("Confirm submitIntent in your EVM wallet…");
+        t = await c.submitIntent(o, "0x", { value: fee.nativeFee });
+      }
       st("Waiting for Arbitrum Sepolia confirmation…");
       await t.wait();
       setSent(orderId);
@@ -152,7 +181,7 @@ export default function Transfer() {
     <>
       <PageHeader
         title="Cross-chain intents (LayerZero V2)"
-        sub="Submit a Protected Order from Arbitrum Sepolia. The EVM gateway sends a 313-byte authenticated intent over LayerZero V2 to the SIDERIQ gateway OApp on Stellar, which records it, funds it on Stellar, hands it to the order engine and acknowledges the result back over LayerZero."
+        sub="Submit a Protected Order from Arbitrum Sepolia. Its TESTUSD escrow travels through the LayerZero OFT to the SIDERIQ gateway on Stellar with the 313-byte order as the compose message; the gateway binds that credit to the order, the order engine executes it, and the result is acknowledged back over LayerZero."
       />
       <div className="grid gap-4 md:grid-cols-4">
         <Stat label="Stellar EID" value={LZ.stellar.eid} sub={<Addr a={LZ.stellar.endpoint} />} />
@@ -166,9 +195,9 @@ export default function Transfer() {
       </div>
 
       <div className="mt-4 rounded-md border border-gold/40 bg-gold/5 p-3 text-sm text-gold">
-        Testnet funding model: no tokens move from Arbitrum. USDT0 is not available on these testnets, and SIDERIQ does not mint a stand-in and
-        call it USDT0. The intent carries fundingRef = 0, and a keeper funds the Stellar side from a labelled TESTUSD test escrow via
-        <span className="font-mono"> fund_intent</span>. In production the fundingRef would bind a verified USDT0 OFT receipt.
+        Funding: TESTUSD moves through a LayerZero OFT (Stellar: LayerZero&apos;s Stellar OFT locking the TESTUSD SAC; Arbitrum: a mint/burn
+        TESTUSD OFT with no mint function). It is the same OFT mechanism USDT0 uses, shown with a test token: TESTUSD has no value and is
+        not USDT0, and USDT0 itself is mainnet-only. The message-only path, funded on Stellar from a labelled test escrow, is still available.
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -185,6 +214,11 @@ export default function Transfer() {
                 <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
               </Field>
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={funded} onChange={(e) => setFunded(e.target.checked)} disabled={!evm.data?.testusd_oft} />
+              Send the escrow with the order (TESTUSD via LayerZero OFT)
+              {!evm.data?.testusd_oft && <Badge tone="warn">OFT not deployed</Badge>}
+            </label>
             <p className="text-sm text-mute">
               Protection: {offer ? <>offer #{String(offer.id)}, expiry {ts(offer.expiry)}</> : "no open offer with enough remaining validity"}
             </p>
@@ -196,7 +230,9 @@ export default function Transfer() {
             </div>
           )}
           <div className="mt-4 flex items-center gap-3">
-            <Button onClick={submit} disabled={!deployed || !o || tx.busy}>Submit from Arbitrum Sepolia</Button>
+            <Button onClick={submit} disabled={!deployed || !o || tx.busy || (funded && !evm.data?.testusd_oft)}>
+              {funded ? "Send TESTUSD + order from Arbitrum Sepolia" : "Submit intent from Arbitrum Sepolia"}
+            </Button>
             {!deployed && <Badge tone="warn">EVM side not deployed yet</Badge>}
           </div>
           <TxStatus s={tx} />
@@ -211,7 +247,7 @@ export default function Transfer() {
             <div className="mt-4 space-y-2 text-sm">
               <Step done={!!status.data.evmState && status.data.evmState.status >= 1n} label="Sent on Arbitrum Sepolia" />
               <Step done={!!status.data.stellar} label={`Delivered to Stellar gateway${status.data.stellar ? ` (status ${String((status.data.stellar as { status: string[] }).status[0])})` : ""}`} />
-              <Step done={!!status.data.ack && status.data.ack[0] >= 2} label="Funded on Stellar (test escrow)" />
+              <Step done={!!status.data.ack && status.data.ack[0] >= 2} label={`Funded on Stellar (${fundedViaOft(status.data.stellar) ? "LayerZero OFT credit" : "test escrow"})`} />
               <Step done={!!status.data.ack && status.data.ack[0] === 3} label={`Executed by order engine${status.data.ack?.[3] ? `, option #${status.data.ack[3]}` : ""}`} />
               <Step done={!!status.data.evmState && status.data.evmState.status >= 4n} label={`ACK received on Arbitrum (${status.data.evmState ? EVM_STATUS[Number(status.data.evmState.status)] : "unknown"})`} />
               {status.data.ack && <p className="text-xs text-mute">Stellar ACK status {status.data.ack[0]}, engine order #{String(status.data.ack[1])}, amount {f7(status.data.ack[2])}</p>}
@@ -226,6 +262,12 @@ export default function Transfer() {
       </div>
     </>
   );
+}
+
+/** OFT-funded intents carry the OFT address as fundingRef; message-only ones carry zero. */
+function fundedViaOft(i: Record<string, unknown> | null | undefined): boolean {
+  const r = i?.funding_ref as Uint8Array | undefined;
+  return !!r && r.some((b) => b !== 0);
 }
 
 function Step({ done, label }: { done: boolean; label: string }) {

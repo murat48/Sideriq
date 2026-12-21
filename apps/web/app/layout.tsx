@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans antialiased">
         <WalletProvider>
           <div className="border-b border-gold/30 bg-gold/10 px-4 py-1.5 text-center text-xs text-gold">
-            Stellar TESTNET build. Tokens (TESTUSD, TGOLD) and XAU prices are test FIXTURES with no value. Not an offer of any financial product.
+            Stellar TESTNET build. TESTUSD and TGOLD are test tokens with no value; TGOLD is priced from Reflector's public testnet XAU/USD feed. Not an offer of any financial product.
           </div>
           <Nav />
           <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>

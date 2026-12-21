@@ -1,0 +1,23 @@
+[package]
+name = "oft"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+library = []
+testutils = ["soroban-sdk/testutils"]
+
+[dependencies]
+soroban-sdk = { version = "25.1.1", features = ["hazmat-address", "hazmat-crypto"] }
+cfg-if = { version = "1.0", default-features = false }
+utils = { path = "../common-utils-stellar-contracts" }
+common-macros = { path = "../common-utils-macros-stellar-contracts" }
+endpoint-v2 = { path = "../protocol-stellar-v2/endpoint-v2", features = ["library"] }
+oapp = { path = "../oapp-stellar-contracts" }
+oapp-macros = { path = "../oapp-macros-stellar-contracts" }
+oft-core = { path = "../oft-core-stellar-contracts" }

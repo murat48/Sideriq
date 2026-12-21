@@ -992,6 +992,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "oft"
+version = "0.0.1"
+dependencies = [
+ "cfg-if",
+ "common-macros",
+ "endpoint-v2",
+ "oapp",
+ "oapp-macros",
+ "oft-core",
+ "soroban-sdk",
+ "utils",
+]
+
+[[package]]
+name = "oft-core"
+version = "0.0.1"
+dependencies = [
+ "common-macros",
+ "endpoint-v2",
+ "oapp",
+ "soroban-sdk",
+ "utils",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1323,8 +1348,16 @@ dependencies = [
  "endpoint-v2",
  "oapp",
  "oapp-macros",
+ "oft-core",
  "soroban-sdk",
  "utils",
+]
+
+[[package]]
+name = "sideriq-testusd-oft"
+version = "0.1.0"
+dependencies = [
+ "oft",
 ]
 
 [[package]]

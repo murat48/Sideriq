@@ -153,8 +153,11 @@ export async function allOrders(): Promise<(Order & { result: ExecResult | null 
 
 export const engineSolvency = (token: string) => read<[bigint, bigint]>(D.order_engine, "solvency", [addr(token)]);
 
-/** AMM exact-in quote (TEST AMM adapter). */
-export const ammQuote = (tokenIn: string, tokenOut: string, amountIn: bigint) =>
-  read<bigint>(D.test_amm, "quote_exact_in", [addr(tokenIn), addr(tokenOut), i128(amountIn)]);
+/** Exact-in quote from a swap adapter (every SIDERIQ adapter exposes `quote_exact_in`). */
+export const ammQuote = (tokenIn: string, tokenOut: string, amountIn: bigint, adapter: string = D.test_amm) =>
+  read<bigint>(adapter, "quote_exact_in", [addr(tokenIn), addr(tokenOut), i128(amountIn)]);
+
+/** A feed is a FIXTURE when its registered label says so; anything else is a live third-party oracle. */
+export const isFixtureFeed = (label: string) => /fixture/i.test(label);
 
 export const ammReserves = () => tryRead<[bigint, bigint]>(D.test_amm, "reserves");

@@ -13,8 +13,11 @@ User escrow in the order engine, writer collateral and credits in the options ma
 | Registry admin | Listing instruments and oracle policies, upgrading the registry | Moving any user funds. Changing terms of existing offers, which snapshot their oracle policy |
 | Options market admin | Pause (new offers and fills only), fee ≤ 5%, withdrawing accrued fees | Collateral, credits, filled terms. The contract is not upgradeable |
 | Order engine admin | Adapter allow-list, gateway address, pause | Escrow. Outputs always go to the order owner; adapters are balance-checked |
-| Oracle feeds | Expiry and reference prices within the guard's quorum and deviation bounds | A single feed cannot set the price, because quorum and median apply |
-| FIXTURE oracle admin (testnet) | **Everything about the price**: it is a fixture | — |
+| Oracle feeds | Expiry and reference prices within the guard's quorum and deviation bounds | With `min_sources ≥ 2`, a single feed cannot set the price |
+| Reflector FX (testnet, current TGOLD policy) | **The XAU price**: the policy has one source (`min_sources = 1`), so the guard checks freshness, identity, decimals and resolution, but cannot cross-check it | — |
+| FIXTURE oracle admin (testnet, offers #1–#2 only) | **Everything about the price**: it is a fixture | — |
+| Soroswap / Aquarius contracts | Executing swaps they are called with | Output amounts: the engine measures its own balance deltas against `min_out` and the limit |
+| LayerZero OFT (TESTUSD) | Crediting the bridged amount to the gateway before `lz_compose` | Opening orders by itself: the gateway accepts a compose only from the configured OFT, and opens an order only if `composeFrom` is its EVM peer |
 | LayerZero DVNs/executor | Delivering authentic messages from the configured peer | Funds. Intents cannot spend a Stellar user's balance |
 | Keeper | Liveness (execute, settle, fund_intent, send_ack) | Correctness. Every keeper action is permissionless and fully checked on-chain |
 
@@ -24,7 +27,7 @@ User escrow in the order engine, writer collateral and credits in the options ma
 |---|---|---|---|
 | T1 | Server or admin key drains user funds | No admin path moves collateral, escrow or credits; fees only. Per-token solvency is asserted after each funds-moving call | Registry upgrade could list a malicious instrument for **new** offers. Existing offers are protected by the snapshot |
 | T2 | Malicious or buggy swap adapter | Allow-list; engine checks its own balance deltas, `min_out` and the limit with exact integer math; atomic revert (tested with a lying adapter) | Adapter price quality is bounded only by the user's limit and min-out |
-| T3 | Oracle manipulation or stale price | Freshness (`max_age`), future-skew bound, decimals and resolution must match metadata, asset identity, quorum `min_sources`, deviation filter, median, deterministic expiry record | On testnet both feeds are FIXTURES controlled by one key. **No real oracle independence** |
+| T3 | Oracle manipulation or stale price | Freshness (`max_age`), future-skew bound, decimals and resolution must match metadata, asset identity, quorum `min_sources`, deviation filter, median, deterministic expiry record | The live policy has **one real source** (Reflector), so there is no cross-feed check. Reflector's 24 h history and weekday-only XAU can leave a position unsettleable; it then voids and refunds the premium |
 | T4 | Settlement timing games | Settle only after `expiry + 2 × resolution`; walk-back observation; the caller cannot choose the record; void fallback after `void_after` | A coordinated oracle outage triggers void (premium refund), by design |
 | T5 | ML-DSA signature forgery or replay | On-chain `ml_dsa_65_verify`; message binds the Soroban payload (network, nonce, expiry, invocation tree) **and** the account address; FIPS 204 context string | Relies on ML-DSA-65's security and the correctness of the host implementation |
 | T6 | Compromised session, valid signature misused | Policy: call allow-list, recipient allow-list, per-tx and per-day spend limits (on-chain rejection demonstrated on testnet) | Within policy limits a compromised key can still trade badly |
@@ -32,6 +35,8 @@ User escrow in the order engine, writer collateral and credits in the options ma
 | T8 | Cross-chain spoofing | Only the endpoint may call `lz_receive`; the peer is checked per EID; cancel requires the same origin (`src_eid`, sender) as the order | Depends on LayerZero DVN security; DVN and executor defaults are unverified (see INTEGRATION_MATRIX) |
 | T9 | Replayed or duplicated LZ messages | GUID dedupe; duplicate order ID rejected (code 20); EVM ACK status is monotonic | — |
 | T10 | Malformed message blocks the channel | Decoder never panics; the message is recorded as rejected with a code; EVM validates before sending | — |
+| T16 | Forged OFT funding (compose from someone else's OFT send) | `lz_compose` requires `from == configured OFT` and clears the compose at the endpoint (no replay); an order is opened only when `composeFrom == peer(src_eid)`; otherwise the credit is refunded to the Stellar owner the payload names. Duplicate order IDs, under-funding, past deadline and engine failures also refund | Undecodable payloads strand the credit in the gateway (`stranded()`), with no admin path to move it |
+| T17 | Gateway keeps or loses OFT credits | Balance check at the end of `lz_compose`: every unit received is either in the engine escrow, refunded, or counted as stranded | — |
 | T11 | Cross-chain refund race | No time-based source refund; cancel is a message; refunds happen on Stellar to the Stellar owner; ACK reports the outcome | A lost ACK leaves the EVM mirror stale. The Stellar state is canonical and queryable |
 | T12 | Crypto options sneaked in | Registry rejects `options_enabled` for non-RWA classes; market and engine re-check `AssetClass::Rwa` | — |
 | T13 | Rounding exploits | Conservative rounding (see FINANCIAL_MODEL), telescoping slices, property tests | — |
@@ -46,5 +51,5 @@ Stellar consensus, Ed25519 transaction source and fee-payer accounts, EVM accoun
 
 - No external audit, and no formal verification.
 - Under-provisioned executor gas leaves verified messages undelivered (observed once at 200 000). Liveness can be restored by anyone calling `lz_receive`; safety is unaffected.
-- Executor gas 400 000 is derived from measurement (one failure at 200 000, one automatic success at 400 000), not from LayerZero documentation. Heavier messages may need more.
-- FIXTURE oracles and the TEST AMM are single-operator test infrastructure.
+- Executor budgets (400 000 for gateway messages, 3 000 000 / 4 000 000 for OFT `lz_receive` / `lz_compose`) come from measurement, not from LayerZero documentation. Heavier messages may need more.
+- The live XAU price has a single source. FIXTURE oracles (old offers) and the TEST AMM are single-operator test infrastructure, and the Soroswap/Aquarius TESTUSD/TGOLD pools hold only our own liquidity.

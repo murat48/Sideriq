@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Addr, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
-import { D } from "@/lib/config";
+import { D, VENUES } from "@/lib/config";
 import { f7, rel, safeP7, variant } from "@/lib/format";
 import { allOrders, ammQuote, spotPrice } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
@@ -20,6 +20,8 @@ export default function Trade() {
   const [limit, setLimit] = useState("4000");
   const [slip, setSlip] = useState("1.0");
   const [ttl, setTtl] = useState("60");
+  const [venue, setVenue] = useState<string>(VENUES[0]?.adapter ?? D.test_amm);
+  const venueName = VENUES.find((v) => v.adapter === venue)?.name ?? "venue";
 
   const amt = safeP7(amount);
   const lim = safeP7(limit);
@@ -28,9 +30,9 @@ export default function Trade() {
 
   const q = useAsync(async () => {
     const ref = await spotPrice("TGOLD").catch(() => null);
-    const out = amt && amt > 0n ? await ammQuote(tokenIn, tokenOut, amt).catch(() => null) : null;
+    const out = amt && amt > 0n ? await ammQuote(tokenIn, tokenOut, amt, venue).catch(() => null) : null;
     return { ref, out };
-  }, [amount, side], 20_000);
+  }, [amount, side, venue], 20_000);
 
   const bal = useAsync(async () => (w.actor ? { usd: await balance(D.testusd, w.actor), gold: await balance(D.tgold, w.actor) } : null), [w.actor]);
   const orders = useAsync(allOrders, [], 20_000);
@@ -47,7 +49,7 @@ export default function Trade() {
     const r = await tx.run(async (st) => {
       const created = await act(D.order_engine, "create_order", [addr(w.actor!), addr(w.actor!), sym("TGOLD"), kind, u64(deadline)], (m) => st("Escrow: " + m));
       if (type === "limit" || side === "StopLoss") return created;
-      return act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(D.test_amm), none()], (m) => st("Execute: " + m), false);
+      return act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(venue), none()], (m) => st("Execute: " + m), false);
     });
     if (r) {
       orders.refresh();
@@ -55,7 +57,7 @@ export default function Trade() {
     }
   }
 
-  const exec = (id: bigint) => tx.run((st) => act(D.order_engine, "execute", [u64(id), addr(D.test_amm), none()], st, false)).then(() => orders.refresh());
+  const exec = (id: bigint) => tx.run((st) => act(D.order_engine, "execute", [u64(id), addr(venue), none()], st, false)).then(() => orders.refresh());
   const cancel = (id: bigint) => tx.run((st) => act(D.order_engine, "cancel", [addr(w.actor!), u64(id)], st)).then(() => (orders.refresh(), bal.refresh()));
 
   const mine = (orders.data ?? []).filter((o) => o.owner === w.actor).reverse();
@@ -67,7 +69,7 @@ export default function Trade() {
         sub="Spot, limit and stop orders for TGOLD on Stellar. Funds are escrowed in the order engine; execution is permissionless (any keeper may execute) and succeeds only if your limit and min-out hold at execution time. Stop-loss triggers use the guarded oracle reference."
       />
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card title="New order" className="lg:col-span-2" right={<Badge tone="fixture">test AMM venue</Badge>}>
+        <Card title="New order" className="lg:col-span-2" right={<Badge tone="fixture">{venueName} · test liquidity</Badge>}>
           <div className="mb-4 grid grid-cols-3 gap-1 rounded-md border border-line p-1">
             {(["Buy", "Sell", "StopLoss"] as const).map((s) => (
               <button key={s} onClick={() => setSide(s)} className={`rounded px-2 py-1.5 text-sm ${side === s ? "bg-ice/15 text-ice" : "text-mute"}`}>
@@ -76,6 +78,15 @@ export default function Trade() {
             ))}
           </div>
           <div className="space-y-3">
+            <Field label="Spot venue" hint={VENUES.find((v) => v.adapter === venue)?.note}>
+              <Select value={venue} onChange={(e) => setVenue(e.target.value)}>
+                {VENUES.map((v) => (
+                  <option key={v.key} value={v.adapter}>
+                    {v.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             {side !== "StopLoss" && (
               <Field label="Order type">
                 <Select value={type} onChange={(e) => setType(e.target.value as "market" | "limit")}>
@@ -168,8 +179,8 @@ export default function Trade() {
             </table>
           )}
           <p className="mt-4 text-xs text-mute">
-            Execution goes through allow-listed swap adapters only. On testnet the only adapter is a constant-product TEST AMM (<Addr a={D.test_amm} />) seeded by the deployer.
-            The engine checks balance deltas, so an adapter that lies about its output reverts the whole order.
+            Execution goes through allow-listed swap adapters only: Soroswap and Aquarius (their public testnet routers, with TESTUSD/TGOLD pools seeded by
+            the deployer) and the SIDERIQ TEST AMM (<Addr a={D.test_amm} />). The engine checks balance deltas, so an adapter that lies about its output reverts the whole order.
           </p>
         </Card>
       </div>

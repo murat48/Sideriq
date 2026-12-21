@@ -3,6 +3,7 @@ extern crate std;
 use super::*;
 use crate::codec::*;
 use crate::engine::{EngineOrder, ExecResult};
+use oft_core::oft_compose_msg_codec::OFTComposeMsg;
 use endpoint_v2::MessagingParams;
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{contract, contractimpl, contracttype, Address, Bytes, BytesN, Env};
@@ -18,7 +19,10 @@ enum MK {
     Cleared(u32, BytesN<32>, u64),
     Sent,
     Nonce,
+    Compose(Address, Address, BytesN<32>, u32),
 }
+
+const COMPOSE_RECEIVED: [u8; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 
 #[contract]
 pub struct MockEndpoint;
@@ -58,6 +62,23 @@ impl MockEndpoint {
     pub fn last_sent(env: Env) -> Bytes {
         env.storage().instance().get(&MK::Sent).unwrap()
     }
+    /// Same contract as the real endpoint's send_compose / clear_compose:
+    /// queued by hash, cleared once, only by the addressed composer.
+    pub fn send_compose(env: Env, from: Address, to: Address, guid: BytesN<32>, index: u32, message: Bytes) {
+        from.require_auth();
+        let k = MK::Compose(from, to, guid, index);
+        assert!(!env.storage().persistent().has(&k), "compose exists");
+        let h: BytesN<32> = env.crypto().sha256(&message).into();
+        env.storage().persistent().set(&k, &h);
+    }
+    pub fn clear_compose(env: Env, composer: Address, from: Address, guid: BytesN<32>, index: u32, message: Bytes) {
+        composer.require_auth();
+        let k = MK::Compose(from, composer, guid, index);
+        let h: BytesN<32> = env.crypto().sha256(&message).into();
+        let stored: Option<BytesN<32>> = env.storage().persistent().get(&k);
+        assert!(stored == Some(h), "compose not found");
+        env.storage().persistent().set(&k, &BytesN::from_array(&env, &COMPOSE_RECEIVED));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -71,6 +92,7 @@ enum EK {
     Gw,
     Order(u64),
     Next,
+    Fail,
 }
 
 #[contract]
@@ -84,7 +106,13 @@ impl MockEngine {
     pub fn set_gateway(env: Env, gw: Address) {
         env.storage().instance().set(&EK::Gw, &gw);
     }
+    pub fn set_fail(env: Env, fail: bool) {
+        env.storage().instance().set(&EK::Fail, &fail);
+    }
     pub fn create_remote_order(env: Env, owner: Address, instrument: Symbol, kind: OrderKind, deadline: u64, remote_ref: BytesN<32>) -> u64 {
+        if env.storage().instance().get(&EK::Fail).unwrap_or(false) {
+            panic!("instrument disabled");
+        }
         let gw: Address = env.storage().instance().get(&EK::Gw).unwrap();
         gw.require_auth();
         let usd: Address = env.storage().instance().get(&EK::Usd).unwrap();
@@ -478,4 +506,203 @@ fn decodes_shared_evm_vector() {
     assert_eq!(o.deadline, 1_800_003_600);
     assert_eq!(o.refund_to, [0x33; 32]);
     assert_eq!(encode_order(&o).to_vec(), bytes);
+}
+
+
+// ---------------------------------------------------------------------------
+// OFT-funded intents (lz_compose)
+// ---------------------------------------------------------------------------
+
+struct Oft {
+    addr: Address,
+}
+
+fn with_oft(c: &Ctx) -> Oft {
+    let addr = Address::generate(&c.env);
+    c.gw.set_oft(&addr);
+    Oft { addr }
+}
+
+/// What the real OFT does on receive: credit the gateway, then queue the
+/// compose `{nonce, src_eid, amount_ld, compose_from, inner}` at the endpoint.
+fn oft_credit(c: &Ctx, oft: &Oft, guid: u8, from: &BytesN<32>, amount: i128, inner: &[u8]) -> Bytes {
+    c.usd_admin.mint(&c.gw.address, &amount);
+    let msg = OFTComposeMsg {
+        nonce: guid as u64,
+        src_eid: ARB_SEPOLIA,
+        amount_ld: amount,
+        compose_from: from.clone(),
+        compose_msg: Bytes::from_slice(&c.env, inner),
+    }
+    .encode(&c.env);
+    c.ep.send_compose(&oft.addr, &c.gw.address, &BytesN::from_array(&c.env, &[guid; 32]), &0, &msg);
+    msg
+}
+
+fn compose(c: &Ctx, oft: &Oft, guid: u8, msg: &Bytes) -> bool {
+    c.gw
+        .try_lz_compose(&c.executor, &oft.addr, &BytesN::from_array(&c.env, &[guid; 32]), &0, msg, &Bytes::new(&c.env), &0)
+        .map_or(false, |r| r.is_ok())
+}
+
+#[test]
+fn oft_compose_opens_funded_order_atomically() {
+    let c = setup();
+    let oft = with_oft(&c);
+    let o = spec_intent(&c, 1);
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 1_012 * S7, &encode_order(&o));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    let id = BytesN::from_array(&c.env, &o.order_id);
+    let i = c.gw.intent(&id).unwrap();
+    assert_eq!(i.status, IntentStatus::Funded);
+    assert_eq!(i.sender, c.peer);
+    assert_eq!(i.guid, BytesN::from_array(&c.env, &[0xC1; 32]));
+    assert_eq!(c.gw.intent_by_guid(&BytesN::from_array(&c.env, &[0xC1; 32])), Some(id.clone()));
+    // the whole credit went to the engine escrow; the gateway keeps nothing
+    assert_eq!(c.usd.balance(&c.gw.address), 0);
+    assert_eq!(c.usd.balance(&c.eng.address), 1_012 * S7);
+    assert_eq!(c.gw.ack_status(&id), (ACK_FUNDED as u32, i.engine_order, 1_012 * S7, 0));
+    // a funded OFT intent cannot be funded again from an escrow
+    let funder = Address::generate(&c.env);
+    c.usd_admin.mint(&funder, &(2_000 * S7));
+    assert_eq!(c.gw.try_fund_intent(&funder, &id), Err(Ok(GatewayError::NotDelivered)));
+}
+
+#[test]
+fn oft_compose_cannot_be_replayed() {
+    let c = setup();
+    let oft = with_oft(&c);
+    let o = spec_intent(&c, 1);
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 1_012 * S7, &encode_order(&o));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    assert!(!compose(&c, &oft, 0xC1, &msg));
+    // a forged compose that was never queued is refused as well
+    let o2 = spec_intent(&c, 2);
+    let forged = OFTComposeMsg {
+        nonce: 9,
+        src_eid: ARB_SEPOLIA,
+        amount_ld: 1_012 * S7,
+        compose_from: c.peer.clone(),
+        compose_msg: Bytes::from_slice(&c.env, &encode_order(&o2)),
+    }
+    .encode(&c.env);
+    assert!(!compose(&c, &oft, 0xC2, &forged));
+    assert_eq!(c.gw.intent_count(), 1);
+}
+
+#[test]
+fn oft_compose_only_from_configured_oft() {
+    let c = setup();
+    let o = spec_intent(&c, 1);
+    let other = Oft { addr: Address::generate(&c.env) };
+    let msg = oft_credit(&c, &other, 0xC1, &c.peer, 1_012 * S7, &encode_order(&o));
+    let g = BytesN::from_array(&c.env, &[0xC1; 32]);
+    assert_eq!(
+        c.gw.try_lz_compose(&c.executor, &other.addr, &g, &0, &msg, &Bytes::new(&c.env), &0),
+        Err(Ok(GatewayError::NoOft))
+    );
+    let _oft = with_oft(&c);
+    assert_eq!(
+        c.gw.try_lz_compose(&c.executor, &other.addr, &g, &0, &msg, &Bytes::new(&c.env), &0),
+        Err(Ok(GatewayError::NotOft))
+    );
+}
+
+#[test]
+fn oft_from_untrusted_sender_is_refunded_to_named_owner() {
+    let c = setup();
+    let oft = with_oft(&c);
+    let o = spec_intent(&c, 1);
+    let mallory = BytesN::from_array(&c.env, &[0xEE; 32]);
+    let msg = oft_credit(&c, &oft, 0xC1, &mallory, 1_012 * S7, &encode_order(&o));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    assert_eq!(c.gw.intent_count(), 0);
+    assert_eq!(c.gw.rejected(&BytesN::from_array(&c.env, &[0xC1; 32])), Some(REJECT_WRONG_ORIGIN));
+    assert_eq!(c.usd.balance(&c.owner_g), 1_012 * S7);
+    assert_eq!(c.usd.balance(&c.gw.address), 0);
+}
+
+#[test]
+fn oft_underfunded_or_late_is_refunded_and_acked_cancelled() {
+    let c = setup();
+    let oft = with_oft(&c);
+    // underfunded
+    let a = spec_intent(&c, 1);
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 1_000 * S7, &encode_order(&a));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    let ida = BytesN::from_array(&c.env, &a.order_id);
+    assert_eq!(c.gw.intent(&ida).unwrap().status, IntentStatus::Cancelled);
+    assert_eq!(c.gw.ack_status(&ida).0, ACK_CANCELLED as u32);
+    assert_eq!(c.usd.balance(&c.owner_g), 1_000 * S7);
+    // compose executed after the order deadline
+    let b = spec_intent(&c, 2);
+    let msg = oft_credit(&c, &oft, 0xC2, &c.peer, 1_012 * S7, &encode_order(&b));
+    c.env.ledger().with_mut(|l| l.timestamp = b.deadline);
+    assert!(compose(&c, &oft, 0xC2, &msg));
+    assert_eq!(c.gw.intent(&BytesN::from_array(&c.env, &b.order_id)).unwrap().status, IntentStatus::Cancelled);
+    assert_eq!(c.usd.balance(&c.owner_g), 2_012 * S7);
+    assert_eq!(c.usd.balance(&c.gw.address), 0);
+    assert_eq!(c.usd.balance(&c.eng.address), 0);
+}
+
+#[test]
+fn oft_overfunding_surplus_goes_to_owner() {
+    let c = setup();
+    let oft = with_oft(&c);
+    let o = spec_intent(&c, 1);
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 1_015 * S7, &encode_order(&o));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    assert_eq!(c.usd.balance(&c.eng.address), 1_012 * S7);
+    assert_eq!(c.usd.balance(&c.owner_g), 3 * S7);
+    assert_eq!(c.usd.balance(&c.gw.address), 0);
+}
+
+#[test]
+fn oft_duplicate_order_id_refunded_original_untouched() {
+    let c = setup();
+    let oft = with_oft(&c);
+    let o = spec_intent(&c, 1);
+    deliver(&c, &c.peer, ARB_SEPOLIA, 1, 1, &encode_order(&o));
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 1_012 * S7, &encode_order(&o));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    assert_eq!(c.gw.rejected(&BytesN::from_array(&c.env, &[0xC1; 32])), Some(REJECT_DUPLICATE_ORDER));
+    assert_eq!(c.usd.balance(&c.owner_g), 1_012 * S7);
+    let i = c.gw.intent(&BytesN::from_array(&c.env, &o.order_id)).unwrap();
+    assert_eq!(i.status, IntentStatus::Delivered);
+    assert_eq!(i.guid, BytesN::from_array(&c.env, &[1; 32]));
+}
+
+#[test]
+fn oft_engine_refusal_refunds_owner() {
+    let c = setup();
+    let oft = with_oft(&c);
+    c.eng.set_fail(&true);
+    let o = spec_intent(&c, 1);
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 1_012 * S7, &encode_order(&o));
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    let id = BytesN::from_array(&c.env, &o.order_id);
+    assert_eq!(c.gw.intent(&id).unwrap().status, IntentStatus::Cancelled);
+    assert_eq!(c.usd.balance(&c.owner_g), 1_012 * S7);
+    assert_eq!(c.usd.balance(&c.gw.address), 0);
+}
+
+#[test]
+fn oft_without_owner_is_stranded_not_spendable() {
+    let c = setup();
+    let oft = with_oft(&c);
+    let msg = oft_credit(&c, &oft, 0xC1, &c.peer, 5 * S7, &[1, 2, 3]);
+    assert!(compose(&c, &oft, 0xC1, &msg));
+    assert_eq!(c.gw.stranded(), 5 * S7);
+    assert_eq!(c.gw.rejected(&BytesN::from_array(&c.env, &[0xC1; 32])), Some(DecodeError::Length as u32));
+    assert_eq!(c.usd.balance(&c.gw.address), 5 * S7);
+    // a cancel payload names no owner either
+    let msg = oft_credit(&c, &oft, 0xC2, &c.peer, 2 * S7, &cancel_msg([1; 32]));
+    assert!(compose(&c, &oft, 0xC2, &msg));
+    assert_eq!(c.gw.stranded(), 7 * S7);
+    // stranded funds cannot be used to fund another intent
+    let o = spec_intent(&c, 3);
+    deliver(&c, &c.peer, ARB_SEPOLIA, 1, 1, &encode_order(&o));
+    let funder = Address::generate(&c.env);
+    assert!(c.gw.try_fund_intent(&funder, &BytesN::from_array(&c.env, &o.order_id)).is_err());
+    assert_eq!(c.usd.balance(&c.gw.address), 7 * S7);
 }

@@ -1,14 +1,15 @@
 /**
  * Stellar-side keeper for one cross-chain intent:
  *   1. wait until LayerZero delivers the intent to the SIDERIQ gateway
- *   2. fund it from the labelled TESTUSD test escrow (`fund_intent`)
+ *   2. fund it: OFT-funded intents arrive already Funded (lz_compose bound the
+ *      bridged TESTUSD); message-only intents are funded from the labelled
+ *      TESTUSD test escrow (`fund_intent`)
  *   3. execute the engine order (spot + matching option offer, atomically)
  *   4. send the ACK back to Arbitrum Sepolia over LayerZero (`send_ack`)
  * Every step is permissionless or keeper-authorized and fully checked on-chain.
  *
+ *   ADAPTER=soroswap_adapter|aquarius_adapter|test_amm \
  *   node --experimental-strip-types scripts/ts/crosschain-keeper.ts 0x<orderId> [offerId]
- *
- * Funding model: TESTNET pre-funded escrow. No tokens moved cross-chain.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,6 +20,9 @@ const d = deployments();
 const orderHex = (process.argv[2] ?? "").replace(/^0x/, "");
 if (!/^[0-9a-f]{64}$/i.test(orderHex)) throw new Error("usage: crosschain-keeper.ts 0x<orderId 32 bytes> [offerId]");
 const offerArg = process.argv[3];
+const adapterKey = process.env.ADAPTER ?? "soroswap_adapter";
+const adapter = d[adapterKey];
+if (!adapter) throw new Error(`no ${adapterKey} in deployments`);
 const keeper = cliKeypair(process.env.KEEPER ?? "sideriq-keeper");
 const orderId = xdr.ScVal.scvBytes(Buffer.from(orderHex, "hex"));
 const i128 = (v: bigint) => xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString((v >> 64n).toString()), lo: xdr.Uint64.fromString((v & ((1n << 64n) - 1n)).toString()) }));
@@ -81,9 +85,9 @@ if (order.status[0] === "Open") {
     }
     if (offerId === null) throw new Error("no matching open offer for this intent");
   }
-  const e = await send(d.order_engine, "execute", [u64(engineOrder), addr(d.test_amm), u64(offerId)]);
+  const e = await send(d.order_engine, "execute", [u64(engineOrder), addr(adapter), u64(offerId)]);
   const r = e.value as Record<string, bigint>;
-  evidence({ kind: "stellar_execute", tx: e.hash, engine_order: engineOrder.toString(), offer_id: offerId.toString(), spent: String(r.spent), received: String(r.received), option_position: String(r.option_position), premium: String(r.premium) });
+  evidence({ kind: "stellar_execute", tx: e.hash, venue: adapterKey, engine_order: engineOrder.toString(), offer_id: offerId.toString(), spent: String(r.spent), received: String(r.received), option_position: String(r.option_position), premium: String(r.premium) });
 }
 
 // 4. ACK -----------------------------------------------------------------------------------

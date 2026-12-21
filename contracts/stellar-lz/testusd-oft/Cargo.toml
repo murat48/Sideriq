@@ -1,0 +1,14 @@
+[package]
+name = "sideriq-testusd-oft"
+description = "Build wrapper for LayerZero's unmodified Stellar OFT contract (vendored, MIT). Deployed as a LockUnlock OFT adapter over the TESTUSD Stellar Asset Contract."
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+oft = { path = "../vendor/layerzero/oft-stellar-contracts" }

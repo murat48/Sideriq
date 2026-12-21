@@ -9,6 +9,8 @@
 # Price feeds are two SIDERIQ FIXTURE oracles (SEP-40 interface) because no
 # verified XAU/USD SEP-40 feed with expiry history was confirmed for testnet
 # (see docs/INTEGRATION_MATRIX.md). Every UI/API surface labels them FIXTURE.
+# scripts/upgrade-testnet-v2.sh later switches the TGOLD policy to the
+# Reflector FX testnet oracle; offers created before that keep this policy.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

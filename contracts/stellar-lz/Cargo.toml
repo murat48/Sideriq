@@ -4,7 +4,7 @@
 # cross-contract calls, whose XDR ABI does not depend on the SDK version.
 [workspace]
 resolver = "2"
-members = ["gateway"]
+members = ["gateway", "testusd-oft"]
 exclude = ["vendor"]
 
 [profile.release]

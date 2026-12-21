@@ -74,5 +74,125 @@
     "enforced_options_tx": "a63e7daab7f667257feac5e12919cdffd33104c14619f725a59d282383794572",
     "peer": "0x0000000000000000000000000d9754ae90395a2d878ed84389d233275cca25d6",
     "options": "000301001101000000000000000000000000000249f0"
+  },
+  {
+    "at": "2026-12-21T08:16:12.892Z",
+    "kind": "reflector_oracle_policy",
+    "registry": "CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ",
+    "instrument": "TGOLD",
+    "oracle": "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
+    "asset": "XAU",
+    "spot_price": "36527716687",
+    "note": "TGOLD policy switched from FIXTURE feeds to Reflector FX testnet; registry.spot_price returned 3652.7716687"
+  },
+  {
+    "at": "2026-12-21T08:16:12.893Z",
+    "kind": "dex_pools_seeded",
+    "soroswap_pair": "CCYM7I4SQ2CYQOBKIPIOYEI5S5JSKRA5QSWDKL6GYAGLMP26U3UPZMXG",
+    "aquarius_pool": "CCTENFQRMOITQDAQH5OMXU5WP3JG2FRZS6B4E7LLI2CNTVVKVQCHV3OB",
+    "reserves": "73055.433374 TESTUSD / 20 TGOLD each (TEST tokens, test liquidity)"
+  },
+  {
+    "at": "2026-12-21T08:16:12.896Z",
+    "kind": "protected_order_soroswap",
+    "tx": "d7c9390f44cffb8911e1dd582299754c9277b67d5d0a71c07a2e7074f313fa49",
+    "adapter": "CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN",
+    "offer_id": 3,
+    "option_position": 5,
+    "spent": "10000000000",
+    "received": "2692686",
+    "premium": "106000000",
+    "refunded": "14000000"
+  },
+  {
+    "at": "2026-12-21T08:16:12.896Z",
+    "kind": "protected_order_aquarius",
+    "tx": "7049debfdeeabb81d5bf625e971c196a67047cb247d53f965c385c2fd9728d16",
+    "adapter": "CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5",
+    "offer_id": 3,
+    "option_position": 6,
+    "spent": "10000000000",
+    "received": "2692686",
+    "premium": "106000000",
+    "refunded": "14000000"
+  },
+  {
+    "at": "2026-12-21T08:16:54.546Z",
+    "kind": "lz_wire_stellar",
+    "set_peer_tx": "7fe5c5676449e52008a0d783a4ae506f9e0f17577c6afd945a086677b273f818",
+    "enforced_options_tx": "28fd0096dfe3b1b3b2e66457cee563d8b99d15d332031ea2a6eb1f20ef57735d",
+    "peer": "0x000000000000000000000000e704fabae0ccbf7321fb58084883de1e5bf77d9c",
+    "options": "000301001101000000000000000000000000000249f0"
+  },
+  {
+    "at": "2026-12-21T08:17:03.575Z",
+    "kind": "oft_wire_stellar",
+    "oft": "CACYSTAUYYSD6KNIQS2NL2AY2GIMTNWVRMBGF3U23YIQHPLZ4D6S2XYL",
+    "set_peer_tx": "08f922038450a5d35fe6da759a68d3c544fdf1fe0d40f55f9ae62bee6aa915d1",
+    "enforced_options_tx": "5a21fc7eae52d3544a743fa7509ac86a00e46f0a5d814edb591622f274eddd67",
+    "peer": "0x000000000000000000000000d9f9a4c447d3e15da97d1b8f2d512d376dafedfe",
+    "options": "000301001101000000000000000000000000000186a0"
+  },
+  {
+    "at": "2026-12-21T08:17:18.645Z",
+    "kind": "oft_bridge_stellar_to_evm",
+    "tx": "a185b69f414128ae385c3c490199b68d16bff840942c5e9f163aa13f11458f5b",
+    "from": "GDNB4MWT4MBJW2F3GI2UIQUZOOP6IX7JSKLVANVJA6AKEX5F5JZVBBBU",
+    "to": "0xe2632AE8017f11a17f94D0306be12EC59d17f031",
+    "amount": "11000000000",
+    "lz_fee_stroops": "2578709"
+  },
+  {
+    "at": "2026-12-21T08:22:42.597Z",
+    "kind": "stellar_lz_compose_manual",
+    "src_tx": "0x5f3249d4699285fc3bfe80a4e04b563d7711023d47d8cbc3dd234a267a6075d4",
+    "guid": "0xfe1fd7972aaeb52ac22756b42d6cb13e7716e8b4d278d8fbb82a6cfe13b59289",
+    "tx": "ea93313d0cfc1c76efe566afb797cd0ca50aea643a8da28ab5f07c34f1d1de98",
+    "amount_ld": "10106294740"
+  },
+  {
+    "at": "2026-12-21T08:26:43.327Z",
+    "kind": "oft_bridge_delivered_evm",
+    "src_tx": "a185b69f414128ae385c3c490199b68d16bff840942c5e9f163aa13f11458f5b",
+    "dst_tx": "0xbd0152a19d2803c203b111454a7914a82cca43330fdbbf60a06c90feeb0d2433",
+    "evm_balance_testusd": "11000000000",
+    "note": "Delivered automatically by the LayerZero executor on Arbitrum Sepolia"
+  },
+  {
+    "at": "2026-12-21T08:26:43.327Z",
+    "kind": "stellar_oft_lz_receive_manual",
+    "tx": "e5cbb92a7050c438604e37881dd71656e254715659c9496d2955d1d9e941b759",
+    "src_tx": "0x5f3249d4699285fc3bfe80a4e04b563d7711023d47d8cbc3dd234a267a6075d4",
+    "note": "Executor reverted in simulation (simulated 2750021 > profiled 2207315 with 400000 option); delivered permissionlessly with RECEIVER=testusd_oft lz-deliver.ts"
+  },
+  {
+    "at": "2026-12-21T08:26:43.327Z",
+    "kind": "executor_budget_measurement",
+    "oft_lz_receive_simulated": 2750021,
+    "oft_lz_receive_profiled_at_400000": 2207315,
+    "gateway_lz_compose_simulated": 2992100,
+    "gateway_lz_compose_profiled_at_1000000": 2007087,
+    "note": "Stellar executor treats the option gas as a stroop fee budget; enforced options raised afterwards"
+  },
+  {
+    "at": "2026-12-21T08:31:45.016Z",
+    "kind": "evm_oft_enforced_options_raised",
+    "gateway_tx": "0x2e614cfa188d6e929ab74be66408a245f4b085e191fda4ce06d3ce3a735c6b86",
+    "oft_tx": "0x18d323c335619db1a2a7d4e9e6c2210915bd7bc03e9955ba878c4b5953c64ab6",
+    "oft_lz_receive_budget": 3000000,
+    "lz_compose_budget": 4000000
+  },
+  {
+    "at": "2026-12-21T08:56:18.228Z",
+    "kind": "settle_reflector",
+    "tx": "94fb7aecdc9babee5aec1b30c2575fe4499ba6baec43cd4e3271c1a34a7b8429",
+    "position": 9,
+    "offer_id": 4,
+    "payoff": "PutSpread 3650/3250",
+    "qty": "1000000",
+    "settle_price": "36527716687",
+    "buyer_payout": "0",
+    "writer_payout": "400000000",
+    "note": "First settlement from the live Reflector FX XAU/USD price (3652.7716687 at expiry 2026-12-21 08:45 UTC); out of the money, writer collateral released. An earlier attempt before expiry + 2x resolution was rejected with NotExpired (#15)."
   }
 ]

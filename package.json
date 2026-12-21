@@ -16,7 +16,7 @@
     "test:contracts": "cd contracts/stellar && cargo test --workspace && cd ../stellar-lz && cargo test --workspace",
     "test:sdk": "npm -w @sideriq/sdk test",
     "test:evm": "npm -w @sideriq/evm test",
-    "build:contracts": "cd contracts/stellar && stellar contract build && cd ../stellar-lz && stellar contract build --package sideriq-gateway",
+    "build:contracts": "cd contracts/stellar && stellar contract build && cd ../stellar-lz && stellar contract build --package sideriq-gateway && stellar contract build --package sideriq-testusd-oft",
     "deploy:testnet": "./scripts/deploy-testnet.sh",
     "seed:testnet": "./scripts/seed-testnet.sh",
     "demo": "npm -w @sideriq/web run dev",

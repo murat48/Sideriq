@@ -13,20 +13,23 @@ All SIDERIQ code in this repository was written during *Stellar Hacks: Full Orbi
 | Order engine (spot, limit and stop orders; atomic Universal Protected Order; adapter balance checks; remote orders) | `contracts/stellar/contracts/order_engine` |
 | ML-DSA-65 smart account (policy engine, rolling spend limits, timelocked recovery) | `contracts/stellar/contracts/smart_account` |
 | TEST AMM adapter, FIXTURE SEP-40 oracle | `contracts/stellar/contracts/{test_amm,fixture_oracle}` |
-| LayerZero gateway OApp on Stellar (intent store, GUID idempotency, non-panicking rejects, test funding, ACKs), cross-SDK ABI mirror | `contracts/stellar-lz/gateway` |
-| EVM intent gateway OApp and payload codec | `contracts/evm/src` |
+| Soroswap and Aquarius swap adapters (router/pool calls with pre-authorized nested transfers, balance-delta measurement) | `contracts/stellar/contracts/{soroswap_adapter,aquarius_adapter}` |
+| LayerZero gateway OApp on Stellar (intent store, GUID idempotency, non-panicking rejects, test funding, OFT compose funding with refund/strand rules, ACKs), cross-SDK ABI mirror | `contracts/stellar-lz/gateway` |
+| TESTUSD OFT wrapper crate (deploys the vendored LayerZero OFT unchanged) | `contracts/stellar-lz/testusd-oft` |
+| EVM intent gateway OApp (message-only and OFT-funded intents), payload codec, TESTUSD OFT | `contracts/evm/src` |
 | Payload v1 format and shared vector across Rust, Solidity and TS | `*/vector_order_v1.hex`, codecs |
 | TypeScript SDK: ML-DSA signer for Soroban auth entries (incl. Protocol 30 AddressV2), codec, payoff math | `packages/sdk` |
 | Web app (8 pages, Freighter, in-browser ML-DSA signing, live contract reads) | `apps/web` |
-| Deployment, seeding, FIXTURE keeper, ML-DSA demo, LZ wiring, cross-chain keeper, ABI check | `scripts/` |
+| Deployment, seeding (incl. Soroswap/Aquarius pools and Reflector-based offers), FIXTURE keeper, ML-DSA demo, LZ and OFT wiring, OFT bridge, manual `lz_receive`/`lz_compose` delivery, cross-chain keeper, ABI check | `scripts/`, `contracts/evm/scripts` |
 | Documentation | `README.md`, `docs/*`, `AGENTS.md` |
 
 ## Third-party code
 
 | Component | License | Use |
 |---|---|---|
-| LayerZero Stellar `oapp`, `oapp-macros`, `common-utils`, `common-utils-macros`, `endpoint-v2` (monorepo-external @ `02ccabdc1a9b011a42777fa94a54460ddf0fb445`) | MIT | Vendored in `contracts/stellar-lz/vendor/layerzero`. Changes: tests removed, dev-dependencies and profiles stripped, paths rewritten (see the vendor README) |
-| `@layerzerolabs/oapp-evm` 0.4.1, `@layerzerolabs/lz-evm-*` 3.0.168 | MIT / LZ terms | EVM OApp base contracts |
+| LayerZero Stellar `oapp`, `oapp-macros`, `common-utils`, `common-utils-macros`, `endpoint-v2`, `oft-core`, `oft` (monorepo-external @ `02ccabdc1a9b011a42777fa94a54460ddf0fb445`) | MIT | Vendored in `contracts/stellar-lz/vendor/layerzero`. Changes: tests removed, dev-dependencies and profiles stripped, paths rewritten (see the vendor README) |
+| `@layerzerolabs/oapp-evm` 0.4.1, `@layerzerolabs/oft-evm` 4.0.1, `@layerzerolabs/lz-evm-*` 3.0.168 | MIT / LZ terms | EVM OApp and OFT base contracts |
+| Reflector oracle, Soroswap, Aquarius (testnet deployments) | — | Called on testnet, not vendored or modified |
 | OpenZeppelin Contracts 5.6.1 | MIT | Ownable (via OApp) |
 | soroban-sdk 30.0.0, 25.1.1 | Apache-2.0 | Contracts |
 | `ml-dsa` 0.1.3 (RustCrypto) | Apache-2.0 / MIT | Rust test-only signer |
@@ -37,5 +40,5 @@ All SIDERIQ code in this repository was written during *Stellar Hacks: Full Orbi
 ## Not claimed
 
 - No claim of being "first", and no claim of whole-system quantum safety.
-- No claim of a USDT0, Matrixdock XAUm, real oracle or live DEX integration (see INTEGRATION_MATRIX).
-- The cross-chain round trip is claimed only as recorded in `deployments/crosschain-evidence.json`, including the fact that the first Stellar delivery was executed manually.
+- No claim of a USDT0 or Matrixdock XAUm integration. The Reflector, Soroswap and Aquarius integrations are testnet-only, with one oracle source and pools seeded by us (see INTEGRATION_MATRIX).
+- The cross-chain round trip is claimed only as recorded in `deployments/crosschain-evidence.json`, including the fact that the first message-only delivery and the first OFT-funded delivery (`lz_receive` and `lz_compose`) were executed manually.

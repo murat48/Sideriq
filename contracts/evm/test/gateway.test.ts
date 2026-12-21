@@ -47,7 +47,7 @@ export const VECTOR_HEX =
 async function deploy() {
   const [owner, user, other] = await ethers.getSigners();
   const ep = await (await ethers.getContractFactory("EndpointV2Mock")).deploy(ARB_EID);
-  const gw = await (await ethers.getContractFactory("SideriqIntentGateway")).deploy(await ep.getAddress(), owner.address, STELLAR_EID);
+  const gw = await (await ethers.getContractFactory("SideriqIntentGateway")).deploy(await ep.getAddress(), owner.address, STELLAR_EID, ethers.ZeroAddress);
   await gw.setPeer(STELLAR_EID, STELLAR_PEER);
   return { owner, user, other, ep, gw };
 }
@@ -143,5 +143,103 @@ describe("SideriqIntentGateway", () => {
     const { gw, user } = await deploy();
     await expect(gw.connect(user).submitIntent({ ...specOrder(), instrument: instrument("") }, "0x", { value: 10n ** 12n })).to.be.revertedWithCustomError(gw, "InvalidOrder");
     expect(await ethers.provider.getBalance(await gw.getAddress())).to.equal(0n);
+  });
+});
+
+// Stellar TESTUSD OFT adapter (32-byte contract id) peered with the EVM TESTUSD OFT.
+const STELLAR_OFT_PEER = "0x" + "77".repeat(32);
+
+async function deployOft() {
+  const [owner, user, other] = await ethers.getSigners();
+  const ep = await (await ethers.getContractFactory("EndpointV2Mock")).deploy(ARB_EID);
+  const oft = await (await ethers.getContractFactory("SideriqTestUSD")).deploy(await ep.getAddress(), owner.address);
+  await oft.setPeer(STELLAR_EID, STELLAR_OFT_PEER);
+  const gw = await (await ethers.getContractFactory("SideriqIntentGateway")).deploy(await ep.getAddress(), owner.address, STELLAR_EID, await oft.getAddress());
+  await gw.setPeer(STELLAR_EID, STELLAR_PEER);
+  return { owner, user, other, ep, oft, gw };
+}
+
+/** Deliver an inbound OFT transfer from the Stellar adapter (what bridging TESTUSD Stellar -> EVM does). */
+let inboundNonce = 100;
+async function bridgeIn(ep: any, oft: any, to: string, amount7: bigint) {
+  const msg = ethers.solidityPacked(["bytes32", "uint64"], [ethers.zeroPadValue(to, 32), amount7 / 10n]);
+  inboundNonce++;
+  await ep.deliver(await oft.getAddress(), { srcEid: STELLAR_EID, sender: STELLAR_OFT_PEER, nonce: inboundNonce }, ethers.zeroPadValue(ethers.toBeHex(inboundNonce), 32), msg);
+}
+
+describe("TESTUSD OFT + funded intents", () => {
+  it("TESTUSD has 7 decimals, no mint, and only appears when bridged from Stellar", async () => {
+    const { ep, oft, user } = await deployOft();
+    expect(await oft.decimals()).to.equal(7n);
+    expect(await oft.sharedDecimals()).to.equal(6n);
+    expect(await oft.totalSupply()).to.equal(0n);
+    expect((oft as any).mint).to.equal(undefined);
+    await bridgeIn(ep, oft, user.address, 1012n * S7);
+    expect(await oft.balanceOf(user.address)).to.equal(1012n * S7);
+    // a spoofed Stellar sender cannot mint
+    await expect(
+      ep.deliver(await oft.getAddress(), { srcEid: STELLAR_EID, sender: "0x" + "99".repeat(32), nonce: 1 }, ethers.ZeroHash,
+        ethers.solidityPacked(["bytes32", "uint64"], [ethers.zeroPadValue(user.address, 32), 1n])),
+    ).to.be.revertedWithCustomError(oft, "OnlyPeer");
+  });
+
+  it("sends the escrow through the OFT with the order as compose message", async () => {
+    const { ep, oft, gw, user } = await deployOft();
+    await bridgeIn(ep, oft, user.address, 1012n * S7);
+    await oft.connect(user).approve(await gw.getAddress(), 1012n * S7);
+    const id = await gw.nextOrderId(user.address);
+    const fee = await gw.quoteFundedSubmit(specOrder(), user.address, "0x");
+    await expect(gw.connect(user).submitFundedIntent(specOrder(), "0x", { value: fee.nativeFee }))
+      .to.emit(gw, "IntentFunded").withArgs(id, 1012n * S7, (g: string) => g.length === 66);
+    // burned here, nothing left with the gateway
+    expect(await oft.balanceOf(user.address)).to.equal(0n);
+    expect(await oft.balanceOf(await gw.getAddress())).to.equal(0n);
+    expect(await oft.totalSupply()).to.equal(0n);
+    // the OFT packet goes to the Stellar OFT adapter ...
+    expect(await ep.lastDstEid()).to.equal(STELLAR_EID);
+    expect(await ep.lastReceiver()).to.equal(STELLAR_OFT_PEER);
+    // ... crediting the Stellar gateway, with composeFrom = this gateway and the v1 payload
+    const m = (await ep.lastMessage()).slice(2);
+    expect("0x" + m.slice(0, 64)).to.equal(STELLAR_PEER);
+    expect(BigInt("0x" + m.slice(64, 80))).to.equal((1012n * S7) / 10n);
+    expect("0x" + m.slice(80, 144)).to.equal(ethers.zeroPadValue(await gw.getAddress(), 32).toLowerCase());
+    const payload = m.slice(144);
+    expect(payload.length / 2).to.equal(313);
+    expect(payload.slice(4, 68)).to.equal(id.slice(2));
+    // fundingRef (payload bytes 217..249) names the OFT
+    expect("0x" + payload.slice(217 * 2, 249 * 2)).to.equal(ethers.zeroPadValue(await oft.getAddress(), 32).toLowerCase());
+    const i = await gw.intents(id);
+    expect(i.user).to.equal(user.address);
+    expect(i.status).to.equal(1n);
+    expect(await gw.nonces(user.address)).to.equal(1n);
+  });
+
+  it("refuses dust, missing approval, missing peer and a disabled OFT", async () => {
+    const { ep, oft, gw, user, owner } = await deployOft();
+    await bridgeIn(ep, oft, user.address, 2000n * S7);
+    // escrow not a multiple of 10 base units (shared decimals 6)
+    await expect(gw.quoteFundedSubmit({ ...specOrder(), maxPremium: 12n * S7 + 3n }, user.address, "0x"))
+      .to.be.revertedWithCustomError(gw, "DustAmount");
+    // no approval
+    await expect(gw.connect(user).submitFundedIntent(specOrder(), "0x", { value: 10n ** 12n })).to.be.reverted;
+    expect(await oft.balanceOf(user.address)).to.equal(2000n * S7);
+    // no Stellar peer configured
+    const gw2 = await (await ethers.getContractFactory("SideriqIntentGateway")).deploy(await ep.getAddress(), owner.address, STELLAR_EID, await oft.getAddress());
+    await expect(gw2.quoteFundedSubmit(specOrder(), user.address, "0x")).to.be.revertedWithCustomError(gw2, "NoStellarPeer");
+    // OFT path disabled
+    const gw3 = await (await ethers.getContractFactory("SideriqIntentGateway")).deploy(await ep.getAddress(), owner.address, STELLAR_EID, ethers.ZeroAddress);
+    await expect(gw3.quoteFundedSubmit(specOrder(), user.address, "0x")).to.be.revertedWithCustomError(gw3, "OftDisabled");
+  });
+
+  it("ACKs for funded intents update status like message-only intents", async () => {
+    const { ep, oft, gw, user } = await deployOft();
+    await bridgeIn(ep, oft, user.address, 1012n * S7);
+    await oft.connect(user).approve(await gw.getAddress(), 1012n * S7);
+    const id = await gw.nextOrderId(user.address);
+    await gw.connect(user).submitFundedIntent(specOrder(), "0x", { value: 10n ** 12n });
+    await ep.deliver(await gw.getAddress(), { srcEid: STELLAR_EID, sender: STELLAR_PEER, nonce: 1 }, ethers.ZeroHash, ack(id, 3, 5n, 2_555_756n, 4n));
+    const i = await gw.intents(id);
+    expect(i.status).to.equal(4n);
+    expect(i.optionPosition).to.equal(4n);
   });
 });

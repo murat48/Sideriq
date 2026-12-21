@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Addr, Badge, Card, PageHeader, Stat, useAsync } from "@/components/ui";
 import { D, LZ } from "@/lib/config";
 import { f7, rel, ts } from "@/lib/format";
-import { allOffers, ammReserves, engineSolvency, feedPrices, instruments, marketCounts, marketSolvency, marketTotals, spotPrice } from "@/lib/protocol";
+import { allOffers, ammReserves, engineSolvency, feedPrices, instruments, isFixtureFeed, marketCounts, marketSolvency, marketTotals, spotPrice } from "@/lib/protocol";
 
 export default function Dashboard() {
   const inst = useAsync(async () => {
@@ -84,7 +84,7 @@ export default function Dashboard() {
                   {feeds.map(({ feed, last }) => (
                     <tr key={feed.oracle}>
                       <td>
-                        {feed.label} <Badge tone="fixture">fixture</Badge>
+                        {feed.label} {isFixtureFeed(feed.label) ? <Badge tone="fixture">fixture</Badge> : <Badge tone="ok">live oracle</Badge>}
                       </td>
                       <td>
                         <Addr a={feed.oracle} />
@@ -97,8 +97,10 @@ export default function Dashboard() {
                 </tbody>
               </table>
               <p className="text-xs text-mute">
-                No verified tokenized-gold price feed was available on Stellar testnet. Both feeds are FIXTURE oracles run by the deployer key, so
-                prices are demo inputs, not market data. The guard logic (freshness, deviation, quorum, asset identity) is the real code path.
+                {feeds.some(({ feed }) => isFixtureFeed(feed.label))
+                  ? "FIXTURE feeds are run by the deployer key: their prices are demo inputs, not market data."
+                  : "XAU/USD comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes XAU on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
+                The guard logic (freshness, deviation, quorum, asset identity) runs on-chain on every read.
               </p>
             </div>
           ))}
@@ -112,7 +114,10 @@ export default function Dashboard() {
                 ["Options market", D.options_market],
                 ["Order engine", D.order_engine],
                 ["TEST AMM", D.test_amm],
+                ["Soroswap adapter", D.soroswap_adapter],
+                ["Aquarius adapter", D.aquarius_adapter],
                 ["LayerZero gateway", D.gateway],
+                ["TESTUSD OFT (LayerZero)", D.testusd_oft],
                 ["LZ EndpointV2", D.lz_endpoint],
                 ["TESTUSD (SAC)", D.testusd],
                 ["TGOLD (SAC)", D.tgold],

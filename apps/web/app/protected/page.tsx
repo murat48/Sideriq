@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Addr, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
 import { PayoffChart } from "@/components/PayoffChart";
-import { D } from "@/lib/config";
+import { D, VENUES } from "@/lib/config";
 import { f7, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts } from "@/lib/format";
 import { allOffers, ammQuote, quoteFill, spotPrice } from "@/lib/protocol";
 import { addr, enumVal, i128, struct, sym, u64 } from "@/lib/stellar";
@@ -25,6 +25,7 @@ export default function Protected() {
   const [limit, setLimit] = useState("4000");
   const [slip, setSlip] = useState("1.0");
   const [offerId, setOfferId] = useState<string>("");
+  const [venue, setVenue] = useState<string>(VENUES[0]?.adapter ?? D.test_amm);
   const [done, setDone] = useState<{ hash: string; value: Record<string, bigint> } | null>(null);
 
   const offers = useAsync(allOffers, [], 30_000);
@@ -36,7 +37,7 @@ export default function Protected() {
   const lim = safeP7(limit);
   const plan = useAsync(async () => {
     if (!amt || !offer) return null;
-    const out = await ammQuote(D.testusd, D.tgold, amt);
+    const out = await ammQuote(D.testusd, D.tgold, amt, venue);
     const bps = BigInt(Math.round(Number(slip) * 100) || 0);
     const minOut = (out * (10_000n - bps)) / 10_000n;
     const remaining = offer.qty_total - offer.qty_filled;
@@ -44,7 +45,7 @@ export default function Protected() {
     const [premium, fee] = protectQty > 0n ? await quoteFill(offer.id, protectQty) : [0n, 0n];
     const ref = await spotPrice("TGOLD").catch(() => null);
     return { out, minOut, protectQty, premium, fee, ref, price: out > 0n ? (amt * S7) / out : 0n };
-  }, [spend, slip, offer?.id]);
+  }, [spend, slip, offer?.id, venue]);
 
   async function go() {
     const p = plan.data;
@@ -61,7 +62,7 @@ export default function Protected() {
       expiry_max: u64(offer.expiry),
     });
     const deadline = u64(BigInt(Math.floor(Date.now() / 1000) + 600));
-    const r = await tx.run((st) => act(D.order_engine, "protected_buy", [addr(w.actor!), sym("TGOLD"), terms, addr(D.test_amm), u64(offer.id), deadline], st));
+    const r = await tx.run((st) => act(D.order_engine, "protected_buy", [addr(w.actor!), sym("TGOLD"), terms, addr(venue), u64(offer.id), deadline], st));
     if (r) {
       setDone({ hash: r.hash, value: r.value as Record<string, bigint> });
       offers.refresh();
@@ -87,6 +88,15 @@ export default function Protected() {
             </Field>
             <Field label="Max slippage vs quote (%)">
               <Input value={slip} onChange={(e) => setSlip(e.target.value)} />
+            </Field>
+            <Field label="Spot venue" hint={VENUES.find((v) => v.adapter === venue)?.note}>
+              <Select value={venue} onChange={(e) => setVenue(e.target.value)}>
+                {VENUES.map((v) => (
+                  <option key={v.key} value={v.adapter}>
+                    {v.name}
+                  </option>
+                ))}
+              </Select>
             </Field>
             <Field label="Protection (offer)">
               {open.length === 0 ? (

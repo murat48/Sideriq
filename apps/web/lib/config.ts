@@ -17,8 +17,19 @@ export const LZ = {
 
 export const TOKENS: Record<string, { symbol: string; decimals: number; label: string }> = {
   [D.testusd]: { symbol: "TESTUSD", decimals: 7, label: "Test settlement token (not USDT0, no value)" },
-  [D.tgold]: { symbol: "TGOLD", decimals: 7, label: "Test gold token, 1 unit = 1 oz FIXTURE (no backing)" },
+  [D.tgold]: { symbol: "TGOLD", decimals: 7, label: "Test gold token, 1 unit = 1 oz reference (no backing)" },
 };
+
+/** Spot venues the order engine allowlists, in display order. Only deployed ones are listed. */
+export const VENUES = (
+  [
+    { key: "soroswap_adapter", name: "Soroswap", note: "public Soroswap testnet router; pool seeded with TEST tokens" },
+    { key: "aquarius_adapter", name: "Aquarius", note: "public Aquarius testnet router; pool seeded with TEST tokens" },
+    { key: "test_amm", name: "TEST AMM", note: "SIDERIQ constant-product test pool" },
+  ] as const
+)
+  .filter((v) => !!D[v.key])
+  .map((v) => ({ ...v, adapter: D[v.key] }));
 
 export const txUrl = (h: string) => `${EXPLORER}/tx/${h}`;
 export const contractUrl = (c: string) => `${EXPLORER}/contract/${c}`;
