@@ -36,7 +36,7 @@ const admin = cliKeypair(process.env.RELAY_ADMIN ?? "sideriq-deployer");
 const XAG = enumVal("Other", sym("XAG"));
 
 async function fetchSource(): Promise<{ price: number; at: number }> {
-  const r = await fetch(SOURCE_URL, { headers: { accept: "application/json", "user-agent": "sideriq-price-relay" }, signal: AbortSignal.timeout(10_000) });
+  const r = await fetch(SOURCE_URL, { headers: { accept: "application/json", "user-agent": "price-relay" }, signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(`source HTTP ${r.status}`);
   const j = (await r.json()) as { symbol?: string; currency?: string; price?: number; updatedAt?: string };
   if (j.symbol !== "XAG" || j.currency !== "USD") throw new Error(`unexpected source payload ${JSON.stringify(j).slice(0, 120)}`);

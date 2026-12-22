@@ -354,5 +354,36 @@
       "69013275128"
     ],
     "web_check": "home shows 'Silver: $41.18 RELAYED PRICE'; System lists the relay feed as 'relayed (single operator)'; Options shows offer #8"
+  },
+  {
+    "at": "2026-12-22T16:01:57.074Z",
+    "key": "quote_bot_first_run",
+    "summary": "Demo writer offers repriced by scripts/ts/quote-bot.ts (Black-Scholes, realized volatility, 10% margin)",
+    "offers": {
+      "#9": "TGOLD 3600/3300 x10, premium 79.2735, tx a1d187e6d8e0c9174fb8667e6b43860da6a6b7d2a35ade462e964b2cc0ae977f",
+      "#10": "TEUR 1.05/0.96 x20000, premium 0.0021, tx 14812bf87d98285984cbdae8e549a5eb6bff126291ed22610a1b6befc9f11b95",
+      "#11": "TSILVER 40.5/37.5 x200, premium 1.2089, tx 31ec2455ecb9f8db4a7914d78d58970aadf6a1e3cb24f21e1936acd197126130"
+    },
+    "cancelled": "#2, #4 (expired, 660 TESTUSD unsold collateral freed)"
+  },
+  {
+    "at": "2026-12-22T18:05:24.662Z",
+    "key": "gold_pool_rebalance",
+    "summary": "TEST gold pools moved to the registry reference price (3655.45) with the deployer's own TGOLD; adapters' TTL topped up first (scripts/ts/contract-ttl.ts)",
+    "pools": {
+      "test_amm": {
+        "price": "3914.59 -> 3655.08",
+        "tx": "c1ad1324d4842aede29bec59b7f51fc1521a7b4afbf034540da0112fcd1d0349"
+      },
+      "soroswap": {
+        "price": "4010.89 -> 3654.96",
+        "tx": "af7b3e3561987196f992915172127287add41914b6b71620e05ef4f07ca10edf"
+      },
+      "aquarius": {
+        "price": "3956.45 -> 3655.24",
+        "tx": "f4af63cd2ed36968e3726bdd0d3d219115115aca7264320c43b596775fc1af2f"
+      }
+    },
+    "swap_fee": "about 6,700 XLM simulated before the TTL top-up, 8-13 XLM after"
   }
 ]

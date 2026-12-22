@@ -109,7 +109,7 @@ export function EvmWithdraw({ account, balances, onDone }: { account: string; ba
           </div>
         </Field>
       </div>
-      {problem && <p className="mt-3 text-sm text-amber-300">{problem}</p>}
+      {problem && <p className="mt-3 text-sm text-warn">{problem}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {canTrust && (
           <Button

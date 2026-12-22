@@ -47,13 +47,13 @@ export default function SystemPage() {
         <Stat label="TEST AMM reserves" value={mk.data?.amm ? `${f7(mk.data.amm[0], 0)} / ${f7(mk.data.amm[1], 2)}` : "…"} sub="TESTUSD / TGOLD (test venue)" />
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+      <div className="mt-8 grid gap-4 lg:grid-cols-3 lg:items-start">
         <Card title="Instruments & oracle guard" className="lg:col-span-2">
-          {inst.error && <p className="text-sm text-rose-300">{inst.error}</p>}
+          {inst.error && <p className="text-sm text-bad">{inst.error}</p>}
           {inst.data?.map(({ i, spot, feeds }) => (
-            <div key={i.id} className="space-y-3">
+            <div key={i.id} className="mb-10 space-y-4 last:mb-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-semibold text-white">{i.id}</span>
+                <span className="display text-xl text-fg">{i.id}</span>
                 <Badge tone={i.class[0] === "Rwa" ? "fixture" : "mute"}>{i.class[0] === "Rwa" ? "RWA (test)" : "crypto: spot only"}</Badge>
                 {i.options_enabled && <Badge tone="ok">options enabled</Badge>}
                 {i.spot_enabled && <Badge tone="ok">spot enabled</Badge>}
@@ -64,7 +64,7 @@ export default function SystemPage() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <Stat
                   label="Guarded reference price"
-                  value={typeof spot === "string" ? <span className="text-base text-rose-300">rejected</span> : f7(spot.price)}
+                  value={typeof spot === "string" ? <span className="text-base text-bad">rejected</span> : f7(spot.price)}
                   sub={typeof spot === "string" ? spot : `median of ≥${i.oracle.min_sources} fresh feeds, ${ts(spot.timestamp)}`}
                 />
                 <Stat label="Max deviation" value={`${i.oracle.max_dev_bps} bps`} sub="feeds further from median are discarded" />
@@ -101,7 +101,7 @@ export default function SystemPage() {
                   ? "FIXTURE feeds are run by the deployer key: their prices are demo inputs, not market data."
                   : feeds.some(({ feed }) => isRelayFeed(feed.label))
                     ? "Silver price from gold-api.com XAG/USD, updated every 5 minutes. How it gets on chain: see README."
-                  : "XAU/USD comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes XAU on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
+                  : "This price comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
                 The guard logic (freshness, deviation, quorum, asset identity) runs on-chain on every read.
               </p>
             </div>
@@ -137,7 +137,7 @@ export default function SystemPage() {
             ))}
             <div className="flex justify-between gap-2">
               <dt className="text-mute">LayerZero EIDs</dt>
-              <dd className="font-mono text-ice">
+              <dd className="font-mono text-accent">
                 {LZ.stellar.eid} ↔ {LZ.arbitrumSepolia.eid}
               </dd>
             </div>
@@ -147,16 +147,16 @@ export default function SystemPage() {
             </div>
           </dl>
           <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/protected">
+            <Link className="rounded-md border border-line px-3 py-2 text-accent hover:border-accent/60" href="/protected">
               Protected Order →
             </Link>
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/options">
+            <Link className="rounded-md border border-line px-3 py-2 text-accent hover:border-accent/60" href="/options">
               Option offers →
             </Link>
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/security">
+            <Link className="rounded-md border border-line px-3 py-2 text-accent hover:border-accent/60" href="/security">
               ML-DSA account →
             </Link>
-            <Link className="rounded-md border border-line px-3 py-2 text-ice hover:border-ice/60" href="/activity">
+            <Link className="rounded-md border border-line px-3 py-2 text-accent hover:border-accent/60" href="/activity">
               Evidence →
             </Link>
           </div>

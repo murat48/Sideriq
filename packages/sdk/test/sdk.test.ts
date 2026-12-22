@@ -77,3 +77,29 @@ test("EVM account EIP-712 digest matches the Rust contract / ethers vector", asy
   assert.equal(td.message.account, account);
   assert.equal(evmOwnerBytes("0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A").length, 20);
 });
+
+test("pricing: known Black-Scholes value, spread bounds and vol", async () => {
+  const { putValue, spreadValue, realizedVol, quotePremium } = await import("../src/pricing.ts");
+  assert.ok(Math.abs(putValue(100, 100, 1, 0.2) - 7.96557) < 1e-4); // r = 0 reference value
+  assert.equal(putValue(90, 100, 0, 0.2), 10); // intrinsic at expiry
+  const v = spreadValue(41, 40.5, 37, 30 / 365, 0.5);
+  assert.ok(v > 0 && v < 3.5 && v < putValue(41, 40.5, 30 / 365, 0.5));
+  assert.equal(realizedVol([1, 1, 1, 1]), 0);
+  assert.throws(() => realizedVol([1, 0, 1]));
+  const q = { spot: 41n * S7, high: 405_000_000n, low: 370_000_000n, secs: 30 * 86400, marginBps: 0 };
+  assert.ok(quotePremium({ ...q, vol: 0.5 }) > quotePremium({ ...q, vol: 0.25 }));
+  assert.ok(quotePremium({ ...q, vol: 0.5, marginBps: 1000 }) > quotePremium({ ...q, vol: 0.5 }));
+});
+
+test("pricing: expiries skip closed markets, and stale offers are replaced", async () => {
+  const { nextExpiry, requoteReason } = await import("../src/pricing.ts");
+  const at = (s: string) => Date.parse(s) / 1000;
+  assert.equal(nextExpiry(at("2026-12-22T09:00:00Z"), 3), at("2026-12-28T15:00:00Z")); // 25th, then a weekend
+  assert.equal(nextExpiry(at("2026-12-22T09:00:00Z"), 30), at("2027-01-21T15:00:00Z"));
+  const o = { premium: 100n, fair: 110n, remaining: 50n, target: 100n, validSecs: 9 * 86400 };
+  assert.equal(requoteReason(o), null);
+  assert.match(requoteReason({ ...o, fair: 116n })!, /15%/);
+  assert.match(requoteReason({ ...o, fair: 84n })!, /15%/);
+  assert.match(requoteReason({ ...o, remaining: 24n })!, /capacity/);
+  assert.match(requoteReason({ ...o, validSecs: 86400 })!, /soon/);
+});

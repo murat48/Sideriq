@@ -24,7 +24,7 @@ export default function Options() {
   const [qty, setQty] = useState("0.1");
 
   const now = Date.now() / 1000;
-  const open = (offers.data ?? []).filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now && o.qty_filled < o.qty_total && o.instrument === P.id);
+  const open = (offers.data ?? []).toReversed().filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now && o.qty_filled < o.qty_total && o.instrument === P.id);
   const selected = open.find((o) => o.id === sel) ?? open[0] ?? null;
   const q = safeP7(qty);
   const quote = useAsync(async () => (selected && q && q > 0n ? quoteFill(selected.id, q).catch((e: Error) => e.message) : null), [selected?.id, qty]);
@@ -50,9 +50,10 @@ export default function Options() {
           {P.blurb} Reference price: {ref.data ? `$${fpx(ref.data.price)}` : "…"} ({P.source}).
         </span>
       </div>
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Card title="Available protection" className="lg:col-span-3" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
-          {offers.error && <p className="text-sm text-rose-300">{offers.error}</p>}
+      <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
+        <div className="min-w-0 space-y-4 lg:col-span-3">
+        <Card title="Available protection" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
+          {offers.error && <p className="text-sm text-bad">{offers.error}</p>}
           {open.length === 0 ? (
             <Empty>No protection offers for {P.id} are open right now. Writers can publish one below.</Empty>
           ) : (
@@ -68,7 +69,7 @@ export default function Options() {
               </thead>
               <tbody>
                 {open.map((o) => (
-                  <tr key={String(o.id)} onClick={() => setSel(o.id)} className={`cursor-pointer ${selected?.id === o.id ? "bg-ice/5" : "hover:bg-white/5"}`}>
+                  <tr key={String(o.id)} onClick={() => setSel(o.id)} className={`cursor-pointer ${selected?.id === o.id ? "bg-accent/5" : "hover:bg-accent/5"}`}>
                     <td>
                       {coverLabel(o.payoff)}
                       {o.designated_buyer && <Badge tone="warn">private</Badge>}
@@ -85,13 +86,17 @@ export default function Options() {
             </table>
           )}
         </Card>
+        {selected && q && typeof quote.data === "object" && quote.data && (
+          <PayoffChart product={P} payoff={selected.payoff} qty={q} premium={quote.data[0]} spot={ref.data?.price} when={day(selected.expiry)} />
+        )}
+        </div>
 
         <Card title="Buy protection" className="lg:col-span-2">
           {!selected ? (
             <Empty>Pick a protection level on the left.</Empty>
           ) : (
             <>
-              <p className="text-sm text-white">{coverLabel(selected.payoff)}</p>
+              <p className="text-sm text-fg">{coverLabel(selected.payoff)}</p>
               <p className="text-xs text-mute">Until {ts(selected.expiry)}</p>
               <div className="mt-4">
                 <Field label={`How much ${P.noun} to protect (${P.unit})`}>
@@ -102,12 +107,7 @@ export default function Options() {
                 <Stat label="You pay" value={typeof quote.data === "object" && quote.data ? f7(quote.data[0], 4) : "—"} sub="TESTUSD, once" />
                 <Stat label="You can receive up to" value={q ? f7((q * maxPayoutPerUnit(selected.payoff)) / S7) : "—"} sub="TESTUSD, already locked" />
               </div>
-              {typeof quote.data === "string" && <p className="mt-2 text-sm text-rose-300">{quote.data}</p>}
-              {q && typeof quote.data === "object" && quote.data && (
-                <div className="mt-4">
-                  <PayoffChart payoff={selected.payoff} qty={q} premium={quote.data[0]} spot={ref.data?.price} />
-                </div>
-              )}
+              {typeof quote.data === "string" && <p className="mt-2 text-sm text-bad">{quote.data}</p>}
               <div className="mt-4 flex items-center gap-2">
                 <Button onClick={w.canAct ? fill : w.connect} disabled={w.canAct ? !w.actor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
                   {w.canAct ? "Buy protection" : "Connect wallet"}
@@ -143,8 +143,8 @@ const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US"
 
 function Info({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-line bg-ink/50 px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wider text-mute">{k}</div>
+    <div className="min-w-0 border-t border-line pt-2">
+      <div className="text-xs text-mute">{k}</div>
       <div className="mt-0.5">{v}</div>
     </div>
   );

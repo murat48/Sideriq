@@ -135,7 +135,7 @@ export default function Security() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title={w.smart ? "Your smart account" : "Demo smart account (read-only)"} className="lg:col-span-2" right={<Addr a={target} n={8} />}>
-          {info.error && <p className="text-sm text-rose-300">{info.error}</p>}
+          {info.error && <p className="text-sm text-bad">{info.error}</p>}
           {d && (
             <>
               <div className="grid gap-3 sm:grid-cols-4">
@@ -145,7 +145,7 @@ export default function Security() {
                 <Stat label="Spent today" value={f7(d.spent)} sub="TESTUSD, policy-tracked" />
               </div>
               <p className="mt-3 break-all font-mono text-xs text-mute">sha256(public key) = {d.signerHash}</p>
-              <h3 className="mt-5 text-xs uppercase tracking-wider text-mute">Policy: allowed calls</h3>
+              <h3 className="mt-5 text-sm font-medium text-fg">Policy: allowed calls</h3>
               <ul className="mt-1 space-y-1 text-sm">
                 {Object.entries(d.policy.calls).map(([c, fns]) => (
                   <li key={c}>
@@ -153,7 +153,7 @@ export default function Security() {
                   </li>
                 ))}
               </ul>
-              <h3 className="mt-4 text-xs uppercase tracking-wider text-mute">Policy: token spend limits</h3>
+              <h3 className="mt-4 text-sm font-medium text-fg">Policy: token spend limits</h3>
               <ul className="mt-1 space-y-1 text-sm">
                 {Object.entries(d.policy.spend).map(([t, l]) => (
                   <li key={t}>
@@ -161,9 +161,9 @@ export default function Security() {
                   </li>
                 ))}
               </ul>
-              <h3 className="mt-4 text-xs uppercase tracking-wider text-mute">Policy: transfer recipients</h3>
+              <h3 className="mt-4 text-sm font-medium text-fg">Policy: transfer recipients</h3>
               <p className="mt-1 text-sm">{d.policy.recipients.map((r) => <span key={r} className="mr-3"><Addr a={r} /> <span className="text-mute">{label(r)}</span></span>)}</p>
-              <h3 className="mt-4 text-xs uppercase tracking-wider text-mute">Recovery</h3>
+              <h3 className="mt-4 text-sm font-medium text-fg">Recovery</h3>
               <p className="mt-1 text-sm">
                 {d.recovery[0] ? (
                   <>Recovery key set (ML-DSA-65), timelock {Number(d.recovery[1]) / 3600}h. {d.recovery[2] ? <Badge tone="warn">recovery pending</Badge> : <Badge tone="ok">no pending recovery</Badge>}</>
@@ -191,7 +191,7 @@ export default function Security() {
               <p className="text-sm">
                 <Addr a={w.smart.account} n={10} />
               </p>
-              <p className="mt-2 text-xs text-amber-300">
+              <p className="mt-2 text-xs text-warn">
                 The ML-DSA secret key is stored in this browser&apos;s localStorage. That is acceptable for a testnet demo only.
               </p>
               <div className="mt-4 space-y-3">
@@ -219,8 +219,8 @@ export default function Security() {
 
       <Card title="What is and is not post-quantum here" className="mt-4">
         <ul className="list-disc space-y-1 pl-5 text-sm text-mute">
-          <li><span className="text-white">Is:</span> authorization of the smart account&apos;s actions (ML-DSA-65 signature over the Soroban auth payload, verified on-chain).</li>
-          <li><span className="text-white">Is not:</span> the fee-paying/sequencing transaction source (Ed25519), validator consensus, RPC/TLS transport, LayerZero DVNs, or EVM accounts.</li>
+          <li><span className="text-fg">Is:</span> authorization of the smart account&apos;s actions (ML-DSA-65 signature over the Soroban auth payload, verified on-chain).</li>
+          <li><span className="text-fg">Is not:</span> the fee-paying/sequencing transaction source (Ed25519), validator consensus, RPC/TLS transport, LayerZero DVNs, or EVM accounts.</li>
           <li>Policy limits bound the damage of a compromised session even with a valid signature. A validly signed transfer to a non-allow-listed recipient was rejected on testnet (see Activity → evidence).</li>
         </ul>
       </Card>

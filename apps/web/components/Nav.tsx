@@ -34,15 +34,15 @@ function More({ path }: { path: string }) {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className={`rounded-md px-2.5 py-1 text-sm ${active || open ? "bg-ice/10 text-ice" : "text-mute hover:text-white"}`}
+        className={`rounded-md px-2.5 py-1.5 text-sm font-medium ${active || open ? "bg-well text-fg" : "text-mute hover:text-fg"}`}
       >
         More ▾
       </button>
       {open && (
-        <div className="absolute left-0 z-20 mt-2 w-64 rounded-lg border border-line bg-panel p-1 shadow-xl">
+        <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-line bg-field p-1 shadow-lg md:left-0 md:right-auto">
           {MORE.map(([href, label, sub]) => (
-            <Link key={href} href={href} className="block rounded-md px-3 py-2 hover:bg-ice/10">
-              <div className="text-sm text-white">{label}</div>
+            <Link key={href} href={href} className="block rounded-md px-3 py-2 hover:bg-accent/10">
+              <div className="text-sm text-fg">{label}</div>
               <div className="text-xs text-mute">{sub}</div>
             </Link>
           ))}
@@ -56,17 +56,18 @@ export function Nav() {
   const path = usePathname();
   const w = useWallet();
   return (
-    <nav className="border-b border-line bg-navy/80 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+    <nav className="border-b border-line bg-panel backdrop-blur">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 md:gap-x-7 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2">
-          <span className="text-lg font-bold tracking-[0.25em] text-white">SIDERIQ</span>
-          <Badge tone="testnet">testnet</Badge>
+          <Mark />
+          <span className="display text-xl text-fg">Sideriq</span>
+          <span className="hidden sm:block"><Badge tone="mute">Testnet</Badge></span>
         </Link>
-        <div className="flex flex-1 flex-wrap gap-1">
+        <div className="order-3 -mx-2.5 flex w-full gap-1 md:order-none md:mx-0 md:w-auto md:flex-1">
           {LINKS.map(([href, label]) => {
             const active = path.startsWith(href);
             return (
-              <Link key={href} href={href} className={`rounded-md px-2.5 py-1 text-sm ${active ? "bg-ice/10 text-ice" : "text-mute hover:text-white"}`}>
+              <Link key={href} href={href} className={`rounded-md px-2.5 py-1.5 text-sm font-medium ${active ? "bg-well text-fg" : "text-mute hover:text-fg"}`}>
                 {label}
               </Link>
             );
@@ -78,8 +79,17 @@ export function Nav() {
           <Wallets />
         </div>
       </div>
-      {w.error && <div className="bg-rose-500/10 px-4 py-1.5 text-center text-xs text-rose-300">{w.error}</div>}
+      {w.error && <div className="bg-bad/10 px-4 py-1.5 text-center text-xs text-bad">{w.error}</div>}
     </nav>
+  );
+}
+
+/** A price that falls and meets the cover. */
+function Mark() {
+  return (
+    <svg viewBox="0 0 28 20" className="h-5 w-7" aria-hidden>
+      <path d="M2 3l10 12h14" fill="none" stroke="var(--color-accent)" strokeWidth="4.5" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -96,7 +106,7 @@ function ActAsPicker() {
   if (opts.length === 1) {
     if (opts[0][0] !== "evm") return null;
     return (
-      <span className="rounded-md border border-ice/40 px-2 py-1 font-mono text-xs text-ice" title={`Stellar account controlled by your MetaMask key: ${ev.stellarAccount}`}>
+      <span className="rounded-md border border-accent/40 px-2 py-1 font-mono text-xs text-accent" title={`Stellar account controlled by your MetaMask key: ${ev.stellarAccount}`}>
         Stellar · {ev.stellarAccount!.slice(0, 5)}…{ev.stellarAccount!.slice(-4)}
       </span>
     );
@@ -105,7 +115,7 @@ function ActAsPicker() {
     <select
       value={w.actAs}
       onChange={(e) => w.setActAs(e.target.value as ActAs)}
-      className="rounded-md border border-line bg-ink px-2 py-1 text-xs text-ice"
+      className="rounded-md border border-line bg-field px-2 py-1 text-xs text-accent"
       title="Which account acts in trading flows"
     >
       {opts.map(([v, l]) => (
@@ -122,7 +132,7 @@ function Wallets() {
   const w = useWallet();
   const ev = useEvmWallet();
   const router = useRouter();
-  const chip = "rounded-md border border-line px-2 py-1 font-mono text-xs text-ice hover:border-ice";
+  const chip = "rounded-md border border-line px-2 py-1 font-mono text-xs text-accent hover:border-accent";
   return (
     <div className="flex items-center gap-2">
       {w.address ? (
@@ -131,7 +141,7 @@ function Wallets() {
           {w.address.slice(0, 5)}…{w.address.slice(-4)}
         </button>
       ) : (
-        <Button onClick={w.connect} disabled={w.connecting}>
+        <Button kind={ev.address ? "ghost" : "primary"} onClick={w.connect} disabled={w.connecting}>
           {w.connecting ? "Connecting…" : "Stellar wallet"}
         </Button>
       )}

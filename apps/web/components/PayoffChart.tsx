@@ -1,87 +1,161 @@
 "use client";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { f7, fpx, intrinsic, type PayoffNative } from "@/lib/format";
+import type { Product } from "@/lib/products";
 
 const S7 = 10_000_000n;
+const GUARD = "#56d8b7", MUTE = "#a5bab4", LINE = "#35504a";
+const money = (v: bigint) => (v > 0n ? "+" : v < 0n ? "\u2212" : "") + f7(v < 0n ? -v : v);
 
 /**
- * P&L at expiry, in settlement units, against the expiry price.
+ * The outcome panel: move the price at expiry and read the result.
  *  - "option": long option P&L = qty * intrinsic - premium.
- *  - "protected": spot P&L (qty * (spot - entry)) + option P&L.
- * The dashed line shows the unprotected spot P&L for comparison.
+ *  - "protected": spot P&L (qty * (price - entry)) + option P&L, next to the spot P&L alone.
+ * `demo` runs one sweep from today's price down to the cover (skipped for reduced motion).
  */
 export function PayoffChart({
+  product,
   payoff,
   qty,
   premium,
   entry,
   spot,
+  when,
   mode = "option",
+  demo = false,
+  note,
 }: {
+  product: Pick<Product, "noun" | "glow">;
   payoff: PayoffNative;
   qty: bigint;
   premium: bigint;
   entry?: bigint; // price per unit paid on the spot leg (protected mode)
   spot?: bigint | null;
+  when: string;
   mode?: "option" | "protected";
+  demo?: boolean;
+  note?: React.ReactNode;
 }) {
-  const W = 560, H = 220, P = 36;
-  const k = payoff[1];
-  const lo = (k * 60n) / 100n, hi = (k * 130n) / 100n;
-  const N = 80;
-  const xs = Array.from({ length: N + 1 }, (_, i) => lo + ((hi - lo) * BigInt(i)) / BigInt(N));
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(560);
+  useEffect(() => {
+    if (!box.current) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(260, e.contentRect.width)));
+    ro.observe(box.current);
+    return () => ro.disconnect();
+  }, []);
+
+  const high = payoff[1];
+  const low = payoff[0] === "PutSpread" ? payoff[2] : null;
+  const width = low !== null ? high - low : (high * 25n) / 100n;
+  const top = [high, spot ?? 0n, entry ?? 0n].reduce((a, b) => (b > a ? b : a));
+  const lo = (low ?? high - width) - (low !== null ? (width * 9n) / 10n : 0n);
+  const hi = top + width;
+
+  // position of the price marker as a share of the axis, so it survives product and quote changes
+  const rest = Number((low ?? lo) + width / 4n - lo) / Number(hi - lo);
+  const [pos, setPos] = useState<number | null>(null);
+  const touched = useRef(false);
+  const start = Number((spot ?? high) - lo) / Number(hi - lo);
+  useEffect(() => {
+    if (!demo || touched.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const t0 = performance.now() + 500;
+    const tick = (t: number) => {
+      if (touched.current) return;
+      const k = Math.min(1, Math.max(0, (t - t0) / 1800));
+      setPos(start + (rest - start) * (1 - (1 - k) ** 3));
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else touched.current = true;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // one sweep per mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo]);
+  const share = pos ?? rest;
+  const at = lo + BigInt(Math.round(Number(hi - lo) * share));
+
   const opt = (x: bigint) => (qty * intrinsic(payoff, x)) / S7 - premium;
-  const spotPnl = (x: bigint) => (entry ? (qty * (x - entry)) / S7 : 0n);
-  const ys = xs.map((x) => (mode === "protected" ? spotPnl(x) + opt(x) : opt(x)));
-  const base = mode === "protected" ? xs.map(spotPnl) : null;
-  const all = [...ys, ...(base ?? []), 0n];
+  const alone = (x: bigint) => (entry ? (qty * (x - entry)) / S7 : 0n);
+  const result = (x: bigint) => (mode === "protected" ? alone(x) : 0n) + opt(x);
+
+  // piecewise linear: the ends and the strikes are enough; the cover area needs the crossing, so it is sampled
+  const pts = [lo, ...(low !== null ? [low] : []), high, hi];
+  const fine = Array.from({ length: 161 }, (_, i) => lo + ((hi - lo) * BigInt(i)) / 160n);
+  const all = [...pts.map(result), ...(mode === "protected" ? pts.map(alone) : []), 0n];
   let ymin = all.reduce((a, b) => (b < a ? b : a));
   let ymax = all.reduce((a, b) => (b > a ? b : a));
   if (ymax === ymin) ymax = ymin + S7;
-  const pad = (ymax - ymin) / 10n;
+  const pad = (ymax - ymin) / 12n + 1n;
   ymin -= pad;
   ymax += pad;
-  const X = (x: bigint) => P + (Number(x - lo) / Number(hi - lo)) * (W - 2 * P);
-  const Y = (y: bigint) => H - P + (-(Number(y - ymin) / Number(ymax - ymin)) * (H - 2 * P));
-  const path = (v: bigint[]) => v.map((y, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
-  const floor = ys.reduce((a, b) => (b < a ? b : a));
+  const H = 230, T = 26, B = 26;
+  const X = (x: bigint) => (Number(x - lo) / Number(hi - lo)) * W;
+  const Y = (y: bigint) => H - B - (Number(y - ymin) / Number(ymax - ymin)) * (H - T - B);
+  const line = (xs: bigint[], f: (x: bigint) => bigint) => xs.map((x, i) => `${i ? "L" : "M"}${X(x).toFixed(1)},${Y(f(x)).toFixed(1)}`).join("");
+  const better = (x: bigint) => (result(x) > alone(x) ? result(x) : alone(x));
+  const gap = line(fine, better) + line(fine.toReversed(), alone).replace("M", "L") + "Z";
+
+  const r = result(at), a = alone(at);
+  const tone = (v: bigint) => (v < 0n ? "text-[#ff9d8a]" : "text-guard");
+
   return (
-    <figure>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Payoff at expiry">
-        <line x1={P} x2={W - P} y1={Y(0n)} y2={Y(0n)} stroke="#1d2b4a" />
-        {[payoff[1], payoff[0] === "PutSpread" ? payoff[2] : null].filter(Boolean).map((s) => (
-          <g key={String(s)}>
-            <line x1={X(s!)} x2={X(s!)} y1={P / 2} y2={H - P} stroke="#c9a95c" strokeDasharray="3 4" opacity={0.6} />
-            <text x={X(s!)} y={P / 2 - 4} fill="#c9a95c" fontSize="10" textAnchor="middle">
-              {fpx(s!)}
-            </text>
-          </g>
-        ))}
-        {spot && spot > lo && spot < hi && (
-          <g>
-            <line x1={X(spot)} x2={X(spot)} y1={P / 2} y2={H - P} stroke="#9fd3ff" opacity={0.5} />
-            <text x={X(spot)} y={H - P + 26} fill="#9fd3ff" fontSize="10" textAnchor="middle">
-              ref {fpx(spot)}
-            </text>
-          </g>
+    <figure className="rounded-xl bg-slab p-5 text-paper sm:p-6" style={{ "--metal": product.glow } as CSSProperties}>
+      <p className="text-base text-slab-mute">
+        If {product.noun} is at <span className="font-semibold tabular-nums" style={{ color: product.glow }}>${fpx(at)}</span> on {when}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-x-10 gap-y-3" aria-live="off">
+        <div>
+          <div className={`display text-3xl tabular-nums sm:text-4xl ${tone(r)}`}>{money(r)}</div>
+          <div className="mt-1 text-sm">{mode === "protected" ? "with protection" : "from the protection, after its cost"}</div>
+        </div>
+        {mode === "protected" && (
+          <div className="text-slab-mute">
+            <div className="display text-3xl tabular-nums sm:text-4xl">{money(a)}</div>
+            <div className="mt-1 text-sm">without protection</div>
+          </div>
         )}
-        {base && <path d={path(base)} fill="none" stroke="#7d8db0" strokeDasharray="5 4" strokeWidth={1.5} />}
-        <path d={path(ys)} fill="none" stroke="#9fd3ff" strokeWidth={2.2} />
-        <text x={P} y={H - P + 14} fill="#7d8db0" fontSize="10">
-          {fpx(lo)}
-        </text>
-        <text x={W - P} y={H - P + 14} fill="#7d8db0" fontSize="10" textAnchor="end">
-          {fpx(hi)}
-        </text>
-        <text x={4} y={Y(0n) - 4} fill="#7d8db0" fontSize="10">
-          0
-        </text>
-      </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-4 text-xs text-mute">
-        <span>
-          <span className="text-ice">━</span> {mode === "protected" ? "protected P&L" : "option P&L"} at expiry (TESTUSD)
-        </span>
-        {base && <span>┅ unprotected spot P&L</span>}
-        <span>worst case: {f7(floor)}</span>
+      </div>
+
+      <div ref={box} className="mt-4">
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Profit or loss at expiry against the price">
+          <line x1={0} x2={W} y1={Y(0n)} y2={Y(0n)} stroke={LINE} />
+          <text x={0} y={Y(0n) - 6} fill={MUTE} fontSize="12">break even</text>
+          {[low, high].map((s) => s !== null && (
+            <g key={String(s)}>
+              <line x1={X(s)} x2={X(s)} y1={T - 6} y2={H - B} stroke={GUARD} strokeDasharray="2 5" opacity={0.6} />
+              <text x={X(s)} y={12} fill={GUARD} fontSize="12" textAnchor="middle">${fpx(s)}</text>
+            </g>
+          ))}
+          {mode === "protected" && <path d={gap} fill={GUARD} opacity={0.16} />}
+          {mode === "protected" && <path d={line([lo, hi], alone)} fill="none" stroke={MUTE} strokeDasharray="5 5" strokeWidth={1.5} />}
+          <path d={line(pts, result)} fill="none" stroke={GUARD} strokeWidth={3} strokeLinejoin="round" />
+          {spot && (
+            <text x={X(spot)} y={H - 6} fill={MUTE} fontSize="12" textAnchor="middle">now ${fpx(spot)}</text>
+          )}
+          {spot && <line x1={X(spot)} x2={X(spot)} y1={H - B} y2={H - B + 6} stroke={MUTE} />}
+          <line x1={X(at)} x2={X(at)} y1={T - 6} y2={H - B} stroke={product.glow} strokeWidth={1.5} />
+          {mode === "protected" && <circle cx={X(at)} cy={Y(a)} r={4} fill="#12211e" stroke={MUTE} strokeWidth={2} />}
+          <circle cx={X(at)} cy={Y(r)} r={6} fill={GUARD} stroke="#12211e" strokeWidth={2} />
+        </svg>
+        <input
+          type="range"
+          className="price-range"
+          min={0}
+          max={1000}
+          value={Math.round(share * 1000)}
+          onChange={(e) => {
+            touched.current = true;
+            setPos(Number(e.target.value) / 1000);
+          }}
+          aria-label={`Price of ${product.noun} at expiry`}
+          aria-valuetext={`$${fpx(at)}: ${money(r)} TESTUSD`}
+        />
+      </div>
+      <figcaption className="mt-1 text-sm text-slab-mute">
+        Drag to try a price. Amounts in TESTUSD.{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
+        {note && <> {note}</>}
       </figcaption>
     </figure>
   );

@@ -24,6 +24,15 @@ Offers #1–#2 were created under the earlier FIXTURE policy and keep it. Only t
 npm run keeper:fixture          # posts FIXTURE XAU to oracles A and B every 5 min
 ```
 
+## 1b. Contract lifetimes (the day before, and again on the day)
+
+```bash
+npm run ttl                     # "renews itself in N days" must stay above 0 through the demo
+npm run ttl -- --days 2         # top up with throwaway friendbot XLM
+```
+
+If a contract reaches 0 while testnet rent is high, swaps through it fail with a fee error.
+
 ## 2. Start the app
 
 ```bash
@@ -41,7 +50,7 @@ stellar contract invoke --network testnet --source sideriq-user \
 ## 3. Demo script (about 6 minutes)
 
 1. **Home → More → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
-2. **Options.** Select offer #3 (put spread 3 600 / 3 300, Reflector policy). Show premium, max payout and the payoff curve. Mention that the writer's collateral is locked up front, and that the registry rejects crypto underlyings.
+2. **Options.** Select the newest gold offer (written by the quote bot, Reflector policy). Show premium, max payout and the payoff curve. Mention that the writer's collateral is locked up front, and that the registry rejects crypto underlyings.
 3. **Security → Create smart account.** The browser generates an ML-DSA-65 key; the connected wallet pays the deployment. Then **Fund** it with 2 500 TESTUSD.
 4. **Buy gold** ("Act as: smart account" is selected automatically). Keep **Gold + protection** selected (**Just buy gold** is the same purchase without protection: escrow, then buy, two signatures). Spend 1 000 TESTUSD and pick a protection level; the best venue (Soroswap or Aquarius) is chosen automatically. The review shows what you receive, the protection cost and the payout, next to the protected vs unprotected chart; **Advanced settings & details** shows venue quotes, slippage, limit price, min out and escrow. Click **Buy & protect**. Status reads "Signing authorization with ML-DSA-65…", then confirmed. The result card shows spent, received, premium and option position, as one transaction.
 5. **Negative case.** On Protected Orders, set spend to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move.
@@ -59,7 +68,7 @@ The evidence is appended to `deployments/testnet-evidence.json`. That file alrea
 
 ## 4b. Other products: silver and a euro fund
 
-The **Buy**, **Options**, **Spot trading** and **Cross-chain** pages have a product picker: **Gold** (TGOLD, Reflector XAU/USD), **Silver** (TSILVER, gold-api.com XAG/USD relayed by the SIDERIQ operator; see README "Silver price") and **Euro fund** (TEUR, a euro money-market fund stand-in priced by Reflector EUR/USD). Pick one, then buy it spot or with protection exactly as for gold (offers #8 for TSILVER and #7 for TEUR). `npm run demo` keeps the TSILVER price fresh by running the relay; **System** shows the relay feed and its age. Stellar-wallet users add the new trustlines with one signature on the home page.
+The **Buy**, **Options**, **Spot trading** and **Cross-chain** pages have a product picker: **Gold** (TGOLD, Reflector XAU/USD), **Silver** (TSILVER, gold-api.com XAG/USD relayed by the SIDERIQ operator; see README "Silver price") and **Euro fund** (TEUR, a euro money-market fund stand-in priced by Reflector EUR/USD). Pick one, then buy it spot or with protection exactly as for gold. `npm run demo` keeps the TSILVER price fresh by running the relay; **System** shows the relay feed and its age. Stellar-wallet users add the new trustlines with one signature on the home page.
 
 ## 5a. Coming from Ethereum (web app)
 

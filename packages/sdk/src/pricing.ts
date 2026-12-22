@@ -1,0 +1,58 @@
+/**
+ * Off-chain premium estimate for the put / put-spread offers a writer quotes.
+ * Black-Scholes, zero rates, one flat volatility. It is a quoting aid only:
+ * the contracts never use it, and settle with integer math on their own.
+ */
+export const YEAR_SECS = 365 * 86400;
+
+function normCdf(x: number): number {
+  // Zelen & Severo 26.2.17, |error| < 7.5e-8
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const p = t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  const tail = (Math.exp((-x * x) / 2) / Math.sqrt(2 * Math.PI)) * p;
+  return x >= 0 ? 1 - tail : tail;
+}
+
+export function putValue(spot: number, strike: number, years: number, vol: number): number {
+  if (strike <= 0) return 0;
+  if (years <= 0 || vol <= 0) return Math.max(strike - spot, 0);
+  const s = vol * Math.sqrt(years);
+  const d1 = Math.log(spot / strike) / s + s / 2;
+  return strike * normCdf(s - d1) - spot * normCdf(-d1);
+}
+
+/** Value of Put(high) when low = 0, else of PutSpread(high, low). */
+export const spreadValue = (spot: number, high: number, low: number, years: number, vol: number) =>
+  putValue(spot, high, years, vol) - putValue(spot, low, years, vol);
+
+/** Annualized standard deviation of daily log returns. */
+export function realizedVol(closes: number[], tradingDays = 252): number {
+  if (closes.length < 3 || closes.some((c) => !(c > 0))) throw new Error("need at least 3 positive closes");
+  const r = closes.slice(1).map((c, i) => Math.log(c / closes[i]));
+  const mean = r.reduce((a, b) => a + b, 0) / r.length;
+  return Math.sqrt((r.reduce((a, b) => a + (b - mean) ** 2, 0) / (r.length - 1)) * tradingDays);
+}
+
+/** Premium per whole unit at 7 dp: model value plus a writer margin, rounded up, at least 1. */
+export function quotePremium(q: { spot: bigint; high: bigint; low: bigint; secs: number; vol: number; marginBps: number }): bigint {
+  const v = spreadValue(Number(q.spot), Number(q.high), Number(q.low), q.secs / YEAR_SECS, q.vol);
+  const p = Math.ceil(v * (1 + q.marginBps / 10_000));
+  return BigInt(Math.max(1, p));
+}
+
+/** About `days` ahead at 15:00 UTC, skipping weekends, 25 December and 1 January (no metal or FX prices). */
+export function nextExpiry(now: number, days: number): number {
+  const d = new Date((now + days * 86400) * 1000);
+  d.setUTCHours(15, 0, 0, 0);
+  const closed = () => d.getUTCDay() % 6 === 0 || (d.getUTCMonth() === 11 && d.getUTCDate() === 25) || (d.getUTCMonth() === 0 && d.getUTCDate() === 1);
+  while (closed()) d.setUTCDate(d.getUTCDate() + 1);
+  return d.getTime() / 1000;
+}
+
+/** Why a live offer should be replaced, or null to keep it. `fair` is quotePremium for the offer's own terms now. */
+export function requoteReason(o: { premium: bigint; fair: bigint; remaining: bigint; target: bigint; validSecs: number }): string | null {
+  if (o.validSecs < 2 * 86400) return "expires soon";
+  if (o.remaining * 4n < o.target) return "less than a quarter of the capacity is left";
+  const diff = o.fair > o.premium ? o.fair - o.premium : o.premium - o.fair;
+  return diff * 100n > o.premium * 15n ? `fair premium moved more than 15%` : null;
+}

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, PriceGap, Select, Stat, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D, VENUES } from "@/lib/config";
 import { f7, fpx, maxPayoutPerUnit, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
@@ -58,7 +58,8 @@ export default function Protected() {
   const offers = useAsync(allOffers, [], 30_000);
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const now = Date.now() / 1000;
-  const open = (offers.data ?? []).filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now + 60 && o.qty_filled < o.qty_total && !o.designated_buyer && o.instrument === P.id);
+  // newest first: the quote bot cancels an offer shortly after replacing it
+  const open = (offers.data ?? []).toReversed().filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now + 60 && o.qty_filled < o.qty_total && !o.designated_buyer && o.instrument === P.id);
   const offer = open.find((o) => String(o.id) === offerId) ?? open[0] ?? null;
 
   const amt = safeP7(spend);
@@ -162,14 +163,14 @@ export default function Protected() {
           </>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-2">
-          <div className="space-y-5">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+        <Card>
+          <div className="space-y-7">
             <div>
-              <div className="mb-1 text-sm font-medium text-white">What do you want to buy?</div>
+              <div className="mb-2 text-base font-semibold text-fg">What do you want to buy?</div>
               <ProductPicker />
               {P.fixture && (
-                <p className="mt-1 text-xs text-amber-300">FIXTURE price: set by the SIDERIQ deployer key, not market data.</p>
+                <p className="mt-1 text-xs text-warn">FIXTURE price: set by the SIDERIQ deployer key, not market data.</p>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -185,9 +186,9 @@ export default function Protected() {
                     setMode(m);
                     setDone(null);
                   }}
-                  className={`rounded-lg border p-3 text-left ${mode === m ? "border-ice bg-ice/10" : "border-line hover:border-ice/50"}`}
+                  className={`rounded-lg border-2 bg-field p-3 text-left transition-colors ${mode === m ? "border-accent" : "border-transparent hover:border-line"}`}
                 >
-                  <div className="text-sm font-medium text-white">{title}</div>
+                  <div className="text-sm font-medium text-fg">{title}</div>
                   <div className="mt-0.5 text-xs text-mute">{text}</div>
                 </button>
               ))}
@@ -195,16 +196,16 @@ export default function Protected() {
 
             <div>
               <div className="mb-1 flex items-baseline justify-between">
-                <span className="text-sm font-medium text-white">1. How much do you want to spend?</span>
+                <span className="text-base font-semibold text-fg">How much do you want to spend?</span>
                 {bal.data != null && <span className="text-xs text-mute">Balance: {usd(bal.data)}</span>}
               </div>
               <div className="relative">
-                <Input value={spend} onChange={(e) => setSpend(e.target.value)} inputMode="decimal" className="pr-24 text-lg" />
+                <Input value={spend} onChange={(e) => setSpend(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">TESTUSD</span>
               </div>
               <div className="mt-2 flex gap-2">
                 {["250", "500", "1000"].map((v) => (
-                  <button key={v} onClick={() => setSpend(v)} className={`rounded-md border px-2.5 py-1 text-xs ${spend === v ? "border-ice text-ice" : "border-line text-mute hover:text-white"}`}>
+                  <button key={v} onClick={() => setSpend(v)} className={`rounded-md px-3 py-1.5 text-sm font-medium tabular-nums ${spend === v ? "bg-fg text-paper" : "bg-well text-fg hover:bg-line"}`}>
                     {Number(v).toLocaleString("en-US")}
                   </button>
                 ))}
@@ -213,7 +214,7 @@ export default function Protected() {
 
             {!spot && (
             <div>
-              <div className="mb-2 text-sm font-medium text-white">2. Choose your protection</div>
+              <div className="mb-2 text-base font-semibold text-fg">Choose your protection</div>
               {offers.loading && !offers.data ? (
                 <Empty>Loading protection offers…</Empty>
               ) : open.length === 0 ? (
@@ -227,67 +228,6 @@ export default function Protected() {
               )}
             </div>
             )}
-
-            {spot && p && p.out > 0n && (
-              <div className="rounded-lg border border-line bg-ink/50 p-4">
-                <div className="mb-2 text-sm font-medium text-white">2. Review</div>
-                <Line k="You receive" v={`≈ ${Q(p.out)}`} />
-                <Line k="At least" v={Q(p.minOut)} />
-                <Line k="Total you pay" v={<span className="text-white">{usd(amt!)}</span>} />
-                <p className="mt-3 text-sm text-mute">
-                  Two signatures: the first puts your TESTUSD in escrow, the second buys the {P.id}. If the price moves beyond your limit, the buy
-                  fails and you can cancel the escrow on the Spot trading page.
-                </p>
-              </div>
-            )}
-
-            {!spot && p && offer && p.out > 0n && (
-              <div className="rounded-lg border border-line bg-ink/50 p-4">
-                <div className="mb-2 text-sm font-medium text-white">3. Review</div>
-                <Line k="You receive" v={`≈ ${Q(p.out)}`} />
-                <Line k="Protection cost" v={usd(p.premium)} />
-                <Line k="Total you pay" v={<span className="text-white">{usd(total!)}</span>} />
-                <p className="mt-3 text-sm text-mute">
-                  {offer.payoff[0] === "PutSpread"
-                    ? `If ${P.noun} is below $${fpx(offer.payoff[1])} on ${day(offer.expiry)}, you get paid for the drop down to $${fpx(offer.payoff[2])}: up to ${usd(maxPayout)}.`
-                    : `If ${P.noun} is below $${fpx(offer.payoff[1])} on ${day(offer.expiry)}, you get paid for the drop: up to ${usd(maxPayout)}.`}
-                </p>
-              </div>
-            )}
-            {p && p.out === 0n && <p className="text-sm text-amber-300">No liquidity for this amount on the selected venue.</p>}
-            {plan.error && <p className="text-sm text-rose-300">{plan.error}</p>}
-            {short && (
-              <div className="flex flex-wrap items-center gap-3 text-sm text-amber-300">
-                <span>Not enough TESTUSD on this Stellar account.</span>
-                {w.actor?.startsWith("C") ? (
-                  <Button kind="ghost" disabled={drip.busy} onClick={getUsd}>
-                    {drip.busy ? "Sending…" : "Get 5,000 test TESTUSD"}
-                  </Button>
-                ) : (
-                  <span>Get test dollars on the home page.</span>
-                )}
-              </div>
-            )}
-            {capMsg && <p className="text-sm text-amber-300">{capMsg}</p>}
-            {drip.msg && <p className={`text-xs ${drip.err ? "text-rose-300" : "text-emerald-300"}`}>{drip.msg}</p>}
-
-            {w.canAct ? (
-              <Button onClick={go} disabled={!w.actor || !p || (!spot && !offer) || p.out === 0n || !lim || tx.busy || short || !!capMsg}>
-                {tx.busy ? "Working…" : spot ? `Buy ${P.noun}` : "Buy & protect"}
-              </Button>
-            ) : ev.address && EVM_ACCOUNTS_ENABLED && !ev.stellarDeployed ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={() => ev.createStellarAccount().catch(() => {})} disabled={!!ev.creatingAccount}>
-                  {ev.creatingAccount ? "Creating…" : "Create my Stellar account"}
-                </Button>
-                <span className="text-xs text-mute">{ev.creatingAccount ?? "Controlled by your MetaMask key. No Stellar wallet needed, no MetaMask prompt for this step."}</span>
-              </div>
-            ) : (
-              <Button onClick={w.connect} disabled={w.connecting}>
-                {w.connecting ? "Connecting…" : "Connect wallet to continue"}
-              </Button>
-            )}
-            <TxStatus s={tx} />
           </div>
 
           <Advanced title="Advanced settings & details">
@@ -317,10 +257,10 @@ export default function Protected() {
                 {!spot && <Line k="Protected quantity" v={f7(p.protectQty, P.qtyDp)} />}
                 <Line k="Limit price" v={lim ? fpx(lim) : "—"} />
                 <Line k={spot ? "Escrow" : "Escrow (spend + max premium)"} v={usd(total!)} />
-                <Line k={`Oracle reference (${P.source})`} v={p.ref ? fpx(p.ref.price) : <span className="text-amber-300">stale</span>} />
+                <Line k={`Oracle reference (${P.source})`} v={p.ref ? fpx(p.ref.price) : <span className="text-warn">stale</span>} />
                 {!spot && offer && <Line k="Option offer" v={<>#{String(offer.id)} · writer <Addr a={offer.writer} /></>} />}
                 <Line k="Authorized by" v={w.actAs === "smart" ? <Badge tone="ok">ML-DSA-65 smart account</Badge> : w.actAs === "evm" ? <Badge tone="ok">MetaMask key (EIP-712, secp256k1)</Badge> : `${w.walletName ?? "wallet"} (Ed25519)`} />
-                {lim && p.price > lim && <p className="pt-1 text-amber-300">The quote is above your max price; the order would revert.</p>}
+                {lim && p.price > lim && <p className="pt-1 text-warn">The quote is above your max price; the order would revert.</p>}
               </div>
             )}
             <p className="text-xs text-mute">
@@ -330,29 +270,92 @@ export default function Protected() {
           </Advanced>
         </Card>
 
-        <Card title={spot ? "What you hold" : "What happens at expiry"} className="lg:col-span-3">
-          {spot ? (
-            <p className="text-sm text-mute">
-              Your {P.id} follows the price of {P.noun}, up or down, with no end date. There is no protection: if the price falls, what you hold is
-              worth less. Want a safety net? Choose &quot;{P.name} + protection&quot;.
-            </p>
-          ) : p && offer && p.protectQty > 0n ? (
-            <>
-              <PayoffChart mode="protected" payoff={offer.payoff} qty={p.protectQty} premium={p.premium} entry={p.price} spot={p.ref?.price} />
-              <p className="mt-3 text-sm text-mute">
-                Solid line: your {P.id} plus protection. Dashed line: {P.id} alone.{" "}
-                {offer.payoff[0] === "PutSpread"
-                  ? `Losses are covered between $${fpx(offer.payoff[1])} and $${fpx(offer.payoff[2])}; below that the cover stops, which is why it costs less than full protection.`
-                  : `Losses below $${fpx(offer.payoff[1])} are covered.`}{" "}
-                Expires {ts(offer.expiry)} ({rel(offer.expiry)}).
-              </p>
-            </>
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
+          {!spot && (p && offer && p.protectQty > 0n ? (
+            <PayoffChart
+              product={P}
+              mode="protected"
+              payoff={offer.payoff}
+              qty={p.protectQty}
+              premium={p.premium}
+              entry={p.price}
+              spot={p.ref?.price}
+              when={day(offer.expiry)}
+            />
           ) : (
-            <Empty>Enter an amount and choose a protection level to see the outcome.</Empty>
-          )}
+            <div className="grid min-h-56 place-items-center rounded-xl bg-slab p-6 text-center text-slab-mute">
+              {plan.loading || offers.loading ? "Getting the best price…" : "Enter an amount and choose a protection level to see the outcome."}
+            </div>
+          ))}
+          <Card>
+            <div className="space-y-5">
+            {spot && p && p.out > 0n && (
+              <div>
+                <h2 className="display mb-3 text-lg text-fg">Your order</h2>
+                <Line k="You receive" v={`≈ ${Q(p.out)}`} />
+                <Line k="At least" v={Q(p.minOut)} />
+                <Line k="Total you pay" v={<span className="text-fg">{usd(amt!)}</span>} />
+                <p className="mt-3 text-sm text-mute">
+                  There is no protection: if {P.noun} falls, what you hold is worth less.
+                </p>
+                <p className="mt-2 text-sm text-mute">
+                  Two signatures: the first puts your TESTUSD in escrow, the second buys the {P.id}. If the price moves beyond your limit, the buy
+                  fails and you can cancel the escrow on the Spot trading page.
+                </p>
+              </div>
+            )}
+
+            {!spot && p && offer && p.out > 0n && (
+              <div>
+                <h2 className="display mb-3 text-lg text-fg">Your order</h2>
+                <Line k="You receive" v={`≈ ${Q(p.out)}`} />
+                <Line k="Protection cost" v={usd(p.premium)} />
+                <Line k="Total you pay" v={<span className="text-fg">{usd(total!)}</span>} />
+                <p className="mt-3 text-sm text-mute">
+                  {offer.payoff[0] === "PutSpread"
+                    ? `If ${P.noun} is below $${fpx(offer.payoff[1])} on ${day(offer.expiry)}, you get paid for the drop down to $${fpx(offer.payoff[2])}: up to ${usd(maxPayout)}.`
+                    : `If ${P.noun} is below $${fpx(offer.payoff[1])} on ${day(offer.expiry)}, you get paid for the drop: up to ${usd(maxPayout)}.`}
+                </p>
+              </div>
+            )}
+            {p && p.out > 0n && <PriceGap price={p.price} reference={p.ref?.price} unit={P.unit} />}
+            {p && p.out === 0n && <p className="text-sm text-warn">No liquidity for this amount on the selected venue.</p>}
+            {plan.error && <p className="text-sm text-bad">{plan.error}</p>}
+            {short && (
+              <div className="flex flex-wrap items-center gap-3 text-sm text-warn">
+                <span>Not enough TESTUSD on this Stellar account.</span>
+                {w.actor?.startsWith("C") ? (
+                  <Button kind="ghost" disabled={drip.busy} onClick={getUsd}>
+                    {drip.busy ? "Sending…" : "Get 5,000 test TESTUSD"}
+                  </Button>
+                ) : (
+                  <span>Get test dollars on the home page.</span>
+                )}
+              </div>
+            )}
+            {capMsg && <p className="text-sm text-warn">{capMsg}</p>}
+            {drip.msg && <p className={`text-xs ${drip.err ? "text-bad" : "text-ok"}`}>{drip.msg}</p>}
+
+            {w.canAct ? (
+              <Button onClick={go} disabled={!w.actor || !p || (!spot && !offer) || p.out === 0n || !lim || tx.busy || short || !!capMsg}>
+                {tx.busy ? "Working…" : spot ? `Buy ${P.noun}` : "Buy & protect"}
+              </Button>
+            ) : ev.address && EVM_ACCOUNTS_ENABLED && !ev.stellarDeployed ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => ev.createStellarAccount().catch(() => {})} disabled={!!ev.creatingAccount}>
+                  {ev.creatingAccount ? "Creating…" : "Create my Stellar account"}
+                </Button>
+                <span className="text-xs text-mute">{ev.creatingAccount ?? "Controlled by your MetaMask key. No Stellar wallet needed, no MetaMask prompt for this step."}</span>
+              </div>
+            ) : (
+              <Button onClick={w.connect} disabled={w.connecting}>
+                {w.connecting ? "Connecting…" : "Connect wallet to continue"}
+              </Button>
+            )}
+            <TxStatus s={tx} />
           {done && (
-            <div className="mt-4 rounded-md border border-emerald-400/30 bg-emerald-400/5 p-3 text-sm">
-              <div className="mb-2 text-emerald-300">
+            <div className="mt-4 rounded-md border border-ok/30 bg-ok/5 p-3 text-sm">
+              <div className="mb-2 text-ok">
                 {spot ? `Done: ${P.id} bought` : `Done: ${P.id} bought and protected in one transaction`} · <TxLink hash={done.hash} />
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -363,7 +366,9 @@ export default function Protected() {
               <p className="mt-2 text-mute">See it in your Portfolio.</p>
             </div>
           )}
-        </Card>
+            </div>
+          </Card>
+        </div>
       </div>
     </>
   );
@@ -373,11 +378,12 @@ function OfferChoice({ o, unit, selected, onSelect }: { o: Offer; unit: string; 
   return (
     <button
       onClick={onSelect}
-      className={`w-full rounded-lg border p-3 text-left transition ${selected ? "border-ice bg-ice/10" : "border-line hover:border-ice/50"}`}
+      aria-pressed={selected}
+      className={`w-full rounded-lg border-2 bg-field p-3 text-left transition-colors ${selected ? "border-accent" : "border-transparent hover:border-line"}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-white">{coverLabel(o.payoff)}</span>
-        <span className={`h-3.5 w-3.5 rounded-full border ${selected ? "border-ice bg-ice" : "border-line"}`} />
+        <span className="text-sm font-medium text-fg">{coverLabel(o.payoff)}</span>
+        <span className={`h-3.5 w-3.5 rounded-full border ${selected ? "border-accent bg-accent" : "border-line"}`} />
       </div>
       <div className="mt-0.5 text-xs text-mute">
         Until {day(o.expiry)} · ${fpx(o.premium_per_unit)} per {unit} · up to {f7(o.qty_total - o.qty_filled, 0)} {unit}
@@ -388,9 +394,9 @@ function OfferChoice({ o, unit, selected, onSelect }: { o: Offer; unit: string; 
 
 function Line({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 py-0.5">
+    <div className="flex justify-between gap-3 border-b border-line/60 py-2">
       <span className="text-mute">{k}</span>
-      <span className="text-right font-mono">{v}</span>
+      <span className="text-right font-medium tabular-nums">{v}</span>
     </div>
   );
 }

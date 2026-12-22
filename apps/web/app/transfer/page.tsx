@@ -104,7 +104,8 @@ export default function Transfer() {
   // protection quantity = the minimum gold out (99% of what the limit price implies)
   const needQty = amt && lim ? (amt * S7 * 99n) / (lim * 100n) : 0n;
   // an offer the keeper can still fill when the order arrives: open, valid for 15+ min, enough unsold capacity
-  const offer = (offers.data ?? []).find(
+  // newest first: the quote bot cancels an offer shortly after replacing it
+  const offer = (offers.data ?? []).toReversed().find(
     (o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 + 900 && !o.designated_buyer && o.instrument === P.id && o.qty_total - o.qty_filled >= needQty,
   );
 
@@ -259,14 +260,14 @@ export default function Transfer() {
 
       <Card title="Connect your wallets" className="mb-4">
         <div className="grid gap-3 md:grid-cols-2">
-          <div className={`rounded-lg border p-4 ${ev.address && ev.onArbSepolia ? "border-emerald-400/30 bg-emerald-400/5" : "border-line"}`}>
-            <div className="flex items-center justify-between gap-2">
+          <div className={`rounded-lg bg-field p-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
               <div>
-                <div className="text-sm font-medium text-white">Pay from: {ev.address && ev.name ? ev.name : "MetaMask"} (Arbitrum Sepolia)</div>
+                <div className="text-sm font-medium text-fg">Pay from: {ev.address && ev.name ? ev.name : "MetaMask"} (Arbitrum Sepolia)</div>
                 <div className="text-xs text-mute">Signs the order and pays TESTUSD + the LayerZero fee in ETH.</div>
               </div>
               {ev.address ? (
-                <button onClick={ev.disconnect} title="Disconnect" className="rounded-md border border-line px-2 py-1 font-mono text-xs text-ice hover:border-ice">
+                <button onClick={ev.disconnect} title="Disconnect" className="rounded-md border border-line px-2 py-1 font-mono text-xs text-accent hover:border-accent">
                   {ev.address.slice(0, 6)}…{ev.address.slice(-4)}
                 </button>
               ) : (
@@ -276,7 +277,7 @@ export default function Transfer() {
               )}
             </div>
             {ev.installed === false && !ev.address && !ev.error && (
-              <p className="mt-2 text-xs text-amber-300">
+              <p className="mt-2 text-xs text-warn">
                 MetaMask not detected.{" "}
                 <a className="underline" href="https://metamask.io/download/" target="_blank" rel="noreferrer">
                   Install it
@@ -285,7 +286,7 @@ export default function Transfer() {
               </p>
             )}
             {ev.address && !ev.onArbSepolia && (
-              <div className="mt-2 flex items-center gap-2 text-xs text-amber-300">
+              <div className="mt-2 flex items-center gap-2 text-xs text-warn">
                 MetaMask is on another network.
                 <Button kind="ghost" onClick={ev.switchNetwork}>
                   Switch to Arbitrum Sepolia
@@ -298,7 +299,7 @@ export default function Transfer() {
                   <div className="text-xs text-mute">ETH (fees)</div>
                   <div className="font-mono">{bal.data ? (Number(bal.data.eth) / 1e18).toFixed(5) : "…"}</div>
                   {bal.data && bal.data.eth < MIN_FAUCET_ETH && (
-                    <a className="text-xs text-ice underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
+                    <a className="text-xs text-accent underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
                       Get test ETH
                     </a>
                   )}
@@ -318,7 +319,7 @@ export default function Transfer() {
                   {bal.data.eth < MIN_FAUCET_ETH ? (
                     <>
                       First get a little test ETH (0.0005 or more):{" "}
-                      <a className="text-ice underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
+                      <a className="text-accent underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
                         ETH faucets ↗
                       </a>
                     </>
@@ -328,8 +329,8 @@ export default function Transfer() {
                 </span>
               </div>
             )}
-            {drip.msg && <p className={`mt-1 break-words text-xs ${drip.err ? "text-rose-300" : "text-emerald-300"}`}>{drip.msg}</p>}
-            {ev.error && <p className="mt-2 break-words text-xs text-rose-300">{ev.error}</p>}
+            {drip.msg && <p className={`mt-1 break-words text-xs ${drip.err ? "text-bad" : "text-ok"}`}>{drip.msg}</p>}
+            {ev.error && <p className="mt-2 break-words text-xs text-bad">{ev.error}</p>}
             {!ev.address && ev.installed === false && ev.others.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
                 Or use another EVM wallet found in this browser:
@@ -343,10 +344,10 @@ export default function Transfer() {
           </div>
 
           {ownerValid && !ownerProblem && !editOwner ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-field px-4 py-3 text-sm">
               <div className="text-mute">
                 Your purchase arrives in{" "}
-                <span className="text-white">
+                <span className="text-fg">
                   {ownerInput.trim()
                     ? "the pasted Stellar address"
                     : usingMm
@@ -355,20 +356,20 @@ export default function Transfer() {
                         ? "your ML-DSA smart account"
                         : `your ${w.walletName ?? "Stellar wallet"}`}
                 </span>{" "}
-                <span className="font-mono text-xs text-ice" title={ownerAddr!}>
+                <span className="font-mono text-xs text-accent" title={ownerAddr!}>
                   {ownerAddr!.slice(0, 5)}…{ownerAddr!.slice(-4)}
                 </span>
                 {usingMm && !ev.stellarDeployed && <span className="text-xs"> · created automatically with your first order</span>}
               </div>
-              <button onClick={() => setEditOwner(true)} className="text-xs text-ice hover:underline">
+              <button onClick={() => setEditOwner(true)} className="text-xs text-accent hover:underline">
                 Change
               </button>
             </div>
           ) : (
-            <div className="rounded-lg border border-line p-4">
-              <div className="flex items-center justify-between gap-2">
+            <div className="rounded-lg bg-field p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
                 <div>
-                  <div className="text-sm font-medium text-white">Receive on: a Stellar account</div>
+                  <div className="text-sm font-medium text-fg">Receive on: a Stellar account</div>
                   <div className="text-xs text-mute">Gets what you buy and the protection. Connect a Stellar wallet or paste an address.</div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -392,9 +393,9 @@ export default function Transfer() {
               </div>
               <div className="mt-3">
                 <Input value={ownerInput} placeholder="G… or C… Stellar address" onChange={(e) => setOwnerInput(e.target.value)} />
-                {ownerProblem && <p className="mt-1 text-xs text-amber-300">{ownerProblem}</p>}
+                {ownerProblem && <p className="mt-1 text-xs text-warn">{ownerProblem}</p>}
                 {ownerInput.trim() && ownerValid && !ownerProblem && (
-                  <button onClick={() => setEditOwner(false)} className="mt-1 text-xs text-ice hover:underline">
+                  <button onClick={() => setEditOwner(false)} className="mt-1 text-xs text-accent hover:underline">
                     Use this address
                   </button>
                 )}
@@ -404,7 +405,7 @@ export default function Transfer() {
         </div>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-start">
         <Card title="1. Send your order">
           <div className="space-y-3">
             <ProductPicker />
@@ -418,9 +419,9 @@ export default function Transfer() {
                 <button
                   key={m}
                   onClick={() => setMode(m)}
-                  className={`rounded-lg border p-3 text-left ${mode === m ? "border-ice bg-ice/10" : "border-line hover:border-ice/50"}`}
+                  className={`rounded-lg border-2 bg-field p-3 text-left transition-colors ${mode === m ? "border-accent" : "border-transparent hover:border-line"}`}
                 >
-                  <div className="text-sm font-medium text-white">{title}</div>
+                  <div className="text-sm font-medium text-fg">{title}</div>
                   <div className="mt-0.5 text-xs text-mute">{text}</div>
                 </button>
               ))}
@@ -439,33 +440,37 @@ export default function Transfer() {
               {!funded && <span className="text-xs text-mute">(off: no TESTUSD leaves your wallet; a SIDERIQ test escrow on Stellar pays instead)</span>}
               {!evm.data?.testusd_oft && <Badge tone="warn">OFT not deployed</Badge>}
             </label>
-            <div className="rounded-lg border border-line p-3 text-sm">
+            {!amt ? (
+              <p className="text-sm text-mute">Enter an amount to see what you get. Unused funds are refunded to your Stellar account.</p>
+            ) : (
+            <div className="rounded-lg bg-field p-4 text-sm">
               <div className="flex justify-between gap-2">
                 <span className="text-mute">You get</span>
-                <span className="text-white">at least {f7(needQty, P.qtyDp)} {P.id}</span>
+                <span className="text-fg">at least {f7(needQty, P.qtyDp)} {P.id}</span>
               </div>
               {mode === "protected" &&
                 (offer ? (
                   <>
                     <div className="mt-1 flex justify-between gap-2">
                       <span className="text-mute">Protection</span>
-                      <span className="text-right text-white">
+                      <span className="text-right text-fg">
                         pays up to {f7(((offer.payoff[1] - (offer.payoff[0] === "Put" ? 0n : offer.payoff[2])) * needQty) / S7)} TESTUSD if {P.noun} is below $
                         {fpx(offer.payoff[1])} on {ts(offer.expiry)}
                       </span>
                     </div>
                     <div className="mt-1 flex justify-between gap-2">
                       <span className="text-mute">Protection cost</span>
-                      <span className="text-white">about {f7((needQty * offer.premium_per_unit + S7 - 1n) / S7)} TESTUSD</span>
+                      <span className="text-fg">about {f7((needQty * offer.premium_per_unit + S7 - 1n) / S7)} TESTUSD</span>
                     </div>
                   </>
                 ) : (
-                  <p className="mt-1 text-amber-300">
+                  <p className="mt-1 text-warn">
                     No protection offer has enough capacity right now: try a smaller amount, or choose &quot;Just buy {P.noun}&quot;.
                   </p>
                 ))}
               <p className="mt-2 text-xs text-mute">Unused funds are refunded to your Stellar account.</p>
             </div>
+            )}
           </div>
           <div className="mt-4 flex items-center gap-3">
             {ev.address ? (
@@ -480,7 +485,7 @@ export default function Transfer() {
             {!deployed && <Badge tone="warn">EVM side not deployed yet</Badge>}
           </div>
           {shortFunds && o && bal.data && (
-            <div className="mt-2 text-sm text-amber-300">
+            <div className="mt-2 text-sm text-warn">
               {sent ? "Order sent. For another order: " : ""}
               {o.maxPremium > 0n ? `${f7(o.amountIn)} TESTUSD plus up to ${f7(o.maxPremium)} protection premium needs ${f7(o.amountIn + o.maxPremium)}` : `This order needs ${f7(o.amountIn)} TESTUSD`}, and you have{" "}
               {f7(bal.data.usd)} on Arbitrum Sepolia.
@@ -488,7 +493,7 @@ export default function Transfer() {
                 // The premium scales with the amount, so the affordable spend is balance × amountIn / (amountIn + premium), rounded down to whole TESTUSD.
                 const max = ((bal.data.usd * o.amountIn) / (o.amountIn + o.maxPremium) / S7) * S7 - S7;
                 return max > 0n ? (
-                  <button className="ml-2 underline hover:text-white" onClick={() => setSpend((max / S7).toString())}>
+                  <button className="ml-2 underline hover:text-fg" onClick={() => setSpend((max / S7).toString())}>
                     Use {f7(max, 0)} instead
                   </button>
                 ) : (
@@ -501,12 +506,13 @@ export default function Transfer() {
           {preview && (
             <Advanced title={`Message payload (${preview.length} bytes)`}>
               <p className="text-xs text-mute">Payload v1; the order id is assigned on-chain.</p>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-ink p-2 font-mono text-[10px] text-ice/80">{hex(preview)}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-field p-2 font-mono text-[10px] text-accent/80">{hex(preview)}</pre>
             </Advanced>
           )}
         </Card>
 
         <Card title="2. Track it">
+          {!lookup && <p className="mb-4 text-sm text-mute">After you send, the order appears here and moves through five steps: sent, delivered, funded, bought, confirmed back on Arbitrum. You can also paste an earlier order ID.</p>}
           <Field label="Order ID">
             <Input value={lookup} onChange={(e) => setLookup(e.target.value.trim())} placeholder="0x…" />
           </Field>
@@ -531,7 +537,7 @@ export default function Transfer() {
           <Stat label="Stellar gateway (OApp)" value={gw.data ? `${gw.data.count} intents` : "…"} sub={<Addr a={D.gateway} />} />
           <Stat
             label="EVM intent gateway"
-            value={deployed ? <span className="text-base">deployed</span> : <span className="text-base text-amber-300">not deployed</span>}
+            value={deployed ? <span className="text-base">deployed</span> : <span className="text-base text-warn">not deployed</span>}
             sub={deployed ? <span className="font-mono">{evm.data!.intent_gateway!.slice(0, 12)}…</span> : "needs Arbitrum Sepolia ETH; see DEMO_RUNBOOK"}
           />
         </div>
@@ -560,8 +566,8 @@ function fundedViaOft(i: Record<string, unknown> | null | undefined): boolean {
 function Step({ done, label }: { done: boolean; label: string }) {
   return (
     <div className="flex items-center gap-2">
-      <span className={`inline-block h-2.5 w-2.5 rounded-full ${done ? "bg-emerald-400" : "bg-line"}`} />
-      <span className={done ? "text-white" : "text-mute"}>{label}</span>
+      <span className={`inline-block h-2.5 w-2.5 rounded-full ${done ? "bg-ok" : "bg-line"}`} />
+      <span className={done ? "text-fg" : "text-mute"}>{label}</span>
     </div>
   );
 }

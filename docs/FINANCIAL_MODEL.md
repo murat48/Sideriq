@@ -68,6 +68,6 @@ The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The optio
 
 ## What the model does not do
 
-- No pricing model and no implied volatility. Premiums are set by writers (RFQ-style firm offers).
+- No on-chain pricing model and no implied volatility. Premiums are set by writers (RFQ-style firm offers). The demo writer uses an off-chain Black-Scholes estimate (`packages/sdk/src/pricing.ts`).
 - No early exercise and no secondary trading of positions.
 - Pausing stops new offers and fills only. Cancel, settle and claim keep working.

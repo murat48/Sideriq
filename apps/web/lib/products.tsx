@@ -19,6 +19,8 @@ export interface Product {
   fixture: boolean; // price comes from a FIXTURE oracle (deployer-set), not market data
   source: string;
   blurb: string;
+  tint: string; // metal colour on light surfaces
+  glow: string; // the same on the dark outcome panel
 }
 
 const ALL: Product[] = [
@@ -32,6 +34,8 @@ const ALL: Product[] = [
     qtyDp: 4,
     fixture: false,
     source: "Reflector XAU/USD",
+    tint: "#b07d12",
+    glow: "#e8b740",
     blurb: "1 TGOLD tracks 1 troy ounce of gold (test token, no backing).",
   },
   {
@@ -44,6 +48,8 @@ const ALL: Product[] = [
     qtyDp: 3,
     fixture: false,
     source: "gold-api.com XAG/USD",
+    tint: "#7b8a96",
+    glow: "#cfdae2",
     blurb: "1 TSILVER tracks 1 troy ounce of silver (test token, no backing).",
   },
   {
@@ -56,6 +62,8 @@ const ALL: Product[] = [
     qtyDp: 2,
     fixture: false,
     source: "Reflector EUR/USD",
+    tint: "#3f66b8",
+    glow: "#94b4ff",
     blurb: "1 TEUR tracks 1 euro, like a euro money-market fund share (test token, not a fund share, no yield).",
   },
 ];
@@ -88,12 +96,21 @@ export function useProduct() {
   return c;
 }
 
+/** A small cast bar in the product's metal colour. */
+export function Ingot({ color, className = "mr-2 h-2.5 w-4" }: { color: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 16 10" aria-hidden className={`inline-block shrink-0 ${className}`}>
+      <path d="M3.2 0h9.6L16 10H0z" fill={color} />
+    </svg>
+  );
+}
+
 /** Segmented product picker. */
 export function ProductPicker({ className = "" }: { className?: string }) {
   const { product, setProduct } = useProduct();
   if (PRODUCTS.length < 2) return null;
   return (
-    <div className={`inline-flex flex-wrap gap-1 rounded-lg border border-line p-1 ${className}`} role="radiogroup" aria-label="Product">
+    <div className={`inline-flex flex-wrap gap-1 rounded-lg bg-well p-1 ${className}`} role="radiogroup" aria-label="Product">
       {PRODUCTS.map((p) => (
         <button
           key={p.id}
@@ -101,8 +118,9 @@ export function ProductPicker({ className = "" }: { className?: string }) {
           aria-checked={p.id === product.id}
           onClick={() => setProduct(p.id)}
           title={p.blurb}
-          className={`rounded-md px-3 py-1 text-sm ${p.id === product.id ? "bg-ice/15 text-ice" : "text-mute hover:text-white"}`}
+          className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm font-medium ${p.id === product.id ? "bg-field text-fg" : "text-mute hover:text-fg"}`}
         >
+          <Ingot color={p.tint} />
           {p.name}
           {p.fixture && (
             <>
@@ -121,7 +139,7 @@ export function FixtureBadge() {
   return (
     <span
       title="Test price set by the SIDERIQ deployer, not market data."
-      className="ml-1 inline-block rounded border border-amber-300/50 px-1 align-middle text-[10px] font-medium leading-4 tracking-wide text-amber-300"
+      className="ml-1 inline-block rounded border border-warn/50 px-1 align-middle text-[10px] font-medium leading-4 tracking-wide text-warn"
     >
       FIXTURE PRICE
     </span>

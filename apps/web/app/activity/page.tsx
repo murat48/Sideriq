@@ -49,7 +49,7 @@ export default function Activity() {
   return (
     <>
       <PageHeader title="Activity & evidence" sub="Contract events from Stellar RPC (recent ~24h window) and the recorded testnet evidence for each demo step." />
-      <Card title="Recorded testnet evidence" right={<a className="text-xs text-ice hover:underline" href="/api/deployments?file=evidence" target="_blank">raw JSON</a>}>
+      <Card title="Recorded testnet evidence" right={<a className="text-xs text-accent hover:underline" href="/api/deployments?file=evidence" target="_blank">raw JSON</a>}>
         {!evidence.data ? (
           <Empty>No evidence recorded yet.</Empty>
         ) : (
@@ -85,7 +85,7 @@ export default function Activity() {
       </Card>
 
       <Card title="On-chain events" className="mt-4" right={<Button kind="ghost" onClick={events.refresh}>Refresh</Button>}>
-        {events.error && <p className="text-sm text-rose-300">{events.error}</p>}
+        {events.error && <p className="text-sm text-bad">{events.error}</p>}
         {events.data?.length === 0 && <Empty>No events in the RPC retention window.</Empty>}
         {events.data && events.data.length > 0 && (
           <table>
@@ -105,7 +105,7 @@ export default function Activity() {
                   <td>
                     <Badge tone="testnet">{NAMES[e.contract] ?? e.contract.slice(0, 6)}</Badge>
                   </td>
-                  <td className="font-mono text-xs text-white">{e.name}</td>
+                  <td className="font-mono text-xs text-fg">{e.name}</td>
                   <td className="max-w-xl break-all font-mono text-[11px] text-mute">{short(e.value ?? e.topics)}</td>
                   <td>
                     <TxLink hash={e.tx} />

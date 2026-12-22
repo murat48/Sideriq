@@ -47,6 +47,10 @@ async function swap(tin: string, tout: string, amt: bigint) {
   const tx = await buildTx(dep, op);
   const sim = await server.simulateTransaction(tx);
   if ("error" in sim) throw new Error(`swap: ${String(sim.error).split("\n")[0]}`);
+  // a call that has to renew contract TTL at high testnet rent can cost thousands of XLM (see contract-ttl.ts)
+  const fee = Number((sim as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee) / 1e7;
+  console.log(`  estimated fee ${fee.toFixed(3)} XLM`);
+  if (fee > 30) throw new Error(`fee ${fee.toFixed(0)} XLM is too high; run contract-ttl.ts first`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   prepared.sign(dep);
   return (await sendAndWait(prepared)).hash;

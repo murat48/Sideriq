@@ -41,8 +41,8 @@ export default function Portfolio() {
 
   return (
     <>
-      <PageHeader title="Portfolio" sub={<>Account <span className="font-mono text-ice">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">ML-DSA smart account</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by MetaMask</Badge></>}</>} />
-      <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-5">
+      <PageHeader title="Portfolio" sub={<>Account <span className="break-all font-mono text-sm text-accent">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">ML-DSA smart account</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by MetaMask</Badge></>}</>} />
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-5">
         <Stat label="TESTUSD" value={d ? f7(d.usd) : "…"} sub="test settlement token" />
         {PRODUCTS.map((p) => (
           <Stat key={p.id} label={p.id} value={d ? f7(d.bal[p.id] ?? 0n, p.qtyDp) : "…"} sub={`${p.name} (test RWA token${p.fixture ? ", FIXTURE price" : ""})`} />

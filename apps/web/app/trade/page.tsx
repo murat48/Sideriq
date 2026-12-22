@@ -83,11 +83,11 @@ export default function Trade() {
         sub={`Buy or sell ${P.id} without protection, now or at a price you set. Stop-loss orders trigger on the ${P.source} reference price${P.fixture ? " (a FIXTURE, not market data)" : ""}. Funds stay in the order engine until the order executes or you cancel it.`}
       />
       <ProductPicker className="mb-4" />
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
         <Card title="New order" className="lg:col-span-2" right={<Badge tone="fixture">{venueName} · test liquidity</Badge>}>
-          <div className="mb-4 grid grid-cols-3 gap-1 rounded-md border border-line p-1">
+          <div className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-well p-1">
             {(["Buy", "Sell", "StopLoss"] as const).map((s) => (
-              <button key={s} onClick={() => setSide(s)} className={`rounded px-2 py-1.5 text-sm ${side === s ? "bg-ice/15 text-ice" : "text-mute"}`}>
+              <button key={s} onClick={() => setSide(s)} className={`rounded-md px-2 py-1.5 text-sm font-medium ${side === s ? "bg-field text-fg" : "text-mute hover:text-fg"}`}>
                 {s === "StopLoss" ? "Stop-loss" : s}
               </button>
             ))}
@@ -105,7 +105,7 @@ export default function Trade() {
             {side !== "StopLoss" && (
               <Field label="Order type">
                 <Select value={type} onChange={(e) => setType(e.target.value as "market" | "limit")}>
-                  <option value="market">Market (escrow + execute now, two transactions)</option>
+                  <option value="market">Market: now, two signatures</option>
                   <option value="limit">Limit (escrow; any keeper executes when the limit is met)</option>
                 </Select>
               </Field>

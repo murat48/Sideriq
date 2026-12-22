@@ -30,7 +30,7 @@ Three RWA test instruments are listed: **TGOLD** (gold, Reflector XAU/USD), **TE
 | Cross-chain round trip, message only (v1): Arbitrum Sepolia intent → Stellar → test-escrow funding → execution → ACK `Executed` | ✅ testnet, twice (run 2 fully automatic) | `deployments/crosschain-evidence.json` |
 | **Cross-chain round trip with real token transfer (v2):** `submitFundedIntent` on Arbitrum moves the escrow as OFT TESTUSD with a compose payload → Stellar OFT unlocks to the gateway → `lz_compose` opens the engine order → atomic DEX spot + option → ACK `Executed` | ✅ testnet, twice. Run 1 (order `0x72edb039…`, Soroswap): executor budgets were too low, so `lz_receive` and `lz_compose` were executed via their permissionless entrypoints. Run 2 (order `0x8edbd2b3…`, Aquarius, budgets raised): fully automatic in both directions | `deployments/crosschain-evidence.json` |
 | USDT0 | ❌ not integrated (USDT0 is mainnet-only). **Testnet equivalent used instead:** TESTUSD bridged as a LayerZero **OFT**, the same token standard USDT0 is built on (Stellar lock/unlock adapter `CACYSTAU…2XYL` ↔ Arbitrum Sepolia mint/burn token `0xD9f9a4C4…eDFe`). It carries the escrow of cross-chain Protected Orders via OFT `send` + compose, which is the path USDT0 would use on mainnet. TESTUSD is a test token with no value and is not named or styled USDT0 | `oft_bridge_*`, `lz_auto_delivery_oft_and_compose` evidence |
-| More RWA instruments: **TEUR** (euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver, gold-api.com XAG/USD via the SIDERIQ price relay), each with Soroswap + Aquarius pools and writer put-spread offers (#7, #8) | ✅ testnet: listed in the registry as `AssetClass::Rwa`; bought from the web app as a spot buy (TSILVER) and a protected buy (TEUR, offer #7) | `rwa_instruments_v3`, `rwa_instruments_web_buys`, `tsilver_price_relay` evidence |
+| More RWA instruments: **TEUR** (euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver, gold-api.com XAG/USD via the SIDERIQ price relay), each with Soroswap + Aquarius pools and writer put-spread offers priced by the quote bot | ✅ testnet: listed in the registry as `AssetClass::Rwa`; bought from the web app as a spot buy (TSILVER) and a protected buy (TEUR, offer #7) | `rwa_instruments_v3`, `rwa_instruments_web_buys`, `tsilver_price_relay` evidence |
 | Matrixdock XAUm | ❌ not verified; TGOLD stands in | [INTEGRATION_MATRIX](docs/INTEGRATION_MATRIX.md) |
 | SDEX (classic order book) | ❌ not integrable: classic path payments cannot be invoked from a Soroban contract, so they cannot be a leg of an atomic Protected Order | — |
 
@@ -102,7 +102,7 @@ npm run deliver:lz -- 0x<src tx>           # permissionless lz_receive for a ver
 ./scripts/upgrade-testnet-v2.sh             # DEX adapters, Reflector policy, TESTUSD OFT, gateway v2
 ./scripts/seed-testnet-v2.sh                # Soroswap + Aquarius pools, offers near the Reflector price
 ./scripts/add-instruments-v3.sh             # TSILVER + TEUR (Reflector EUR): assets, registry, pools, offers
-./scripts/relay-silver.sh                   # TSILVER -> relayed gold-api.com XAG/USD: relay_oracle, registry, pool rebalance, offer #8
+./scripts/relay-silver.sh                   # TSILVER -> relayed gold-api.com XAG/USD: relay_oracle, registry, pool rebalance, offer
 npm -w @sideriq/evm run deploy-oft:arbsep    # EVM OFT + gateway v2, peers, enforced options
 node --experimental-strip-types scripts/ts/oft-wire.ts     # Stellar OFT peer + options
 node --experimental-strip-types scripts/ts/oft-bridge.ts   # bridge TESTUSD Stellar -> Arbitrum
@@ -113,12 +113,14 @@ EVM_DEPLOYER_KEY=0x… node --experimental-strip-types scripts/ts/setup-evm-fauc
 node --experimental-strip-types scripts/ts/deploy-evm-account.ts   # upload evm_account wasm + deploy its factory
 node --experimental-strip-types scripts/ts/evm-account-demo.ts     # on-chain demo: Ethereum key -> Stellar account -> protected buy
 
-npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD)
+npm run quotes              # quote bot only: -- --dry-run shows what it would do
+npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
+npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD) + the quote bot
 ```
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 137 passing:
+Test totals at the time of writing are 139 passing:
 
 | Suite | Tests |
 |---|---|
@@ -132,7 +134,7 @@ Test totals at the time of writing are 137 passing:
 | soroswap_adapter | 6 |
 | aquarius_adapter | 6 |
 | gateway | 19 |
-| SDK | 7 |
+| SDK | 9 |
 | EVM | 10 |
 
 ## Testnet deployment (Stellar testnet, protocol 30)
@@ -158,6 +160,15 @@ Test totals at the time of writing are 137 passing:
 | EVM account factory (wasm `69995c9b…6cf3`) | `CANFUJ5GPS4VS6VIGB4WIOHFIMRVABBXTIHHQYOLILGVQUJM7IPA76AF` |
 
 Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every transaction hash is in [deployments/testnet-evidence.json](deployments/testnet-evidence.json).
+
+## Who sells the protection, and at what price
+
+Anyone can write an offer (**Options → write**); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
+
+- **Premium:** Black-Scholes put-spread value at zero rates, plus a 10% writer margin (`packages/sdk/src/pricing.ts`). Volatility is the higher of the 20- and 60-day realized volatility from Yahoo Finance daily closes, clamped per instrument.
+- **Replacing offers:** a new offer (strikes near 98% / 90% of the price, about 30 days) is written when the fair premium moves over 15%, under a quarter of the capacity is left, or it is close to expiry. The old one is cancelled 30 minutes later; sold positions are not affected.
+- **Effect:** the first run on 2026-12-22 replaced hand-picked premiums. Gold went from 40 to 79.27 per oz (2.17% of the price), the euro fund from 0.0043 to 0.0021.
+- **Not covered:** one flat volatility, no skew, no hedging, no jump risk. The contracts never read this model.
 
 ## Silver price (TSILVER)
 

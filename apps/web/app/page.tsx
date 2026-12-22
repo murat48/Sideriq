@@ -6,9 +6,10 @@ import { Button, TxLink, useAsync } from "@/components/ui";
 import { f7, fpx, rel } from "@/lib/format";
 import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
 import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd } from "@/lib/onboard";
-import { spotPrice } from "@/lib/protocol";
+import { allOffers, spotPrice } from "@/lib/protocol";
+import { PayoffChart } from "@/components/PayoffChart";
 import { useWallet } from "@/lib/wallet";
-import { FixtureBadge, PRODUCTS } from "@/lib/products";
+import { FixtureBadge, Ingot, PRODUCTS, useProduct } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
 type Path = "stellar" | "ethereum";
@@ -34,57 +35,98 @@ export default function Home() {
     localStorage.setItem(PATH_KEY, p);
   }
 
+  const { product: P, setProduct } = useProduct();
+  const offers = useAsync(allOffers, [], 60_000);
+  const spot = prices.data?.find((x) => x.p.id === P.id)?.d?.price ?? null;
+  // The example reads the newest live offer, so it shows a price someone can actually pay now.
+  const offer =
+    (offers.data ?? [])
+      .toReversed()
+      .find((o) => o.instrument === P.id && o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 && o.qty_filled < o.qty_total && !o.designated_buyer) ?? null;
+  const qty = spot ? (EXAMPLE * S7) / spot : 0n;
+
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <section className="text-center">
-        <h1 className="text-3xl font-semibold leading-tight text-white sm:text-4xl">
-          Buy gold, silver or a euro fund. <span className="text-ice">Stay protected if the price falls.</span>
-        </h1>
-        <p className="mx-auto mt-3 max-w-xl text-mute">
-          One step buys a tokenized real-world asset and protection that pays you if its price drops. If anything fails, nothing happens. Testnet
-          only: the tokens have no value.
-        </p>
-        <p className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-mute">
-          {(prices.data ?? PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
-            <span key={p.id} title={`${p.source}${p.fixture ? " (FIXTURE: set by the deployer, not market data)" : ""}`}>
-              {p.name}: <span className="font-mono text-white">{d ? `$${fpx(d.price)}` : prices.loading ? "…" : "no live price"}</span>
-              {p.fixture && (
-                <>
-                  {" "}
-                  <FixtureBadge />
-                </>
-              )}
-            </span>
-          ))}
-        </p>
+    <div className="space-y-14 sm:space-y-20">
+      <section className="grid items-center gap-9 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
+        <div>
+          <h1 className="display text-[2.7rem] leading-[1.02] text-fg sm:text-7xl">Own gold. Soften the fall.</h1>
+          <p className="mt-5 max-w-md text-lg text-mute">
+            Buy gold, silver or a euro fund and, in the same transaction, protection that pays you if the price drops. Either both go through or
+            nothing does.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/protected" className={`${primary} border border-accent !px-5 !py-3 !text-base`}>
+              Buy with protection
+            </Link>
+            <a href="#start" className={`${secondary} !px-5 !py-3 !text-base`}>
+              Set up a wallet
+            </a>
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-well p-1" role="radiogroup" aria-label="Example asset">
+            {(prices.data ?? PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
+              <button
+                key={p.id}
+                role="radio"
+                aria-checked={p.id === P.id}
+                onClick={() => setProduct(p.id)}
+                title={`${p.source}${p.fixture ? " (FIXTURE: set by the deployer, not market data)" : ""}`}
+                className={`rounded-md px-2 py-2 text-left sm:px-3 ${p.id === P.id ? "bg-field" : "hover:bg-panel"}`}
+              >
+                <span className="flex items-center text-sm font-medium text-fg">
+                  <Ingot color={p.tint} className="mr-1.5 h-2.5 w-4" />
+                  {p.name}
+                </span>
+                <span className="mt-0.5 block text-sm tabular-nums text-mute">
+                  {d ? `$${fpx(d.price)}` : prices.loading ? "…" : "no live price"}
+                  {p.fixture && <FixtureBadge />}
+                </span>
+              </button>
+            ))}
+          </div>
+          {spot && offer ? (
+            <PayoffChart
+              key={P.id}
+              demo
+              mode="protected"
+              product={P}
+              payoff={offer.payoff}
+              qty={qty}
+              premium={(qty * offer.premium_per_unit + S7 - 1n) / S7}
+              entry={spot}
+              spot={spot}
+              when={day(offer.expiry)}
+              note="Example: 1,000 TESTUSD at today's price and the current offer, before swap fees."
+            />
+          ) : (
+            <div className="grid h-[27rem] place-items-center rounded-xl bg-slab p-6 text-center text-slab-mute">
+              {prices.loading || offers.loading ? "Reading live prices from Stellar…" : `No live ${P.noun} price or protection offer right now. Try another asset.`}
+            </div>
+          )}
+        </div>
       </section>
 
-      <section className="rounded-2xl border border-line bg-panel p-5 sm:p-6">
-        <div className="text-center text-sm font-medium text-white">How do you want to start?</div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Choice
-            active={path === "stellar"}
-            onClick={() => choose("stellar")}
-            title="With a Stellar wallet"
-            text="Freighter, xBull, LOBSTR, Albedo…"
-          />
+      <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
+        <h2 className="display text-2xl text-fg">How do you want to start?</h2>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo…" />
           <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="MetaMask on Arbitrum Sepolia" />
         </div>
         {path === "stellar" && <StellarGuide />}
         {path === "ethereum" && <EthereumGuide />}
       </section>
 
-      <p className="text-center text-sm text-mute">
-        Already set up? Go to{" "}
-        <Link href="/protected" className="text-ice hover:underline">
-          Buy
-        </Link>{" "}
-        or{" "}
-        <Link href="/portfolio" className="text-ice hover:underline">
-          Portfolio
-        </Link>
-        . Curious how it works?{" "}
-        <Link href="/system" className="text-ice hover:underline">
+      <section className="grid gap-8 sm:grid-cols-3 sm:gap-10">
+        <Fact title="Who pays you?" text="The seller of the protection. They lock the full maximum payout before you buy, so it is there at expiry." />
+        <Fact title="What does it cost?" text="One premium, paid when you buy. If the price rises you keep the gain and lose only the premium." />
+        <Fact title="Where does it stop?" text="Each offer covers a range. Below its lower price, losses grow again. The chart shows exactly where." />
+      </section>
+
+      <p className="text-sm text-mute">
+        Want to check it yourself? Every contract, price feed and test transaction is listed in{" "}
+        <Link href="/system" className="font-medium text-accent hover:underline">
           System &amp; evidence
         </Link>
         .
@@ -93,13 +135,26 @@ export default function Home() {
   );
 }
 
+const S7 = 10_000_000n;
+const EXAMPLE = 1000n * S7; // TESTUSD spent in the hero example
+const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+function Fact({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="border-t-2 border-fg pt-4">
+      <h2 className="display text-lg text-fg">{title}</h2>
+      <p className="mt-1.5 text-base text-mute">{text}</p>
+    </div>
+  );
+}
+
 function Choice({ active, onClick, title, text }: { active: boolean; onClick: () => void; title: string; text: string }) {
   return (
     <button
       onClick={onClick}
-      className={`rounded-xl border p-4 text-left transition ${active ? "border-ice bg-ice/10" : "border-line hover:border-ice/50"}`}
+      className={`rounded-lg border-2 bg-field p-4 text-left transition-colors ${active ? "border-accent" : "border-transparent hover:border-line"}`}
     >
-      <div className="font-medium text-white">{title}</div>
+      <div className="font-medium text-fg">{title}</div>
       <div className="mt-0.5 text-sm text-mute">{text}</div>
     </button>
   );
@@ -113,27 +168,27 @@ function Guide({ steps, err, done }: { steps: StepDef[]; err: string | null; don
     <div className="mt-6">
       <div className="flex gap-1.5">
         {steps.map((s, k) => (
-          <div key={k} title={s.title} className={`h-1.5 flex-1 rounded-full ${s.done ? "bg-emerald-400" : k === i ? "bg-ice" : "bg-line"}`} />
+          <div key={k} title={s.title} className={`h-1.5 flex-1 rounded-full ${s.done ? "bg-ok" : k === i ? "bg-fg" : "bg-line"}`} />
         ))}
       </div>
       {cur ? (
         <div className="mt-5 text-center">
-          <div className="text-xs uppercase tracking-wider text-mute">
+          <div className="text-sm text-mute">
             Step {i + 1} of {steps.length}
           </div>
-          <div className="mt-1 text-lg font-medium text-white">{cur.title}</div>
+          <div className="mt-1 text-lg font-medium text-fg">{cur.title}</div>
           <p className="mx-auto mt-1 max-w-lg text-sm text-mute">{cur.text}</p>
           {cur.action && <div className="mt-4 flex flex-wrap justify-center gap-2">{cur.action}</div>}
         </div>
       ) : (
         <div className="mt-5 text-center">{done}</div>
       )}
-      {err && <p className="mt-3 text-center text-sm text-rose-300">{err}</p>}
+      {err && <p className="mt-3 text-center text-sm text-bad">{err}</p>}
       <details className="mt-5 text-sm">
-        <summary className="cursor-pointer text-center text-mute hover:text-ice">All steps</summary>
+        <summary className="cursor-pointer text-center text-mute hover:text-accent">All steps</summary>
         <ol className="mx-auto mt-3 max-w-md space-y-1.5">
           {steps.map((s, k) => (
-            <li key={k} className={`flex items-center gap-2 ${s.done ? "text-emerald-300" : k === i ? "text-white" : "text-mute"}`}>
+            <li key={k} className={`flex items-center gap-2 ${s.done ? "text-ok" : k === i ? "text-fg" : "text-mute"}`}>
               <span className="w-5 text-center">{s.done ? "✓" : k + 1}</span>
               {s.title}
             </li>
@@ -167,7 +222,7 @@ function useStep(refresh: () => Promise<unknown>) {
 function LastTx({ tx }: { tx: { hash: string; evm: boolean } | null }) {
   if (!tx) return null;
   return (
-    <p className="mt-2 text-center text-xs text-emerald-300">
+    <p className="mt-2 text-center text-xs text-ok">
       Done ·{" "}
       {tx.evm ? (
         <a className="underline" href={`${ARB_SEPOLIA.explorer}/tx/${tx.hash}`} target="_blank" rel="noreferrer">
@@ -180,8 +235,8 @@ function LastTx({ tx }: { tx: { hash: string; evm: boolean } | null }) {
   );
 }
 
-const primary = "rounded-md bg-ice px-4 py-2 text-sm font-medium text-ink hover:bg-white";
-const secondary = "rounded-md border border-line px-4 py-2 text-sm text-ice hover:border-ice/60";
+const primary = "rounded-md bg-accent px-4 py-2 text-sm font-semibold text-paper hover:bg-accent-deep";
+const secondary = "rounded-md border border-fg/25 px-4 py-2 text-sm font-semibold text-fg hover:border-fg";
 
 function StellarGuide() {
   const w = useWallet();
@@ -240,7 +295,7 @@ function StellarGuide() {
         err={err}
         done={
           <>
-            <div className="text-lg font-medium text-white">You are ready</div>
+            <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
               You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose an amount and a protection level.
             </p>
@@ -382,7 +437,7 @@ function EthereumGuide() {
         err={err ?? ev.error}
         done={
           <>
-            <div className="text-lg font-medium text-white">You are ready</div>
+            <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
               You have {f7(usd)} TESTUSD on Arbitrum Sepolia. Send an order: MetaMask asks for two confirmations, and it completes on Stellar in a
               few minutes.

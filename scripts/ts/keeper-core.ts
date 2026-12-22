@@ -70,26 +70,28 @@ export class Keeper {
    * enough unsold capacity for its protection quantity. If none fits, `why`
    * says what is missing (no such offer, or how much capacity is left).
    */
-  async matchingOffer(kind: unknown[]): Promise<{ id: bigint | null; why: string }> {
-    const terms = kind[1] as { payoff: unknown[]; expiry_min: bigint; expiry_max: bigint; protect_qty: bigint };
+  async matchingOffer(instrument: string, kind: unknown[]): Promise<{ id: bigint | null; why: string }> {
+    const terms = kind[1] as { payoff: unknown[]; expiry_min: bigint; expiry_max: bigint; protect_qty: bigint; max_premium: bigint };
     const need = BigInt(terms.protect_qty);
     const [nOffers] = (await this.sim(d.options_market, "counts", [])).value as [bigint, bigint];
     const short: string[] = [];
     const now = BigInt(Math.floor(Date.now() / 1000));
     for (let id = BigInt(nOffers); id >= 1n; id--) {
       const o = (await this.sim(d.options_market, "offer", [u64(id)])).value as {
-        status: string[]; payoff: unknown[]; expiry: bigint; valid_until: bigint; qty_total: bigint; qty_filled: bigint;
+        status: string[]; instrument: string; payoff: unknown[]; expiry: bigint; valid_until: bigint; qty_total: bigint; qty_filled: bigint;
+        premium_per_unit: bigint; unit_scale: bigint;
       };
-      if (json(o.payoff) !== json(terms.payoff) || o.expiry < terms.expiry_min || o.expiry > terms.expiry_max) continue;
+      if (o.instrument !== instrument || json(o.payoff) !== json(terms.payoff) || o.expiry < terms.expiry_min || o.expiry > terms.expiry_max) continue;
       const left = BigInt(o.qty_total) - BigInt(o.qty_filled);
       if (o.status[0] !== "Open" || BigInt(o.valid_until) <= now) short.push(`#${id} ${o.status[0] === "Open" ? "expired" : o.status[0].toLowerCase()}`);
       else if (left < need) short.push(`#${id} has ${oz(left)} oz left`);
+      else if ((need * BigInt(o.premium_per_unit) + BigInt(o.unit_scale) - 1n) / BigInt(o.unit_scale) > BigInt(terms.max_premium)) short.push(`#${id} costs more than the order's premium limit`);
       else return { id, why: "" };
     }
     return {
       id: null,
       why: short.length
-        ? `protection offers with these terms are short of capacity (${short.join(", ")}; needs ${oz(need)} oz): a writer must open a new offer`
+        ? `protection offers with these terms cannot fill it (${short.join(", ")}; needs ${oz(need)} oz): a writer must open a new offer`
         : "no protection offer with these terms exists: a writer must open one",
     };
   }
@@ -115,7 +117,7 @@ export class Keeper {
 
     let [ack, engineOrder] = await this.ackStatus(orderHex);
     if (ack === ACK.FUNDED) {
-      const order = (await this.sim(d.order_engine, "order", [u64(engineOrder)])).value as { status: string[]; kind: unknown[]; deadline: bigint };
+      const order = (await this.sim(d.order_engine, "order", [u64(engineOrder)])).value as { status: string[]; instrument: string; kind: unknown[]; deadline: bigint };
       // 60 s margin: the ledger clock trails wall time, and expire() rejects until the ledger passes the deadline
       if (now > BigInt(order.deadline) + 60n) {
         const e = await this.send(d.order_engine, "expire", [u64(engineOrder)]);
@@ -123,7 +125,7 @@ export class Keeper {
       } else {
         // a spot buy (kind "Buy") needs no protection offer; a Protected order needs a matching one
         const protectedOrder = order.kind[0] === "Protected";
-        const m = !protectedOrder ? { id: 0n, why: "" } : offerArg !== undefined ? { id: offerArg, why: "" } : await this.matchingOffer(order.kind);
+        const m = !protectedOrder ? { id: 0n, why: "" } : offerArg !== undefined ? { id: offerArg, why: "" } : await this.matchingOffer(order.instrument, order.kind);
         const offerId = m.id;
         const offerArgVal = protectedOrder ? u64(offerId ?? 0n) : xdr.ScVal.scvVoid(); // Option<u64>
         if (offerId === null) {
