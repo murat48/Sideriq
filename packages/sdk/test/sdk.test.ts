@@ -65,3 +65,15 @@ test("encodeOrder reproduces the shared EVM/Rust vector", async () => {
   });
   assert.equal(Buffer.from(out).toString("hex"), hex);
 });
+
+test("EVM account EIP-712 digest matches the Rust contract / ethers vector", async () => {
+  const { evmAuthDigest, evmAuthTypedData, evmOwnerBytes } = await import("../src/evm.ts");
+  const payload = Uint8Array.from({ length: 32 }, (_, i) => i);
+  const account = "CD2B4G224XACK3BGK7XP4W2I35M6JWDNJQV7NWM5BUZVQXD5SXFQ2MMC";
+  const d = Buffer.from(evmAuthDigest(payload, account)).toString("hex");
+  assert.equal(d, "a61a959712e04c200360c5c5c85f042f853f66afa057225fb96f4e9b393ca335");
+  const td = JSON.parse(evmAuthTypedData(payload, account));
+  assert.equal(td.primaryType, "StellarAuthorization");
+  assert.equal(td.message.account, account);
+  assert.equal(evmOwnerBytes("0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A").length, 20);
+});

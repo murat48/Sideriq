@@ -1,12 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Addr, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D, VENUES } from "@/lib/config";
-import { f7, rel, safeP7, variant } from "@/lib/format";
+import { f7, fpx, rel, safeP7, variant } from "@/lib/format";
 import { allOrders, ammQuote, spotPrice } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
+import { ProductPicker, productByToken, useProduct } from "@/lib/products";
 
 const S7 = 10_000_000n;
 
@@ -14,27 +15,39 @@ export default function Trade() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
+  const { product: P } = useProduct();
+  // The TEST AMM is a single TESTUSD/TGOLD pool; Soroswap and Aquarius serve every product.
+  const venues = VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm");
   const [side, setSide] = useState<"Buy" | "Sell" | "StopLoss">("Buy");
   const [type, setType] = useState<"market" | "limit">("market");
   const [amount, setAmount] = useState("500");
   const [limit, setLimit] = useState("4000");
   const [slip, setSlip] = useState("1.0");
   const [ttl, setTtl] = useState("60");
-  const [venue, setVenue] = useState<string>(VENUES[0]?.adapter ?? D.test_amm);
-  const venueName = VENUES.find((v) => v.adapter === venue)?.name ?? "venue";
+  const [venueSel, setVenue] = useState<string>(VENUES[0]?.adapter ?? D.test_amm);
+  const venue = venues.some((v) => v.adapter === venueSel) ? venueSel : (venues[0]?.adapter ?? venueSel);
+  const venueName = venues.find((v) => v.adapter === venue)?.name ?? "venue";
 
   const amt = safeP7(amount);
   const lim = safeP7(limit);
-  const tokenIn = side === "Buy" ? D.testusd : D.tgold;
-  const tokenOut = side === "Buy" ? D.tgold : D.testusd;
+  const tokenIn = side === "Buy" ? D.testusd : P.token;
+  const tokenOut = side === "Buy" ? P.token : D.testusd;
 
   const q = useAsync(async () => {
-    const ref = await spotPrice("TGOLD").catch(() => null);
+    const ref = await spotPrice(P.id).catch(() => null);
     const out = amt && amt > 0n ? await ammQuote(tokenIn, tokenOut, amt, venue).catch(() => null) : null;
     return { ref, out };
-  }, [amount, side, venue], 20_000);
+  }, [amount, side, venue, P.id], 20_000);
 
-  const bal = useAsync(async () => (w.actor ? { usd: await balance(D.testusd, w.actor), gold: await balance(D.tgold, w.actor) } : null), [w.actor]);
+  const bal = useAsync(async () => (w.actor ? { usd: await balance(D.testusd, w.actor), gold: await balance(P.token, w.actor) } : null), [w.actor, P.id]);
+  // When the product changes, start the limit near its reference price (5% above for a buy, 5% below otherwise).
+  const refPx = q.data?.ref?.price ?? null;
+  const [limitFor, setLimitFor] = useState("");
+  useEffect(() => {
+    if (!refPx || limitFor === P.id + side) return;
+    setLimitFor(P.id + side);
+    setLimit(fpx((refPx * (side === "Buy" ? 105n : 95n)) / 100n).replace(/,/g, ""));
+  }, [refPx, P.id, side, limitFor]);
   const orders = useAsync(allOrders, [], 20_000);
 
   const out = q.data?.out ?? null;
@@ -47,7 +60,7 @@ export default function Trade() {
     const deadline = BigInt(Math.floor(Date.now() / 1000) + Number(ttl) * 60);
     const kind = enumVal(side, i128(amt), i128(lim), i128(type === "market" ? minOut : 1n));
     const r = await tx.run(async (st) => {
-      const created = await act(D.order_engine, "create_order", [addr(w.actor!), addr(w.actor!), sym("TGOLD"), kind, u64(deadline)], (m) => st("Escrow: " + m));
+      const created = await act(D.order_engine, "create_order", [addr(w.actor!), addr(w.actor!), sym(P.id), kind, u64(deadline)], (m) => st("Escrow: " + m));
       if (type === "limit" || side === "StopLoss") return created;
       return act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(venue), none()], (m) => st("Execute: " + m), false);
     });
@@ -61,13 +74,15 @@ export default function Trade() {
   const cancel = (id: bigint) => tx.run((st) => act(D.order_engine, "cancel", [addr(w.actor!), u64(id)], st)).then(() => (orders.refresh(), bal.refresh()));
 
   const mine = (orders.data ?? []).filter((o) => o.owner === w.actor).reverse();
+  const sym_ = (token: string) => (token === D.testusd ? "TESTUSD" : (productByToken(token)?.id ?? "?"));
 
   return (
     <>
       <PageHeader
         title="Spot trading"
-        sub="Buy or sell TGOLD without protection, now or at a price you set. Stop-loss orders trigger on the Reflector gold price. Funds stay in the order engine until the order executes or you cancel it."
+        sub={`Buy or sell ${P.id} without protection, now or at a price you set. Stop-loss orders trigger on the ${P.source} reference price${P.fixture ? " (a FIXTURE, not market data)" : ""}. Funds stay in the order engine until the order executes or you cancel it.`}
       />
+      <ProductPicker className="mb-4" />
       <div className="grid gap-4 lg:grid-cols-5">
         <Card title="New order" className="lg:col-span-2" right={<Badge tone="fixture">{venueName} · test liquidity</Badge>}>
           <div className="mb-4 grid grid-cols-3 gap-1 rounded-md border border-line p-1">
@@ -78,9 +93,9 @@ export default function Trade() {
             ))}
           </div>
           <div className="space-y-3">
-            <Field label="Spot venue" hint={VENUES.find((v) => v.adapter === venue)?.note}>
+            <Field label="Spot venue" hint={venues.find((v) => v.adapter === venue)?.note}>
               <Select value={venue} onChange={(e) => setVenue(e.target.value)}>
-                {VENUES.map((v) => (
+                {venues.map((v) => (
                   <option key={v.key} value={v.adapter}>
                     {v.name}
                   </option>
@@ -95,12 +110,12 @@ export default function Trade() {
                 </Select>
               </Field>
             )}
-            <Field label={side === "Buy" ? "Spend (TESTUSD)" : "Sell (TGOLD)"} hint={bal.data ? `Balance: ${f7(bal.data.usd)} TESTUSD · ${f7(bal.data.gold, 4)} TGOLD` : undefined}>
+            <Field label={side === "Buy" ? "Spend (TESTUSD)" : `Sell (${P.id})`} hint={bal.data ? `Balance: ${f7(bal.data.usd)} TESTUSD · ${f7(bal.data.gold, P.qtyDp)} ${P.id}` : undefined}>
               <Input value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
             <Field
-              label={side === "Buy" ? "Max price per TGOLD" : side === "Sell" ? "Min price per TGOLD" : "Trigger: sell when reference ≤"}
-              hint={side === "StopLoss" ? "A trigger, not a guaranteed exit price. Your min-out still applies." : "Effective execution price, TESTUSD per 1 TGOLD"}
+              label={side === "Buy" ? `Max price per ${P.id}` : side === "Sell" ? `Min price per ${P.id}` : "Trigger: sell when reference ≤"}
+              hint={side === "StopLoss" ? "A trigger, not a guaranteed exit price. Your min-out still applies." : `Effective execution price, TESTUSD per 1 ${P.id}`}
             >
               <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
             </Field>
@@ -114,12 +129,12 @@ export default function Trade() {
             </Field>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Stat label="Quote out" value={out !== null ? f7(out, side === "Buy" ? 4 : 2) : "—"} sub={side === "Buy" ? "TGOLD" : "TESTUSD"} />
-            <Stat label="Effective price" value={execPrice ? f7(execPrice) : "—"} sub={q.data?.ref ? `oracle ref ${f7(q.data.ref.price)}` : "oracle ref unavailable (stale?)"} />
+            <Stat label="Quote out" value={out !== null ? f7(out, side === "Buy" ? P.qtyDp : 2) : "—"} sub={side === "Buy" ? P.id : "TESTUSD"} />
+            <Stat label="Effective price" value={execPrice ? fpx(execPrice) : "—"} sub={q.data?.ref ? `oracle ref ${fpx(q.data.ref.price)}` : "oracle ref unavailable (stale?)"} />
           </div>
           <div className="mt-4 flex items-center gap-3">
-            <Button onClick={w.address ? submit : w.connect} disabled={w.address ? !w.actor || !amt || !lim || tx.busy : w.connecting}>
-              {!w.address ? "Connect wallet" : side === "StopLoss" ? "Place stop-loss" : type === "market" ? `${side} now` : "Place limit order"}
+            <Button onClick={w.canAct ? submit : w.connect} disabled={w.canAct ? !w.actor || !amt || !lim || tx.busy : w.connecting}>
+              {!w.canAct ? "Connect wallet" : side === "StopLoss" ? "Place stop-loss" : type === "market" ? `${side} now` : "Place limit order"}
             </Button>
             {w.actAs === "smart" && <Badge tone="ok">ML-DSA signed</Badge>}
           </div>
@@ -152,7 +167,7 @@ export default function Trade() {
                       {o.remote_ref && <Badge tone="testnet">remote</Badge>}
                     </td>
                     <td className="num">
-                      {f7(o.escrow_amount, 4)} {o.escrow_token === D.testusd ? "TESTUSD" : "TGOLD"}
+                      {f7(o.escrow_amount, 4)} {sym_(o.escrow_token)}
                     </td>
                     <td>
                       <Badge tone={o.status[0] === "Executed" ? "ok" : o.status[0] === "Open" ? "testnet" : "mute"}>{o.status[0]}</Badge>
@@ -179,8 +194,8 @@ export default function Trade() {
             </table>
           )}
           <p className="mt-4 text-xs text-mute">
-            Execution goes through allow-listed swap adapters only: Soroswap and Aquarius (their public testnet routers, with TESTUSD/TGOLD pools seeded by
-            the deployer) and the SIDERIQ TEST AMM (<Addr a={D.test_amm} />). The engine checks balance deltas, so an adapter that lies about its output reverts the whole order.
+            Execution goes through allow-listed swap adapters only: Soroswap and Aquarius (their public testnet routers, with TESTUSD/TGOLD, TESTUSD/TSILVER and TESTUSD/TEUR pools
+            seeded by the deployer) and the SIDERIQ TEST AMM (<Addr a={D.test_amm} />, TGOLD only). The engine checks balance deltas, so an adapter that lies about its output reverts the whole order.
           </p>
         </Card>
       </div>

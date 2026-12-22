@@ -1,0 +1,129 @@
+"use client";
+/**
+ * The RWA test instruments the app trades. All are AssetClass::Rwa test tokens
+ * with no value, listed in the registry by scripts/deploy-testnet.sh (TGOLD) and
+ * scripts/add-instruments-v3.sh (TSILVER, TEUR). TSILVER's price is the gold-api.com
+ * XAG/USD market price posted on chain by scripts/ts/price-relay.ts (see README). Only deployed ones are shown.
+ */
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { D } from "./config";
+
+export interface Product {
+  id: string; // registry instrument id = token symbol
+  token: string; // SAC
+  asset: string; // CODE:ISSUER
+  name: string; // "Gold"
+  noun: string; // "gold", used in sentences
+  unit: string; // what 1 token tracks: "oz", "EUR"
+  qtyDp: number; // decimals shown for quantities
+  fixture: boolean; // price comes from a FIXTURE oracle (deployer-set), not market data
+  source: string;
+  blurb: string;
+}
+
+const ALL: Product[] = [
+  {
+    id: "TGOLD",
+    token: D.tgold,
+    asset: D.tgold_asset,
+    name: "Gold",
+    noun: "gold",
+    unit: "oz",
+    qtyDp: 4,
+    fixture: false,
+    source: "Reflector XAU/USD",
+    blurb: "1 TGOLD tracks 1 troy ounce of gold (test token, no backing).",
+  },
+  {
+    id: "TSILVER",
+    token: D.tsilver,
+    asset: D.tsilver_asset,
+    name: "Silver",
+    noun: "silver",
+    unit: "oz",
+    qtyDp: 3,
+    fixture: false,
+    source: "gold-api.com XAG/USD",
+    blurb: "1 TSILVER tracks 1 troy ounce of silver (test token, no backing).",
+  },
+  {
+    id: "TEUR",
+    token: D.teur,
+    asset: D.teur_asset,
+    name: "Euro fund",
+    noun: "the euro fund",
+    unit: "EUR",
+    qtyDp: 2,
+    fixture: false,
+    source: "Reflector EUR/USD",
+    blurb: "1 TEUR tracks 1 euro, like a euro money-market fund share (test token, not a fund share, no yield).",
+  },
+];
+
+export const PRODUCTS = ALL.filter((p) => !!p.token && !!p.asset);
+export const productById = (id: string) => PRODUCTS.find((p) => p.id === id);
+export const productByToken = (token: string) => PRODUCTS.find((p) => p.token === token);
+
+const KEY = "sideriq.product";
+const Ctx = createContext<{ product: Product; setProduct(id: string): void } | null>(null);
+
+/** The product picked on any page is remembered and shared by all pages. */
+export function ProductProvider({ children }: { children: ReactNode }) {
+  const [id, setId] = useState(PRODUCTS[0].id);
+  useEffect(() => {
+    const saved = localStorage.getItem(KEY);
+    if (saved && productById(saved)) setId(saved);
+  }, []);
+  const setProduct = useCallback((next: string) => {
+    if (!productById(next)) return;
+    setId(next);
+    localStorage.setItem(KEY, next);
+  }, []);
+  return <Ctx.Provider value={{ product: productById(id) ?? PRODUCTS[0], setProduct }}>{children}</Ctx.Provider>;
+}
+
+export function useProduct() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useProduct outside ProductProvider");
+  return c;
+}
+
+/** Segmented product picker. */
+export function ProductPicker({ className = "" }: { className?: string }) {
+  const { product, setProduct } = useProduct();
+  if (PRODUCTS.length < 2) return null;
+  return (
+    <div className={`inline-flex flex-wrap gap-1 rounded-lg border border-line p-1 ${className}`} role="radiogroup" aria-label="Product">
+      {PRODUCTS.map((p) => (
+        <button
+          key={p.id}
+          role="radio"
+          aria-checked={p.id === product.id}
+          onClick={() => setProduct(p.id)}
+          title={p.blurb}
+          className={`rounded-md px-3 py-1 text-sm ${p.id === product.id ? "bg-ice/15 text-ice" : "text-mute hover:text-white"}`}
+        >
+          {p.name}
+          {p.fixture && (
+            <>
+              {" "}
+              <FixtureBadge />
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Marks a price that is a FIXTURE (set by the SIDERIQ deployer key for testing), not market data. */
+export function FixtureBadge() {
+  return (
+    <span
+      title="Test price set by the SIDERIQ deployer, not market data."
+      className="ml-1 inline-block rounded border border-amber-300/50 px-1 align-middle text-[10px] font-medium leading-4 tracking-wide text-amber-300"
+    >
+      FIXTURE PRICE
+    </span>
+  );
+}

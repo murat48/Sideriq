@@ -4,7 +4,8 @@
 #   * a dedicated Stellar CLI identity `sideriq-faucet` (never the issuer), so
 #     a leaked faucet key can only give away the faucet's own test balance;
 #   * friendbot XLM, a TESTUSD trustline, and FAUCET_FUND TESTUSD (default
-#     100 000) sent from sideriq-deployer;
+#     100 000) sent from FAUCET_SOURCE (default sideriq-usd-issuer, which
+#     issues the TEST asset, so the deployer's own balance is left alone);
 #   * FAUCET_SECRET written to apps/web/.env.local (gitignored, server-only:
 #     read by app/api/faucet/route.ts, never exposed as NEXT_PUBLIC_*).
 #
@@ -14,6 +15,7 @@ cd "$(dirname "$0")/.."
 
 NET=testnet
 FUND="${FAUCET_FUND:-100000}"
+SOURCE="${FAUCET_SOURCE:-sideriq-usd-issuer}"
 ASSET=$(python3 -I -c "import json;print(json.load(open('deployments/testnet.json'))['testusd_asset'])")
 ENV_FILE=apps/web/.env.local
 
@@ -27,8 +29,8 @@ echo "• faucet account $FAUCET"
 echo "• TESTUSD trustline"
 stellar tx new change-trust --network "$NET" --source sideriq-faucet --line "$ASSET" >/dev/null
 
-echo "• sending $FUND TESTUSD from sideriq-deployer"
-stellar tx new payment --network "$NET" --source sideriq-deployer --destination "$FAUCET" \
+echo "• sending $FUND TESTUSD from $SOURCE"
+stellar tx new payment --network "$NET" --source "$SOURCE" --destination "$FAUCET" \
   --asset "$ASSET" --amount "$(python3 -I -c "print(int(float('$FUND') * 10**7))")" >/dev/null
 
 touch "$ENV_FILE"

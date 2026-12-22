@@ -4,7 +4,9 @@
  * signature, no fee). Writes are signed by the connected wallet (Stellar Wallets Kit);
  * when an ML-DSA smart account is the acting party, its authorization entries
  * are additionally signed in-browser with ML-DSA-65 (the secret key never
- * leaves this tab).
+ * leaves this tab). When an EVM account acts, its entries are signed with
+ * EIP-712 in MetaMask and a local fee key (testnet XLM only, no authority)
+ * pays and signs the envelope.
  */
 import { Buffer } from "buffer";
 import {
@@ -16,9 +18,10 @@ import {
   nativeToScVal,
   rpc,
   scValToNative,
+  StrKey,
   xdr,
 } from "@stellar/stellar-sdk";
-import { signSmartAccountEntries } from "@sideriq/sdk";
+import { signEvmAccountEntries, signSmartAccountEntries, type TypedDataSigner } from "@sideriq/sdk";
 import { D, PASSPHRASE, RPC_URL } from "./config";
 
 if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).Buffer) {
@@ -49,7 +52,7 @@ export async function read<T = unknown>(contract: string, method: string, args: 
     .setTimeout(30)
     .build();
   const sim = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, contract));
+  if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, contract, undefined, sim.events));
   const rv = sim.result?.retval;
   return (rv ? scValToNative(rv) : undefined) as T;
 }
@@ -74,6 +77,12 @@ export interface SmartSigner {
   secretKey: Uint8Array;
 }
 
+/** A SIDERIQ EVM account (C-address) whose authorizations are EIP-712 signatures from MetaMask. */
+export interface EvmSigner {
+  account: string;
+  signTypedData: TypedDataSigner;
+}
+
 export interface WriteResult {
   hash: string;
   value: unknown;
@@ -87,6 +96,7 @@ export async function invoke(opts: {
   method: string;
   args: xdr.ScVal[];
   smart?: SmartSigner;
+  evm?: EvmSigner;
   onStatus?: (s: string) => void;
 }): Promise<WriteResult> {
   const op = (auth: xdr.SorobanAuthorizationEntry[] = []) =>
@@ -99,6 +109,7 @@ export async function submit(opts: {
   sign: Signer;
   op: (auth?: xdr.SorobanAuthorizationEntry[]) => xdr.Operation;
   smart?: SmartSigner;
+  evm?: EvmSigner;
   onStatus?: (s: string) => void;
   contract?: string;
 }): Promise<WriteResult> {
@@ -113,7 +124,7 @@ export async function submit(opts: {
   status("Simulating…");
   let tx = await build();
   let sim = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract));
+  if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, undefined, sim.events));
 
   if (opts.smart) {
     status("Signing authorization with ML-DSA-65…");
@@ -123,11 +134,22 @@ export async function submit(opts: {
     tx = await build(signed);
     status("Re-simulating with ML-DSA signature…");
     sim = await server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract));
+    if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, { kind: "smart", account: opts.smart.account }, sim.events));
+  }
+
+  if (opts.evm) {
+    status("Confirm in MetaMask: authorize this action for your Stellar account…");
+    const latest = (await server.getLatestLedger()).sequence;
+    const entries = sim.result?.auth ?? [];
+    const signed = await signEvmAccountEntries(entries, opts.evm.account, opts.evm.signTypedData, PASSPHRASE, latest + 60);
+    tx = await build(signed);
+    status("Re-simulating with your MetaMask signature…");
+    sim = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, { kind: "evm", account: opts.evm.account }, sim.events));
   }
 
   const prepared = rpc.assembleTransaction(tx, sim).build();
-  status("Waiting for wallet signature…");
+  status(opts.evm ? "Submitting…" : "Waiting for wallet signature…");
   const signedXdr = await opts.sign(prepared.toXDR());
   const signedTx = TransactionBuilder.fromXDR(signedXdr, PASSPHRASE);
   status("Submitting…");
@@ -162,16 +184,56 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
     10: "InsufficientQuorum (oracle guard)", 11: "Disagreement (oracle deviation guard)", 12: "InvalidPrice", 13: "Overflow", 14: "Disabled",
   },
   smart: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs NoRecoveryKey RecoveryNotAllowed NoPending TooEarly BadDelay"),
+  evm: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs BadSignature WrongSigner"),
+};
+for (const k of ["aquarius_adapter", "soroswap_adapter"])
+  if (D[k]) CONTRACT_ERRORS[D[k]] = { ...names("BadAmount BadToken Slippage DeliveryMismatch NoPool"), 3: "Slippage (the price moved; try again)" };
+// Stellar Asset Contract (TESTUSD, TGOLD) errors.
+const SAC_ERRORS = {
+  ...names("InternalError OperationNotSupported AlreadyInitialized Unauthorized Authentication AccountMissing AccountIsNotClassic NegativeAmount Allowance"),
+  10: "insufficient balance",
+  11: "balance deauthorized",
+  12: "overflow",
+  13: "missing trustline (add the asset to the account first)",
+};
+for (const k of ["testusd", "tgold", "tsilver", "teur"]) if (D[k]) CONTRACT_ERRORS[D[k]] = SAC_ERRORS;
+if (D.test_amm) CONTRACT_ERRORS[D.test_amm] = { ...names("BadToken BadAmount Slippage NoLiquidity Overflow"), 3: "Slippage (the price moved; try again)" };
+
+/** The contract that first raised the error, from the simulation's diagnostic events (oldest first). */
+type SimEvents = { event: { contractId?: unknown; body?: { v0?: { topics?: { symbol?: string }[] } } } }[];
+function errorOrigin(events?: unknown): string | undefined {
+  for (const ev of (events as SimEvents | undefined) ?? []) {
+    const e = ev?.event;
+    if (e?.body?.v0?.topics?.[0]?.symbol !== "error" || !e.contractId) continue;
+    const id = e.contractId;
+    if (typeof id === "string") return id;
+    if (id instanceof Uint8Array) return StrKey.encodeContract(Buffer.from(id));
+  }
+  return undefined;
+}
+
+/** What an account-policy error means for the user. */
+const POLICY_TEXT: Record<string, string> = {
+  CallNotAllowed: "this account's policy does not allow this action",
+  RecipientNotAllowed: "this account's policy does not allow paying that recipient",
+  OverTxLimit: "over this account's per-transaction spending limit",
+  OverDailyLimit: "over this account's daily spending limit",
+  BadSignature: "the signature could not be verified",
+  WrongSigner: "signed by a different key than this account's owner",
 };
 
 /** Turn a host error string into something a user can act on. */
-export function cleanError(e: string, contract?: string): string {
+export function cleanError(e: string, contract?: string, auth?: { kind: "evm" | "smart"; account: string }, events?: unknown): string {
   const m = e.match(/Error\((Contract|Auth|Budget|Storage|Value|WasmVm|Crypto), #?(\w+)\)/);
   if (m) {
     const [, kind, code] = m;
     const n = Number(code);
+    // An error raised by the acting account's own __check_auth: a policy or signature failure, not the called contract.
+    const origin = errorOrigin(events);
+    const acct = auth && kind === "Contract" && (origin === auth.account || (!origin && /check_auth/.test(e))) ? CONTRACT_ERRORS[auth.kind][n] : undefined;
+    if (acct) return `Blocked by your account (${acct}): ${POLICY_TEXT[acct] ?? "policy check failed"}.`;
     if (kind === "Contract") {
-      const hint = (contract && CONTRACT_ERRORS[contract]?.[n]) || undefined;
+      const hint = (origin ? CONTRACT_ERRORS[origin]?.[n] : contract && CONTRACT_ERRORS[contract]?.[n]) || undefined;
       const sa = CONTRACT_ERRORS.smart[n];
       return hint ? `Contract error #${n}: ${hint}` : `Contract error #${n}${sa && /check_auth/.test(e) ? ` (smart-account policy: ${sa})` : ""}`;
     }

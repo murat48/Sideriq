@@ -1,13 +1,14 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
-import { f7, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
+import { f7, fpx, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
 import { allOffers, marketConfig, quoteFill, spotPrice, type Offer } from "@/lib/protocol";
 import { addr, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
+import { ProductPicker, useProduct, type Product } from "@/lib/products";
 
 const S7 = 10_000_000n;
 
@@ -15,14 +16,15 @@ export default function Options() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
+  const { product: P } = useProduct();
   const offers = useAsync(allOffers, [], 20_000);
-  const ref = useAsync(() => spotPrice("TGOLD").catch(() => null), [], 30_000);
+  const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 30_000);
   const cfg = useAsync(marketConfig, []);
   const [sel, setSel] = useState<bigint | null>(null);
   const [qty, setQty] = useState("0.1");
 
   const now = Date.now() / 1000;
-  const open = (offers.data ?? []).filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now && o.qty_filled < o.qty_total);
+  const open = (offers.data ?? []).filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now && o.qty_filled < o.qty_total && o.instrument === P.id);
   const selected = open.find((o) => o.id === sel) ?? open[0] ?? null;
   const q = safeP7(qty);
   const quote = useAsync(async () => (selected && q && q > 0n ? quoteFill(selected.id, q).catch((e: Error) => e.message) : null), [selected?.id, qty]);
@@ -39,22 +41,28 @@ export default function Options() {
   return (
     <>
       <PageHeader
-        title="Options: gold price protection"
-        sub="Protect gold you already hold, or earn premiums by offering protection. Every payout is locked up front by the writer: no leverage, no margin, no liquidations."
+        title="Options: price protection for real-world assets"
+        sub="Protect gold, silver or euro-fund tokens you already hold, or earn premiums by offering protection. Every payout is locked up front by the writer: no leverage, no margin, no liquidations."
       />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <ProductPicker />
+        <span className="text-xs text-mute">
+          {P.blurb} Reference price: {ref.data ? `$${fpx(ref.data.price)}` : "…"} ({P.source}).
+        </span>
+      </div>
       <div className="grid gap-4 lg:grid-cols-5">
         <Card title="Available protection" className="lg:col-span-3" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
           {offers.error && <p className="text-sm text-rose-300">{offers.error}</p>}
           {open.length === 0 ? (
-            <Empty>No protection offers are open right now. Writers can publish one below.</Empty>
+            <Empty>No protection offers for {P.id} are open right now. Writers can publish one below.</Empty>
           ) : (
             <table>
               <thead>
                 <tr>
                   <th>Protection</th>
-                  <th className="num">Available (oz)</th>
-                  <th className="num">Price / oz</th>
-                  <th className="num">Max payout / oz</th>
+                  <th className="num">Available ({P.unit})</th>
+                  <th className="num">Price / {P.unit}</th>
+                  <th className="num">Max payout / {P.unit}</th>
                   <th>Until</th>
                 </tr>
               </thead>
@@ -65,9 +73,9 @@ export default function Options() {
                       {coverLabel(o.payoff)}
                       {o.designated_buyer && <Badge tone="warn">private</Badge>}
                     </td>
-                    <td className="num">{f7(o.qty_total - o.qty_filled, 4)}</td>
-                    <td className="num">{f7(o.premium_per_unit)}</td>
-                    <td className="num">{f7(maxPayoutPerUnit(o.payoff))}</td>
+                    <td className="num">{f7(o.qty_total - o.qty_filled, P.qtyDp)}</td>
+                    <td className="num">{fpx(o.premium_per_unit)}</td>
+                    <td className="num">{fpx(maxPayoutPerUnit(o.payoff))}</td>
                     <td className="text-xs">
                       {day(o.expiry)} <span className="text-mute">({rel(o.expiry)})</span>
                     </td>
@@ -86,7 +94,7 @@ export default function Options() {
               <p className="text-sm text-white">{coverLabel(selected.payoff)}</p>
               <p className="text-xs text-mute">Until {ts(selected.expiry)}</p>
               <div className="mt-4">
-                <Field label="How much gold to protect (oz)">
+                <Field label={`How much ${P.noun} to protect (${P.unit})`}>
                   <Input value={qty} onChange={(e) => setQty(e.target.value)} />
                 </Field>
               </div>
@@ -101,8 +109,8 @@ export default function Options() {
                 </div>
               )}
               <div className="mt-4 flex items-center gap-2">
-                <Button onClick={w.address ? fill : w.connect} disabled={w.address ? !w.actor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
-                  {w.address ? "Buy protection" : "Connect wallet"}
+                <Button onClick={w.canAct ? fill : w.connect} disabled={w.canAct ? !w.actor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
+                  {w.canAct ? "Buy protection" : "Connect wallet"}
                 </Button>
                 {w.actAs === "smart" && <Badge tone="warn">smart-account policy must allow options_market.fill_offer</Badge>}
               </div>
@@ -122,14 +130,14 @@ export default function Options() {
         </Card>
       </div>
       <Advanced title="For writers: earn premiums by offering protection">
-        <WriteOffer onDone={offers.refresh} />
+        <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} onDone={offers.refresh} />
       </Advanced>
     </>
   );
 }
 
 function coverLabel(p: PayoffNative) {
-  return p[0] === "PutSpread" ? `Covers drops from $${f7(p[1], 0)} to $${f7(p[2], 0)}` : `Covers drops below $${f7(p[1], 0)}`;
+  return p[0] === "PutSpread" ? `Covers drops from $${fpx(p[1])} to $${fpx(p[2])}` : `Covers drops below $${fpx(p[1])}`;
 }
 const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -142,7 +150,10 @@ function Info({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
-function WriteOffer({ onDone }: { onDone: () => void }) {
+/** Plain decimal string (no thousands separators) for an input field. */
+const dec = (v: bigint) => fpx(v).replace(/,/g, "");
+
+function WriteOffer({ product: P, refPrice, onDone }: { product: Product; refPrice: bigint | null; onDone: () => void }) {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
@@ -152,6 +163,15 @@ function WriteOffer({ onDone }: { onDone: () => void }) {
   const [qty, setQty] = useState("1");
   const [prem, setPrem] = useState("40");
   const [hours, setHours] = useState("24");
+  // Defaults around the live reference price of the chosen product: strikes 2% and 10% below, premium about 1.1%.
+  const [seeded, setSeeded] = useState(false);
+  useEffect(() => {
+    if (!refPrice || seeded) return;
+    setSeeded(true);
+    setK1(dec((refPrice * 98n) / 100n));
+    setK2(dec((refPrice * 90n) / 100n));
+    setPrem(dec((refPrice * 11n) / 1000n));
+  }, [refPrice, seeded]);
 
   const payoff = useMemo<PayoffNative | null>(() => {
     const a = safeP7(k1);
@@ -171,7 +191,7 @@ function WriteOffer({ onDone }: { onDone: () => void }) {
     const expiry = BigInt(Math.ceil((now + Number(hours) * 3600) / 300) * 300);
     const pv = payoff[0] === "Put" ? enumVal("Put", i128(payoff[1])) : enumVal("PutSpread", i128(payoff[1]), i128(payoff[2]));
     const r = await tx.run((st) =>
-      act(D.options_market, "create_offer", [addr(w.actor!), sym("TGOLD"), pv, i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
+      act(D.options_market, "create_offer", [addr(w.actor!), sym(P.id), pv, i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
     );
     if (r) onDone();
   }
@@ -193,7 +213,7 @@ function WriteOffer({ onDone }: { onDone: () => void }) {
             <Input value={k2} onChange={(e) => setK2(e.target.value)} />
           </Field>
         )}
-        <Field label="Quantity (TGOLD)">
+        <Field label={`Quantity (${P.id})`}>
           <Input value={qty} onChange={(e) => setQty(e.target.value)} />
         </Field>
         <Field label="Premium / unit">

@@ -1809,6 +1809,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sideriq-evm-account"
+version = "0.1.0"
+dependencies = [
+ "k256",
+ "sha2",
+ "sha3",
+ "sideriq-testkit",
+ "sideriq-types",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "sideriq-evm-account-factory"
+version = "0.1.0"
+dependencies = [
+ "sideriq-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "sideriq-fixture-oracle"
 version = "0.1.0"
 dependencies = [
@@ -1857,6 +1877,14 @@ dependencies = [
  "sideriq-fixture-oracle",
  "sideriq-math",
  "sideriq-testkit",
+ "sideriq-types",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "sideriq-relay-oracle"
+version = "0.1.0"
+dependencies = [
  "sideriq-types",
  "soroban-sdk",
 ]

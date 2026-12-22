@@ -1,0 +1,18 @@
+[package]
+name = "sideriq-relay-oracle"
+description = "SEP-40-compatible price relay: an operator posts prices fetched from a named off-chain market source. Single operator, not a decentralized oracle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sideriq-types = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

@@ -41,8 +41,16 @@ export function rel(t: bigint | number): string {
 export const variant = (e: unknown): string => (Array.isArray(e) ? String(e[0]) : String(e));
 
 export type PayoffNative = ["Put", bigint] | ["PutSpread", bigint, bigint];
+/** A price with as many decimals as its size needs: 3,600 · 44.5 · 1.05 (trailing zeros dropped). */
+export function fpx(v: bigint | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  const a = v < 0n ? -v : v;
+  const dp = a >= 1000n * S7 ? 0 : a >= 10n * S7 ? 2 : 4;
+  const s = f7(v, dp);
+  return dp === 0 ? s : s.replace(/\.?0+$/, "");
+}
 export function payoffLabel(p: PayoffNative): string {
-  return p[0] === "Put" ? `Put ${f7(p[1], 0)}` : `Put spread ${f7(p[1], 0)} / ${f7(p[2], 0)}`;
+  return p[0] === "Put" ? `Put ${fpx(p[1])}` : `Put spread ${fpx(p[1])} / ${fpx(p[2])}`;
 }
 export function maxPayoutPerUnit(p: PayoffNative): bigint {
   return p[0] === "Put" ? p[1] : p[1] - p[2];

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Addr, Badge, Card, PageHeader, Stat, useAsync } from "@/components/ui";
 import { D, LZ } from "@/lib/config";
 import { f7, rel, ts } from "@/lib/format";
-import { allOffers, ammReserves, engineSolvency, feedPrices, instruments, isFixtureFeed, marketCounts, marketSolvency, marketTotals, spotPrice } from "@/lib/protocol";
+import { allOffers, ammReserves, engineSolvency, feedPrices, instruments, isFixtureFeed, isRelayFeed, marketCounts, marketSolvency, marketTotals, spotPrice } from "@/lib/protocol";
 
 export default function SystemPage() {
   const inst = useAsync(async () => {
@@ -84,7 +84,7 @@ export default function SystemPage() {
                   {feeds.map(({ feed, last }) => (
                     <tr key={feed.oracle}>
                       <td>
-                        {feed.label} {isFixtureFeed(feed.label) ? <Badge tone="fixture">fixture</Badge> : <Badge tone="ok">live oracle</Badge>}
+                        {feed.label} {isFixtureFeed(feed.label) ? <Badge tone="fixture">fixture</Badge> : isRelayFeed(feed.label) ? <Badge tone="testnet">gold-api.com</Badge> : <Badge tone="ok">live oracle</Badge>}
                       </td>
                       <td>
                         <Addr a={feed.oracle} />
@@ -99,6 +99,8 @@ export default function SystemPage() {
               <p className="text-xs text-mute">
                 {feeds.some(({ feed }) => isFixtureFeed(feed.label))
                   ? "FIXTURE feeds are run by the deployer key: their prices are demo inputs, not market data."
+                  : feeds.some(({ feed }) => isRelayFeed(feed.label))
+                    ? "Silver price from gold-api.com XAG/USD, updated every 5 minutes. How it gets on chain: see README."
                   : "XAU/USD comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes XAU on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
                 The guard logic (freshness, deviation, quorum, asset identity) runs on-chain on every read.
               </p>
@@ -121,8 +123,11 @@ export default function SystemPage() {
                 ["LZ EndpointV2", D.lz_endpoint],
                 ["TESTUSD (SAC)", D.testusd],
                 ["TGOLD (SAC)", D.tgold],
+                ["TSILVER (SAC)", D.tsilver],
+                ["TEUR (SAC)", D.teur],
+                ["EVM account factory", D.evm_account_factory],
               ] as const
-            ).map(([k, v]) => (
+            ).filter(([, v]) => !!v).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-2">
                 <dt className="text-mute">{k}</dt>
                 <dd>

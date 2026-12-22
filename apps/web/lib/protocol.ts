@@ -161,5 +161,7 @@ export const ammQuote = (tokenIn: string, tokenOut: string, amountIn: bigint, ad
 
 /** A feed is a FIXTURE when its registered label says so; anything else is a live third-party oracle. */
 export const isFixtureFeed = (label: string) => /fixture/i.test(label);
+/** A feed is RELAYED when its label says so: market data from an off-chain source, posted by one SIDERIQ operator key. */
+export const isRelayFeed = (label: string) => /relay/i.test(label);
 
 export const ammReserves = () => tryRead<[bigint, bigint]>(D.test_amm, "reserves");

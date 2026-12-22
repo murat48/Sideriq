@@ -1,5 +1,5 @@
 "use client";
-import { f7, intrinsic, type PayoffNative } from "@/lib/format";
+import { f7, fpx, intrinsic, type PayoffNative } from "@/lib/format";
 
 const S7 = 10_000_000n;
 
@@ -52,7 +52,7 @@ export function PayoffChart({
           <g key={String(s)}>
             <line x1={X(s!)} x2={X(s!)} y1={P / 2} y2={H - P} stroke="#c9a95c" strokeDasharray="3 4" opacity={0.6} />
             <text x={X(s!)} y={P / 2 - 4} fill="#c9a95c" fontSize="10" textAnchor="middle">
-              {f7(s!, 0)}
+              {fpx(s!)}
             </text>
           </g>
         ))}
@@ -60,17 +60,17 @@ export function PayoffChart({
           <g>
             <line x1={X(spot)} x2={X(spot)} y1={P / 2} y2={H - P} stroke="#9fd3ff" opacity={0.5} />
             <text x={X(spot)} y={H - P + 26} fill="#9fd3ff" fontSize="10" textAnchor="middle">
-              ref {f7(spot, 0)}
+              ref {fpx(spot)}
             </text>
           </g>
         )}
         {base && <path d={path(base)} fill="none" stroke="#7d8db0" strokeDasharray="5 4" strokeWidth={1.5} />}
         <path d={path(ys)} fill="none" stroke="#9fd3ff" strokeWidth={2.2} />
         <text x={P} y={H - P + 14} fill="#7d8db0" fontSize="10">
-          {f7(lo, 0)}
+          {fpx(lo)}
         </text>
         <text x={W - P} y={H - P + 14} fill="#7d8db0" fontSize="10" textAnchor="end">
-          {f7(hi, 0)}
+          {fpx(hi)}
         </text>
         <text x={4} y={Y(0n) - 4} fill="#7d8db0" fontSize="10">
           0

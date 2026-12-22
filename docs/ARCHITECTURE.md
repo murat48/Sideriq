@@ -45,10 +45,13 @@ LayerZero's Stellar OApp libraries pin `soroban-sdk` 25.1.1. The ML-DSA host fun
 | `options_market` | Offers, fills, positions, settlement, void fallback, credits, claims; solvency asserted after each funds-moving call | pause, fee ≤ 500 bps, withdraw **accrued fees only**; not upgradeable |
 | `order_engine` | Escrowed orders; atomic Protected Orders; adapter allow-list; gateway-only `create_remote_order` | pause, adapter allow-list, set gateway |
 | `smart_account` | ML-DSA-65 custom account; per-context policy; timelocked recovery | none (self-administered by the owner key) |
+| `evm_account` | Custom account owned by a 20-byte Ethereum address; EIP-712 signatures checked with `secp256k1_recover`; same per-context policy as `smart_account` | none (self-administered by the Ethereum key) |
+| `evm_account_factory` | Deploys one `evm_account` per Ethereum address at a deterministic address (salt = the address); `deploy` is permissionless and idempotent | none (wasm hash and default policy fixed at construction) |
 | `test_amm` | Constant-product pool implementing the `SwapAdapter` interface | liquidity management (test venue) |
 | `soroswap_adapter` | Stateless `SwapAdapter` over the Soroswap router (`swap_exact_tokens_for_tokens`); the nested router transfer is pre-authorized with `authorize_as_current_contract`; returns the measured output | none (router fixed at construction) |
 | `aquarius_adapter` | Stateless `SwapAdapter` that picks the best of up to 4 Aquarius pools (`router.get_pools`) and swaps on the pool directly | none (router fixed at construction) |
 | `fixture_oracle` | SEP-40 FIXTURE source with aligned, non-future timestamps | sets prices (it is a fixture) |
+| `relay_oracle` | SEP-40 price relay for a named off-chain source (`source()`): aligned, increasing, non-future timestamps; each step bounded by `max_step_bps` | posts prices (single operator; used for TSILVER, gold-api.com XAG/USD) |
 | `gateway` (LZ) | OApp receive and send; intents; OFT compose funding; test funding; ACKs | owner: peers, enforced options, engine address, OFT address. No path moves credits, escrow or stranded tokens |
 | `testusd_oft` (LZ) | Vendored LayerZero OFT, `LockUnlock` over the TESTUSD SAC | OFT owner: peers, enforced options |
 
@@ -100,6 +103,16 @@ Rust (`gateway/src/codec.rs`), Solidity (`SideriqCodec.sol`) and TypeScript (`pa
 - **Recovery** can only call `recovery_propose` and `recovery_finalize`. Finalize waits out a delay of at least 24 h; the owner can cancel in the meantime.
 - Measured cost is about 2.63M CPU instructions per `__check_auth`. A full ML-DSA-authorized `protected_buy` fits comfortably in the per-transaction limits.
 
+## EVM-key Stellar account (MetaMask)
+
+- A MetaMask user gets a Soroban custom account whose owner is their Ethereum address. The factory computes its C-address from the address alone, so the same MetaMask account finds the same Stellar account on any device.
+- The signed message is EIP-712 typed data: domain `{name: "SIDERIQ Stellar Account", version: "1"}`, type `StellarAuthorization(string account, bytes32 payload)`. `payload` is Soroban's signature payload (it binds network, nonce, expiry ledger and invocation tree), and `account` is the account's C-address, which prevents cross-account replay. The domain has no `chainId` because the payload already binds the Stellar network.
+- `__check_auth` takes a 65-byte `r‖s‖v` signature (v = 27/28 or 0/1), recovers the public key with `secp256k1_recover` and compares `keccak256(pubkey)[12..]` with the stored owner. Each context is then checked against the same policy as the ML-DSA account: call allow-list, recipient allow-list, per-tx and per-day token limits. There is no recovery key. The owner can rotate to another Ethereum address (`rotate_owner`).
+- Default policy (testnet factory): `order_engine` cancel / create_order / protected_buy, `options_market` cancel_offer / claim_to / create_offer / fill_offer; transfers only to the engine and the market; TESTUSD 2,000 per tx and 5,000 per day, TGOLD 1 per tx and 2 per day.
+- Withdrawals: the web app adds the user's own Stellar wallet to `recipients` with `set_policy` (a self-call the owner signs; calls and limits are copied unchanged), then calls the token's `transfer`, which the policy checks against `per_tx` / `per_day`.
+- Cost: about 2.51M CPU instructions and 40 KB memory per `__check_auth` (ML-DSA: 2.63M / 100 KB).
+- Fees: Stellar transactions need an Ed25519 source account. The web app keeps a throwaway fee key in localStorage, funded by friendbot. It has no authority over the account. This is a testnet shortcut; on mainnet a sponsor or relayer would pay fees.
+
 ## Web app
 
-Next.js (App Router) reads all state by simulating contract calls through Stellar RPC; there is no backend database. Writes are signed by the wallet the user picks in Stellar Wallets Kit (Freighter/Varial, xBull, LOBSTR, Albedo, …). In "act as smart account" mode, the app records the simulation, signs the smart account's auth entries with ML-DSA-65 in the browser (`signSmartAccountEntries`), re-simulates and submits, and the connected wallet pays the fee. `/api/deployments` serves only the public files in `deployments/`.
+Next.js (App Router) reads all state by simulating contract calls through Stellar RPC; there is no backend database. Writes are signed by the wallet the user picks in Stellar Wallets Kit (Freighter/Varial, xBull, LOBSTR, Albedo, …). In "act as smart account" mode, the app records the simulation, signs the smart account's auth entries with ML-DSA-65 in the browser (`signSmartAccountEntries`), re-simulates and submits, and the connected wallet pays the fee. In "act as MetaMask account" mode the same flow asks MetaMask for an EIP-712 signature (`eth_signTypedData_v4`, `signEvmAccountEntries`) per authorization entry, and the local fee key submits. `/api/deployments` serves only the public files in `deployments/`.

@@ -18,6 +18,8 @@ export const LZ = {
 export const TOKENS: Record<string, { symbol: string; decimals: number; label: string }> = {
   [D.testusd]: { symbol: "TESTUSD", decimals: 7, label: "Test settlement token (not USDT0, no value)" },
   [D.tgold]: { symbol: "TGOLD", decimals: 7, label: "Test gold token, 1 unit = 1 oz reference (no backing)" },
+  ...(D.tsilver ? { [D.tsilver]: { symbol: "TSILVER", decimals: 7, label: "Test silver token, 1 unit = 1 oz reference (no backing)" } } : {}),
+  ...(D.teur ? { [D.teur]: { symbol: "TEUR", decimals: 7, label: "Test euro money-market fund stand-in, 1 unit = 1 EUR reference (not a fund share)" } } : {}),
 };
 
 /** Spot venues the order engine allowlists, in display order. Only deployed ones are listed. */

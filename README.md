@@ -4,9 +4,11 @@
 
 SIDERIQ is a Stellar-centric trading and RWA-protection protocol built for *Stellar Hacks: Full Orbit 2026*. Its core is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
 
-Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with the XAU reference price read from the **Reflector** testnet oracle.
+Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. MetaMask users get a **Stellar account controlled by their Ethereum key**: a Soroban custom account that verifies EIP-712 signatures (`secp256k1_recover`), so they trade on Stellar without installing a Stellar wallet. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with the XAU reference price read from the **Reflector** testnet oracle.
 
-> **Status:** testnet hackathon build. TESTUSD and TGOLD are test tokens with no value. The TGOLD oracle policy reads XAU/USD from the **Reflector** FX testnet oracle (one source; no XAU data on weekends). Offers #1–#2 predate that switch and keep their snapshotted **FIXTURE** policy. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+Three RWA test instruments are listed: **TGOLD** (gold, Reflector XAU/USD), **TEUR** (a euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver: no on-chain oracle on Stellar testnet has XAG, so the public gold-api.com XAG/USD market price is **relayed** on chain every 5 minutes by the SIDERIQ operator key; single operator; see [Silver price](#silver-price-tsilver)). The same contracts, payload and keeper handle all of them; the web app has a product picker.
+
+> **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER and TEUR are test tokens with no value. The TSILVER price is real market data (gold-api.com XAG/USD) but is **relayed by one SIDERIQ operator key**, not a decentralized oracle. The TGOLD oracle policy reads XAU/USD from the **Reflector** FX testnet oracle (one source; no XAU data on weekends). Offers #1–#2 predate that switch and keep their snapshotted **FIXTURE** policy. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## What works today (verified on Stellar testnet)
 
@@ -17,6 +19,7 @@ Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verif
 | Reflector oracle: TGOLD policy reads XAU/USD from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
 | Option settled from the live Reflector expiry price (position 9, put spread 3650/3250, settle 3652.77, out of the money) | ✅ testnet | settle `94fb7aec…8429` |
 | ML-DSA-65 smart account authorizing a Protected Order (2.63M CPU per `__check_auth`) | ✅ testnet | tx `9214669e…a199` |
+| **Stellar account controlled by a MetaMask key** (EIP-712 `eth_signTypedData_v4`, verified on-chain with `secp256k1_recover`; 2.51M CPU per `__check_auth`). Permissionless factory gives each Ethereum address one deterministic account; same trading policy as the ML-DSA account | ✅ testnet: account `CDCZ7KYP…4OEL` bought gold with protection, authorised only by an EIP-712 signature (tx `a7d0e9fc…e0a1`); another key's signature rejected. Also driven from the web app: create account, protected buy, spot buy, and **withdraw to the user's own Stellar wallet** (first time: `set_policy` adds the wallet to the recipient allow-list, then the transfer; tx `7c343c66…d046`, `e768f361…abaa`) | `evm_account_*` evidence |
 | Network rejects a tampered ML-DSA signature, a wrong key, and a validly signed policy violation | ✅ testnet (simulation rejections) | `deployments/testnet-evidence.json` |
 | Option lifecycle: offer, fill, expiry observation, settle, claim (buyer and writer) | ✅ testnet | settle `4d615845…7987`, claims `be6a284e…`, `a59f9f84…` |
 | Oracle guard: freshness, quorum, deviation filter, asset/feed identity, decimals, resolution | ✅ unit tests + live (rejects stale feeds) | Dashboard |
@@ -27,10 +30,17 @@ Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verif
 | Cross-chain round trip, message only (v1): Arbitrum Sepolia intent → Stellar → test-escrow funding → execution → ACK `Executed` | ✅ testnet, twice (run 2 fully automatic) | `deployments/crosschain-evidence.json` |
 | **Cross-chain round trip with real token transfer (v2):** `submitFundedIntent` on Arbitrum moves the escrow as OFT TESTUSD with a compose payload → Stellar OFT unlocks to the gateway → `lz_compose` opens the engine order → atomic DEX spot + option → ACK `Executed` | ✅ testnet, twice. Run 1 (order `0x72edb039…`, Soroswap): executor budgets were too low, so `lz_receive` and `lz_compose` were executed via their permissionless entrypoints. Run 2 (order `0x8edbd2b3…`, Aquarius, budgets raised): fully automatic in both directions | `deployments/crosschain-evidence.json` |
 | USDT0 | ❌ not integrated (USDT0 is mainnet-only). **Testnet equivalent used instead:** TESTUSD bridged as a LayerZero **OFT**, the same token standard USDT0 is built on (Stellar lock/unlock adapter `CACYSTAU…2XYL` ↔ Arbitrum Sepolia mint/burn token `0xD9f9a4C4…eDFe`). It carries the escrow of cross-chain Protected Orders via OFT `send` + compose, which is the path USDT0 would use on mainnet. TESTUSD is a test token with no value and is not named or styled USDT0 | `oft_bridge_*`, `lz_auto_delivery_oft_and_compose` evidence |
+| More RWA instruments: **TEUR** (euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver, gold-api.com XAG/USD via the SIDERIQ price relay), each with Soroswap + Aquarius pools and writer put-spread offers (#7, #8) | ✅ testnet: listed in the registry as `AssetClass::Rwa`; bought from the web app as a spot buy (TSILVER) and a protected buy (TEUR, offer #7) | `rwa_instruments_v3`, `rwa_instruments_web_buys`, `tsilver_price_relay` evidence |
 | Matrixdock XAUm | ❌ not verified; TGOLD stands in | [INTEGRATION_MATRIX](docs/INTEGRATION_MATRIX.md) |
 | SDEX (classic order book) | ❌ not integrable: classic path payments cannot be invoked from a Soroban contract, so they cannot be a leg of an atomic Protected Order | — |
 
 Cross-chain funding: `submitFundedIntent` moves real (test) tokens through the OFT. The older `submitIntent` path is message-only, funded on Stellar from a TESTUSD test escrow by `fund_intent`.
+
+## MetaMask users: testnet today, mainnet plan
+
+MetaMask has its own Stellar wallet (a G-address derived from the same recovery phrase), and dapps can reach it through MetaMask's SEP-43 adapter (`@metamask/connect-stellar`, bundled in Stellar Wallets Kit). That adapter signs **on Stellar mainnet only**, and a G-address needs a signed trustline before it can hold TGOLD. On testnet MetaMask can therefore neither open the trustline nor sign Stellar transactions, so SIDERIQ gives MetaMask users a Soroban account controlled by their Ethereum key (EIP-712) instead. They trade from it and can withdraw to any Stellar wallet they own (Portfolio → *Withdraw to my Stellar wallet*).
+
+**Mainnet plan (not built or deployed; mainnet needs explicit authorization):** offer the MetaMask Stellar wallet as a receiving and trading option, so gold arrives directly at the user's MetaMask Stellar address after a one-time trustline signed in MetaMask. The EVM-key account would stay as the option for users who do not want to manage a Stellar address. Nothing in this repository runs on mainnet.
 
 ## Repository
 
@@ -43,16 +53,19 @@ contracts/stellar/        Soroban workspace (soroban-sdk 30.0.0)
   contracts/options_market fully collateralized puts / put spreads
   contracts/order_engine  spot/limit/stop + atomic Protected Orders, adapter allow-list
   contracts/smart_account ML-DSA-65 custom account with trading policy and timelocked recovery
+  contracts/evm_account   custom account owned by an Ethereum address (EIP-712 / secp256k1), same trading policy
+  contracts/evm_account_factory  permissionless, deterministic deployer: one evm_account per Ethereum address
   contracts/test_amm      constant-product TEST AMM (swap adapter)
   contracts/soroswap_adapter  swap adapter over the Soroswap router (testnet)
   contracts/aquarius_adapter  swap adapter over Aquarius pools (picks the best pool from the router)
   contracts/fixture_oracle SEP-40 FIXTURE oracle (labelled test price source)
+  contracts/relay_oracle   SEP-40 price relay: one operator posts a named off-chain market source (step-bounded)
 contracts/stellar-lz/     LayerZero workspace (soroban-sdk 25.1.1, pinned by LayerZero's OApp libs)
   gateway                 SIDERIQ gateway OApp: receive intents, OFT compose funding, hand to engine, ACK
   testusd-oft             LayerZero OFT (lock/unlock) for TESTUSD, built from the vendored OFT crate
   vendor/layerzero        vendored LayerZero Stellar OApp/OFT/endpoint crates (MIT, upstream commit pinned)
 contracts/evm/            Hardhat: SideriqIntentGateway (OApp) + SideriqCodec + SideriqTestUSD (OFT)
-packages/sdk/             TypeScript SDK: ML-DSA signer, payload codec, payoff math
+packages/sdk/             TypeScript SDK: ML-DSA signer, EIP-712 account signer, payload codec, payoff math
 apps/web/                 Next.js app (8 pages)
 scripts/                  deploy, seed, keeper, demo and wiring scripts
 deployments/              public contract IDs and evidence (no secrets)
@@ -81,24 +94,31 @@ npm run keeper:fixture      # post FIXTURE XAU prices (only for offers #1–#2, 
 npm run demo:mldsa          # on-chain ML-DSA demo (positive + 3 negative cases)
 npm run deploy:evm          # Arbitrum Sepolia gateway (needs EVM_DEPLOYER_KEY)
 npm run submit:evm          # send a Protected Order intent from Arbitrum Sepolia
-npm run keeper:crosschain -- 0x<orderId>   # fund, execute, ACK on Stellar
+npm run keeper:watch                       # always-on keeper: funds, executes (best venue), expires and ACKs every intent
+npm run keeper:crosschain -- 0x<orderId>   # the same for one order, then exit
 npm run deliver:lz -- 0x<src tx>           # permissionless lz_receive for a verified message
                                            # (RECEIVER=testusd_oft for OFT packets)
 
 ./scripts/upgrade-testnet-v2.sh             # DEX adapters, Reflector policy, TESTUSD OFT, gateway v2
 ./scripts/seed-testnet-v2.sh                # Soroswap + Aquarius pools, offers near the Reflector price
+./scripts/add-instruments-v3.sh             # TSILVER + TEUR (Reflector EUR): assets, registry, pools, offers
+./scripts/relay-silver.sh                   # TSILVER -> relayed gold-api.com XAG/USD: relay_oracle, registry, pool rebalance, offer #8
 npm -w @sideriq/evm run deploy-oft:arbsep    # EVM OFT + gateway v2, peers, enforced options
 node --experimental-strip-types scripts/ts/oft-wire.ts     # Stellar OFT peer + options
 node --experimental-strip-types scripts/ts/oft-bridge.ts   # bridge TESTUSD Stellar -> Arbitrum
 npm -w @sideriq/evm run submit-funded:arbsep # OFT-funded intent from Arbitrum Sepolia
 node --experimental-strip-types scripts/ts/lz-compose.ts 0x<src tx>   # permissionless lz_compose
+./scripts/setup-faucet.sh                   # Stellar TESTUSD faucet for the web app (server-only key)
+EVM_DEPLOYER_KEY=0x… node --experimental-strip-types scripts/ts/setup-evm-faucet.ts  # Arbitrum TESTUSD faucet
+node --experimental-strip-types scripts/ts/deploy-evm-account.ts   # upload evm_account wasm + deploy its factory
+node --experimental-strip-types scripts/ts/evm-account-demo.ts     # on-chain demo: Ethereum key -> Stellar account -> protected buy
 
-npm run demo                # start the web app at http://localhost:3000
+npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD)
 ```
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 118 passing:
+Test totals at the time of writing are 137 passing:
 
 | Suite | Tests |
 |---|---|
@@ -107,10 +127,12 @@ Test totals at the time of writing are 118 passing:
 | options_market | 21 (includes a randomized conservation property) |
 | order_engine | 14 |
 | smart_account | 13 |
+| evm_account / evm_account_factory | 12 / 1 |
+| relay_oracle | 5 |
 | soroswap_adapter | 6 |
 | aquarius_adapter | 6 |
 | gateway | 19 |
-| SDK | 6 |
+| SDK | 7 |
 | EVM | 10 |
 
 ## Testnet deployment (Stellar testnet, protocol 30)
@@ -128,21 +150,38 @@ Test totals at the time of writing are 118 passing:
 | Reflector FX oracle (testnet, third-party) | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` |
 | LayerZero EndpointV2 (Stellar testnet, EID 40600) | `CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV` |
 | FIXTURE oracle A / B (offers #1–#2 only) | `CDJSVVHE…NWM5` / `CDAVEYN6…XGKR` |
+| Price relay, XAG/USD from gold-api.com (TSILVER) | `CD325S55WOZUGVIIFN7UTRIQMKA7CABEEWV2WSY7ED62W66KSZJ5J3AQ` |
 | TESTUSD (SAC) | `CCK4KJGLGAKSZ55VWBZON7NG4TMDGRMDHQI2O6O6QMT5VYQ2JYBON664` |
 | TGOLD (SAC) | `CCMP2RXFRXCW5A772VQK5ATTEDYLZMXKNXSOGBA3E6LCSLA4ZNL24IBM` |
+| TSILVER (SAC) / TEUR (SAC) | `CALWPNDIPM234WZZ7ZNMRCIH4UUPECS4NVMC5JLZ6NSCBLE4VXMFIJIX` / `CBR6ITZQTLY3Z2C6GGHQE3BKH74ETBM4NI3GUFPYYUCMQI5D3W4UA5EY` |
 | Demo ML-DSA smart account | `CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2` |
+| EVM account factory (wasm `69995c9b…6cf3`) | `CANFUJ5GPS4VS6VIGB4WIOHFIMRVABBXTIHHQYOLILGVQUJM7IPA76AF` |
 
 Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every transaction hash is in [deployments/testnet-evidence.json](deployments/testnet-evidence.json).
 
-## Mocks, fixtures and stand-ins (all labelled in the UI)
+## Silver price (TSILVER)
+
+The silver price is **real market data, relayed by one operator**. The web app shows it as a plain price; this section is where its origin is documented.
+
+- **Why a relay:** no on-chain oracle on Stellar testnet publishes silver. Reflector FX, Reflector CEX/DEX and DIA were probed on 2026-12-22 and list no XAG. Pyth Hermes now needs an API key.
+- **Source:** the public gold-api.com XAG/USD spot price (`GET https://api.gold-api.com/price/XAG`, no key). On 2026-12-22 it read $41.18 while Yahoo Finance silver futures (SI=F) read $41.24.
+- **Path:** `scripts/ts/price-relay.ts` (started by `npm run demo`) fetches the price every 5 minutes and posts it with the SIDERIQ deployer key to the `relay_oracle` contract (`CD325S55…J3AQ`). The contract stores its source on chain (`source()` = "gold-api.com XAG/USD") and serves it through the same SEP-40 interface and registry guard as Reflector.
+- **Guards:** the script skips source data older than 15 minutes and moves over 5% per step. The contract rejects steps over 10%, misaligned or future timestamps and non-increasing timestamps. The registry rejects prices older than 15 minutes.
+- **Trust:** this is **not a decentralized oracle**. One key and one website decide the price. While the relay is stopped, or the metals market is closed (weekends), the reference price is unavailable and stop-losses cannot trigger. Buys still execute: they are bounded by the user's limit price and minimum output, not by the oracle. Settlement needs a relayed record in the hour before expiry; without one the position voids 24 h later and only the premium is refunded.
+- **Mainnet:** a multi-source oracle with an XAG feed would replace the relay; nothing here is used on mainnet.
+
+## Mocks, fixtures and stand-ins
 
 | Item | What it is | Why |
 |---|---|---|
 | TESTUSD | Classic test asset + SAC, issued by a test key; bridged as a LayerZero OFT named "SIDERIQ TESTUSD (test token, no value)" | USDT0 has no official testnet deployment. The OFT uses the same mechanism as USDT0 but is not USDT0 |
 | TGOLD | Classic test asset + SAC, "1 unit = 1 oz reference (test)" | Matrixdock XAUm identity and testnet availability not verified |
-| FIXTURE oracles A/B | SEP-40 contracts whose prices the deployer sets | Kept only for offers #1–#2, whose policy was snapshotted before the switch to Reflector |
+| TSILVER | Classic test asset + SAC, "1 unit = 1 troy oz silver reference (test)" | No silver RWA token was verified for testnet |
+| TEUR | Classic test asset + SAC, "1 unit = 1 EUR reference, euro money-market fund stand-in (not a fund share, no yield)" | No tokenized euro fund was verified for testnet |
+| FIXTURE oracles A/B | SEP-40 contracts whose prices the deployer sets (`scripts/ts/fixture-keeper.ts`) | XAU/USD for offers #1–#2, whose policy was snapshotted before the switch to Reflector |
+| Price relay (TSILVER) | `relay_oracle` fed by `scripts/ts/price-relay.ts` (started by `npm run demo`) with the public gold-api.com XAG/USD spot price; the source is stored on chain (`source()`) | No on-chain silver feed exists on Stellar testnet (Reflector FX/CEX/DEX, DIA probed 2026-12-22). Market data, but one operator key; skipped when the source is stale or moves > 5% per step (the contract caps 10%) |
 | TEST AMM | Constant-product pool seeded by the deployer | Still allow-listed; Soroswap and Aquarius adapters are the live-DEX alternatives |
-| Soroswap / Aquarius pools | Real testnet DEX contracts, but the TESTUSD/TGOLD pools and their liquidity were created by the deployer | Test tokens have no organic liquidity |
+| Soroswap / Aquarius pools | Real testnet DEX contracts, but the TESTUSD/TGOLD, TESTUSD/TSILVER and TESTUSD/TEUR pools and their liquidity were created by the deployer | Test tokens have no organic liquidity |
 | Message-only cross-chain funding | `submitIntent` intents are funded from a TESTUSD test escrow (`fund_intent`) | Kept for comparison; `submitFundedIntent` moves tokens through the OFT |
 
 ## Security summary

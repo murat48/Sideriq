@@ -3,6 +3,7 @@
 
 use soroban_sdk::{contractclient, contracttype, Address, Env, String, Symbol, Vec};
 
+pub mod account;
 pub mod oracle;
 
 /// Decimals used for every price, strike and premium-per-unit inside SIDERIQ:

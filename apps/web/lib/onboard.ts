@@ -1,8 +1,8 @@
 "use client";
 /**
- * First-run helpers: fund a testnet account with friendbot, add the TESTUSD and
- * TGOLD trustlines (one wallet signature), and read what the account still
- * needs. TESTNET ONLY: test tokens, no value.
+ * First-run helpers: fund a testnet account with friendbot, add the TESTUSD,
+ * TGOLD, TSILVER and TEUR trustlines (one wallet signature), and read what the
+ * account still needs. TESTNET ONLY: test tokens, no value.
  */
 import { Asset, BASE_FEE, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { D, PASSPHRASE } from "./config";
@@ -14,27 +14,29 @@ const assetOf = (code: string) => {
   const [c, issuer] = code.split(":");
   return new Asset(c, issuer);
 };
-export const TEST_ASSETS = [assetOf(D.testusd_asset), assetOf(D.tgold_asset)];
+/** Every test asset the app uses, by code. Only deployed ones are listed. */
+export const TEST_ASSETS = [D.testusd_asset, D.tgold_asset, D.tsilver_asset, D.teur_asset].filter(Boolean).map(assetOf);
 
 export interface AccountStatus {
   exists: boolean;
   xlm: number;
-  trust: { TESTUSD: boolean; TGOLD: boolean };
+  /** trustline present, by asset code (TESTUSD, TGOLD, TSILVER, TEUR) */
+  trust: Record<string, boolean>;
   testusd: number;
   tgold: number;
 }
 
 export async function accountStatus(address: string): Promise<AccountStatus> {
   const r = await fetch(`${HORIZON}/accounts/${address}`);
-  if (r.status === 404) return { exists: false, xlm: 0, trust: { TESTUSD: false, TGOLD: false }, testusd: 0, tgold: 0 };
+  if (r.status === 404) return { exists: false, xlm: 0, trust: Object.fromEntries(TEST_ASSETS.map((x) => [x.getCode(), false])), testusd: 0, tgold: 0 };
   if (!r.ok) throw new Error(`Horizon ${r.status}`);
   const a = (await r.json()) as { balances: { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[] };
   const line = (asset: Asset) => a.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
-  const [usd, gold] = TEST_ASSETS.map(line);
+  const [usd, gold] = TEST_ASSETS.slice(0, 2).map(line);
   return {
     exists: true,
     xlm: Number(a.balances.find((b) => b.asset_type === "native")?.balance ?? 0),
-    trust: { TESTUSD: !!usd, TGOLD: !!gold },
+    trust: Object.fromEntries(TEST_ASSETS.map((x) => [x.getCode(), !!line(x)])),
     testusd: Number(usd?.balance ?? 0),
     tgold: Number(gold?.balance ?? 0),
   };
@@ -46,7 +48,7 @@ export async function friendbot(address: string) {
   if (!r.ok && r.status !== 400) throw new Error(`Friendbot failed (${r.status})`);
 }
 
-/** Adds whichever of the TESTUSD / TGOLD trustlines are missing, in one transaction. */
+/** Adds whichever test-asset trustlines are missing, in one transaction. */
 export async function addTrustlines(address: string, sign: Signer, missing: Asset[], onStatus: (s: string) => void = () => {}) {
   const acct = await server.getAccount(address);
   let b = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: PASSPHRASE });
@@ -73,3 +75,6 @@ export async function requestTestUsd(address: string): Promise<{ hash: string; a
   if (!r.ok || !j.hash) throw new Error(j.error ?? `Faucet error ${r.status}`);
   return { hash: j.hash, amount: j.amount ?? "" };
 }
+
+/** Test assets this account cannot hold yet. */
+export const missingTrust = (s: AccountStatus | null | undefined) => TEST_ASSETS.filter((a) => !s?.trust[a.getCode()]);

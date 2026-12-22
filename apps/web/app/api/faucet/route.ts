@@ -1,4 +1,4 @@
-import { Asset, BASE_FEE, Horizon, Keypair, Operation, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Address, Asset, BASE_FEE, Horizon, Keypair, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc } from "@stellar/stellar-sdk";
 import deployments from "../../../../../deployments/testnet.json";
 
 /**
@@ -16,6 +16,35 @@ const PER_ADDRESS_MS = 24 * 3600 * 1000;
 const GLOBAL_PER_HOUR = 60;
 const PASSPHRASE = "Test SDF Network ; September 2015";
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+const soroban = new rpc.Server("https://soroban-testnet.stellar.org");
+
+/** C-addresses (smart accounts) have no trustlines: pay them through the TESTUSD Stellar Asset Contract. */
+async function payContract(kp: Keypair, to: string): Promise<string> {
+  const D = deployments as Record<string, string>;
+  const src = await soroban.getAccount(kp.publicKey());
+  const amount = nativeToScVal(BigInt(AMOUNT) * 10_000_000n, { type: "i128" });
+  let tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(
+      Operation.invokeContractFunction({
+        contract: D.testusd,
+        function: "transfer",
+        args: [new Address(kp.publicKey()).toScVal(), new Address(to).toScVal(), amount],
+      }),
+    )
+    .setTimeout(60)
+    .build();
+  tx = await soroban.prepareTransaction(tx);
+  tx.sign(kp);
+  const sent = await soroban.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error("send failed");
+  for (let i = 0; i < 30; i++) {
+    const r = await soroban.getTransaction(sent.hash);
+    if (r.status === "SUCCESS") return sent.hash;
+    if (r.status === "FAILED") throw new Error("failed");
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  throw new Error("timeout");
+}
 
 const lastByAddress = new Map<string, number>();
 let windowStart = 0;
@@ -26,7 +55,9 @@ export async function POST(req: Request) {
   if (!secret) return Response.json({ error: "The test faucet is not configured on this server." }, { status: 503 });
 
   const { address } = (await req.json().catch(() => ({}))) as { address?: string };
-  if (!address || !StrKey.isValidEd25519PublicKey(address)) return Response.json({ error: "Send a valid Stellar G-address." }, { status: 400 });
+  const isContract = !!address && StrKey.isValidContract(address);
+  if (!address || (!isContract && !StrKey.isValidEd25519PublicKey(address)))
+    return Response.json({ error: "Send a valid Stellar address (G… or C…)." }, { status: 400 });
 
   const now = Date.now();
   const last = lastByAddress.get(address) ?? 0;
@@ -40,6 +71,12 @@ export async function POST(req: Request) {
   const [code, issuer] = (deployments as Record<string, string>).testusd_asset.split(":");
   const asset = new Asset(code, issuer);
   try {
+    if (isContract) {
+      const kp = Keypair.fromSecret(secret);
+      lastByAddress.set(address, now);
+      windowCount++;
+      return Response.json({ hash: await payContract(kp, address), amount: AMOUNT });
+    }
     const dest = await horizon.loadAccount(address).catch(() => null);
     if (!dest) return Response.json({ error: "Fund the account with test XLM first." }, { status: 400 });
     if (!dest.balances.some((b) => "asset_code" in b && b.asset_code === code && b.asset_issuer === issuer))

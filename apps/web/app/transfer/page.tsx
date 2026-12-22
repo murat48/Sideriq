@@ -1,16 +1,18 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import { Contract } from "ethers";
 import { encodeOrder } from "@sideriq/sdk";
 import { Addr, Advanced, Badge, Button, Card, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D, LZ } from "@/lib/config";
-import { f7, safeP7, ts } from "@/lib/format";
-import { allOffers } from "@/lib/protocol";
+import { f7, fpx, safeP7, ts } from "@/lib/format";
+import { allOffers, spotPrice } from "@/lib/protocol";
 import { hex, read, tryRead, unhex } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
-import { ARB_SEPOLIA, arbRead, evmBalances, useEvmWallet } from "@/lib/evm";
+import { ARB_SEPOLIA, MIN_FAUCET_ETH, arbRead, errText, evmBalances, feeOverrides, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
 import { accountStatus } from "@/lib/onboard";
+import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
+import { ProductPicker, useProduct } from "@/lib/products";
 
 const S7 = 10_000_000n;
 const ABI = [
@@ -46,17 +48,45 @@ export default function Transfer() {
     return (await r.json()) as { intent_gateway?: string; enforced_options?: string; testusd_oft?: string } | null;
   }, []);
   const gw = useAsync(async () => ({ count: await read<bigint>(D.gateway, "intent_count"), engine: await read<string>(D.gateway, "engine") }), [], 30_000);
-  const offers = useAsync(allOffers, []);
-  const [spend, setSpend] = useState("1000");
-  const [limit, setLimit] = useState("4000");
+  // re-read every 20 s: other orders use up offer capacity while the page is open
+  const offers = useAsync(allOffers, [], 20_000);
+  const [spend, setSpend] = useState("");
+  // "spot": just buy gold now; "protected": gold + protection until a set date
+  const [mode, setMode] = useState<"spot" | "protected">("protected");
+  const [limit, setLimit] = useState("");
+  const { product: P } = useProduct();
+  // max price defaults to 7% above the product's reference price; reset when the product changes
+  const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 60_000);
+  const [limitFor, setLimitFor] = useState("");
+  useEffect(() => {
+    if (!ref.data || limitFor === P.id) return;
+    setLimitFor(P.id);
+    setLimit(fpx((ref.data.price * 107n) / 100n).replace(/,/g, ""));
+  }, [ref.data, P.id, limitFor]);
   const [lookup, setLookup] = useState("");
   const [sent, setSent] = useState<string | null>(null);
   const [funded, setFunded] = useState(true);
   const [ownerInput, setOwnerInput] = useState("");
+  const [editOwner, setEditOwner] = useState(false);
+  const [drip, setDrip] = useState<{ busy: boolean; msg: string | null; err: boolean }>({ busy: false, msg: null, err: false });
+  async function getTestUsd() {
+    if (!ev.address) return;
+    setDrip({ busy: true, msg: null, err: false });
+    try {
+      const r = await requestArbTestUsd(ev.address);
+      setDrip({ busy: false, msg: `Sent 2,000 TESTUSD · ${r.hash.slice(0, 10)}…`, err: false });
+      bal.refresh();
+    } catch (e) {
+      setDrip({ busy: false, msg: (e as Error).message, err: true });
+    }
+  }
   const bal = useAsync(async () => (ev.address ? evmBalances(ev.address, evm.data?.testusd_oft) : null), [ev.address, evm.data?.testusd_oft], 20_000);
 
-  // Stellar account that receives the gold + protection: typed in, or the connected Stellar wallet.
-  const ownerAddr = (ownerInput.trim() || w.actor) ?? null;
+  // Stellar account that receives the gold + protection: typed in, the acting Stellar account, or else the
+  // MetaMask user's own Stellar account (its address is known before it exists; it is created when the order is sent).
+  const mmAccount = EVM_ACCOUNTS_ENABLED && ev.address ? ev.stellarAccount : null;
+  const ownerAddr = (ownerInput.trim() || w.actor || mmAccount) ?? null;
+  const usingMm = !!mmAccount && ownerAddr === mmAccount;
   const ownerValid = !!ownerAddr && (StrKey.isValidEd25519PublicKey(ownerAddr) || StrKey.isValidContract(ownerAddr));
   const ownerSt = useAsync(async () => (ownerValid && ownerAddr!.startsWith("G") ? accountStatus(ownerAddr!) : null), [ownerAddr, ownerValid], 30_000);
   const ownerProblem = !ownerAddr
@@ -65,30 +95,43 @@ export default function Transfer() {
       ? "Not a valid Stellar address (G… or C…)."
       : ownerSt.data && !ownerSt.data.exists
         ? "This Stellar account does not exist yet: fund it with test XLM (home page, step 2)."
-        : ownerSt.data && !ownerSt.data.trust.TGOLD
-          ? "This Stellar account cannot receive TGOLD yet: enable the test tokens (home page, step 3)."
+        : ownerSt.data && !ownerSt.data.trust[P.id]
+          ? `This Stellar account cannot receive ${P.id} yet: enable the test tokens (home page).`
           : null;
 
-  const offer = (offers.data ?? []).find((o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 + 900 && !o.designated_buyer);
   const amt = safeP7(spend);
   const lim = safeP7(limit);
+  // protection quantity = the minimum gold out (99% of what the limit price implies)
+  const needQty = amt && lim ? (amt * S7 * 99n) / (lim * 100n) : 0n;
+  // an offer the keeper can still fill when the order arrives: open, valid for 15+ min, enough unsold capacity
+  const offer = (offers.data ?? []).find(
+    (o) => o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 + 900 && !o.designated_buyer && o.instrument === P.id && o.qty_total - o.qty_filled >= needQty,
+  );
 
   function order() {
-    if (!ownerAddr || !ownerValid || !amt || !lim || !offer) return null;
+    if (!ownerAddr || !ownerValid || !amt || !lim) return null;
     const [ownerType, owner] = stellarOwner(ownerAddr);
-    const minOut = (amt * S7 * 99n) / (lim * 100n); // at least 99% of what the limit price implies
-    const protectQty = minOut;
-    const premium = (protectQty * offer.premium_per_unit + S7 - 1n) / S7;
+    const minOut = needQty; // at least 99% of what the limit price implies
     const inst = new Uint8Array(12);
-    inst.set(new TextEncoder().encode("TGOLD"));
-    return {
+    inst.set(new TextEncoder().encode(P.id));
+    const base = {
       ownerType,
       owner: "0x" + hex(owner),
       instrument: "0x" + hex(inst),
-      orderType: 2,
       amountIn: up10(amt),
       limitPrice: lim,
       minOut,
+      deadline: BigInt(Math.floor(Date.now() / 1000) + 3600),
+    };
+    // spot buy (payload order_type 1): no protection fields, all must be zero
+    if (mode === "spot")
+      return { ...base, orderType: 1, payoffType: 0, strikeHigh: 0n, strikeLow: 0n, protectQty: 0n, maxPremium: 0n, expiryMin: 0n, expiryMax: 0n };
+    if (!offer) return null;
+    const protectQty = minOut;
+    const premium = (protectQty * offer.premium_per_unit + S7 - 1n) / S7;
+    return {
+      ...base,
+      orderType: 2,
       payoffType: offer.payoff[0] === "Put" ? 1 : 2,
       strikeHigh: offer.payoff[1],
       strikeLow: offer.payoff[0] === "Put" ? 0n : offer.payoff[2],
@@ -96,21 +139,23 @@ export default function Transfer() {
       maxPremium: up10(premium + premium / 50n + 1n),
       expiryMin: offer.expiry,
       expiryMax: offer.expiry,
-      deadline: BigInt(Math.floor(Date.now() / 1000) + 3600),
     };
   }
   const o = order();
+  // what submitFundedIntent pulls from the wallet (SideriqIntentGateway.escrowAmount)
+  const escrowNeed = o ? o.amountIn + o.maxPremium : 0n;
+  const shortFunds = funded && !!o && !!bal.data && bal.data.usd < escrowNeed;
   const preview = o
     ? encodeOrder({
         orderId: new Uint8Array(32),
         ownerType: o.ownerType,
         owner: unhex(o.owner),
-        instrument: "TGOLD",
-        orderType: 2,
+        instrument: P.id,
+        orderType: o.orderType as 1 | 2,
         amountIn: o.amountIn,
         limitPrice: o.limitPrice,
         minOut: o.minOut,
-        payoffType: o.payoffType as 1 | 2,
+        payoffType: o.payoffType as 0 | 1 | 2,
         strikeHigh: o.strikeHigh,
         strikeLow: o.strikeLow,
         protectQty: o.protectQty,
@@ -128,6 +173,29 @@ export default function Transfer() {
     const addr = evm.data?.intent_gateway;
     if (!o || !addr) return;
     await tx.run(async (st) => {
+      try {
+        return await send(st);
+      } catch (e) {
+        throw new Error(errText(e));
+      }
+    });
+  }
+
+  async function send(st: (s: string) => void) {
+    const addr = evm.data?.intent_gateway;
+    const o = order();
+    if (!o || !addr || (o.orderType === 2 && !offer)) throw new Error("Order is not ready.");
+    // last check against the chain, right before signing: is the chosen offer still open with enough capacity?
+    const fresh = o.orderType === 2 ? (await allOffers()).find((x) => x.id === offer!.id) : null;
+    if (o.orderType === 2 && (!fresh || fresh.status[0] !== "Open" || fresh.qty_total - fresh.qty_filled < o.protectQty)) {
+      await offers.refresh();
+      throw new Error("That protection offer just ran out of capacity. The page has been updated: try a smaller amount or another offer.");
+    }
+    if (usingMm && !ev.stellarDeployed) {
+      st("Creating your Stellar account (no MetaMask prompt)…");
+      await ev.createStellarAccount();
+    }
+    {
       st("Checking MetaMask network…");
       const signer = await ev.signer();
       const me = await signer.getAddress();
@@ -141,17 +209,17 @@ export default function Transfer() {
         if (bal < escrow) throw new Error(`Need ${f7(escrow)} TESTUSD on Arbitrum Sepolia, have ${f7(bal)}.`);
         if ((await token.allowance(me, addr)) < escrow) {
           st(`Approve ${f7(escrow)} TESTUSD for the intent gateway…`);
-          await (await token.approve(addr, escrow)).wait();
+          await (await token.approve(addr, escrow, await feeOverrides())).wait();
         }
         st("Quoting LayerZero fee (OFT transfer + compose)…");
         const fee = await c.quoteFundedSubmit(o, me, "0x");
         st("Confirm submitFundedIntent in your EVM wallet…");
-        t = await c.submitFundedIntent(o, "0x", { value: fee.nativeFee });
+        t = await c.submitFundedIntent(o, "0x", { value: fee.nativeFee, ...(await feeOverrides()) });
       } else {
         st("Quoting LayerZero fee…");
         const fee = await c.quoteSubmit(o, me, "0x");
         st("Confirm submitIntent in your EVM wallet…");
-        t = await c.submitIntent(o, "0x", { value: fee.nativeFee });
+        t = await c.submitIntent(o, "0x", { value: fee.nativeFee, ...(await feeOverrides()) });
       }
       st("Waiting for Arbitrum Sepolia confirmation…");
       await t.wait();
@@ -159,7 +227,7 @@ export default function Transfer() {
       setLookup(orderId);
       bal.refresh();
       return { hash: t.hash };
-    });
+    }
   }
 
   const status = useAsync(async () => {
@@ -186,7 +254,7 @@ export default function Transfer() {
     <>
       <PageHeader
         title="Order from another chain"
-        sub="Pay with TESTUSD on Arbitrum Sepolia from MetaMask. Your order and its funds travel to Stellar through LayerZero, gold and protection are bought there for your Stellar account, and the result comes back."
+        sub="Pay with TESTUSD on Arbitrum Sepolia from MetaMask. Your order and its funds travel to Stellar through LayerZero; the asset (and the protection, if you choose it) is bought there for your Stellar account, and the result comes back."
       />
 
       <Card title="Connect your wallets" className="mb-4">
@@ -194,7 +262,7 @@ export default function Transfer() {
           <div className={`rounded-lg border p-4 ${ev.address && ev.onArbSepolia ? "border-emerald-400/30 bg-emerald-400/5" : "border-line"}`}>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-medium text-white">Pay from: MetaMask (Arbitrum Sepolia)</div>
+                <div className="text-sm font-medium text-white">Pay from: {ev.address && ev.name ? ev.name : "MetaMask"} (Arbitrum Sepolia)</div>
                 <div className="text-xs text-mute">Signs the order and pays TESTUSD + the LayerZero fee in ETH.</div>
               </div>
               {ev.address ? (
@@ -202,12 +270,12 @@ export default function Transfer() {
                   {ev.address.slice(0, 6)}…{ev.address.slice(-4)}
                 </button>
               ) : (
-                <Button onClick={ev.connect} disabled={ev.connecting}>
-                  {ev.connecting ? "Check MetaMask…" : "Connect MetaMask"}
+                <Button onClick={() => ev.connect()} disabled={ev.connecting}>
+                  {ev.connecting ? "Check your wallet…" : "Connect MetaMask"}
                 </Button>
               )}
             </div>
-            {ev.installed === false && !ev.address && (
+            {ev.installed === false && !ev.address && !ev.error && (
               <p className="mt-2 text-xs text-amber-300">
                 MetaMask not detected.{" "}
                 <a className="underline" href="https://metamask.io/download/" target="_blank" rel="noreferrer">
@@ -229,7 +297,7 @@ export default function Transfer() {
                 <div>
                   <div className="text-xs text-mute">ETH (fees)</div>
                   <div className="font-mono">{bal.data ? (Number(bal.data.eth) / 1e18).toFixed(5) : "…"}</div>
-                  {bal.data && bal.data.eth === 0n && (
+                  {bal.data && bal.data.eth < MIN_FAUCET_ETH && (
                     <a className="text-xs text-ice underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
                       Get test ETH
                     </a>
@@ -238,77 +306,196 @@ export default function Transfer() {
                 <div>
                   <div className="text-xs text-mute">TESTUSD</div>
                   <div className="font-mono">{bal.data ? f7(bal.data.usd) : "…"}</div>
-                  {bal.data && bal.data.usd === 0n && <span className="text-xs text-mute">none on Arbitrum yet</span>}
                 </div>
               </div>
             )}
+            {ev.address && bal.data && bal.data.usd < 20_000_000_000n && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button kind="ghost" onClick={getTestUsd} disabled={drip.busy || bal.data.eth < MIN_FAUCET_ETH}>
+                  {drip.busy ? "Sending…" : "Get 2,000 test TESTUSD"}
+                </Button>
+                <span className="text-xs text-mute">
+                  {bal.data.eth < MIN_FAUCET_ETH ? (
+                    <>
+                      First get a little test ETH (0.0005 or more):{" "}
+                      <a className="text-ice underline" href={ARB_SEPOLIA.faucets} target="_blank" rel="noreferrer">
+                        ETH faucets ↗
+                      </a>
+                    </>
+                  ) : (
+                    "Free testnet faucet, once a day. No value."
+                  )}
+                </span>
+              </div>
+            )}
+            {drip.msg && <p className={`mt-1 break-words text-xs ${drip.err ? "text-rose-300" : "text-emerald-300"}`}>{drip.msg}</p>}
             {ev.error && <p className="mt-2 break-words text-xs text-rose-300">{ev.error}</p>}
+            {!ev.address && ev.installed === false && ev.others.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
+                Or use another EVM wallet found in this browser:
+                {ev.others.map((o) => (
+                  <Button key={o.rdns} kind="ghost" onClick={() => ev.connect(o.rdns)} disabled={ev.connecting}>
+                    Use {o.name}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className={`rounded-lg border p-4 ${ownerValid && !ownerProblem ? "border-emerald-400/30 bg-emerald-400/5" : "border-line"}`}>
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-sm font-medium text-white">Receive on: your Stellar account</div>
-                <div className="text-xs text-mute">Gets the TGOLD and the protection. Connect a Stellar wallet or paste an address.</div>
+          {ownerValid && !ownerProblem && !editOwner ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-4 py-2.5 text-sm">
+              <div className="text-mute">
+                Your purchase arrives in{" "}
+                <span className="text-white">
+                  {ownerInput.trim()
+                    ? "the pasted Stellar address"
+                    : usingMm
+                      ? "your Stellar account (controlled by MetaMask)"
+                      : w.actAs === "smart"
+                        ? "your ML-DSA smart account"
+                        : `your ${w.walletName ?? "Stellar wallet"}`}
+                </span>{" "}
+                <span className="font-mono text-xs text-ice" title={ownerAddr!}>
+                  {ownerAddr!.slice(0, 5)}…{ownerAddr!.slice(-4)}
+                </span>
+                {usingMm && !ev.stellarDeployed && <span className="text-xs"> · created automatically with your first order</span>}
               </div>
-              {!w.address && (
-                <Button kind="ghost" onClick={w.connect} disabled={w.connecting}>
-                  {w.connecting ? "Connecting…" : "Connect Stellar wallet"}
-                </Button>
-              )}
+              <button onClick={() => setEditOwner(true)} className="text-xs text-ice hover:underline">
+                Change
+              </button>
             </div>
-            <div className="mt-3">
-              <Input value={ownerInput} placeholder={w.actor ?? "G… or C… Stellar address"} onChange={(e) => setOwnerInput(e.target.value)} />
-              <p className="mt-1 text-xs text-mute">
-                {ownerInput.trim()
-                  ? "Using the pasted address."
-                  : w.actor
-                    ? `Using your connected ${w.actAs === "smart" ? "ML-DSA smart account" : (w.walletName ?? "Stellar wallet")}.`
-                    : ""}
-              </p>
-              {ownerProblem && <p className="mt-1 text-xs text-amber-300">{ownerProblem}</p>}
+          ) : (
+            <div className="rounded-lg border border-line p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium text-white">Receive on: a Stellar account</div>
+                  <div className="text-xs text-mute">Gets what you buy and the protection. Connect a Stellar wallet or paste an address.</div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!w.address && (
+                    <Button kind="ghost" onClick={w.connect} disabled={w.connecting}>
+                      {w.connecting ? "Connecting…" : "Connect Stellar wallet"}
+                    </Button>
+                  )}
+                  {editOwner && (
+                    <Button
+                      kind="ghost"
+                      onClick={() => {
+                        setOwnerInput("");
+                        setEditOwner(false);
+                      }}
+                    >
+                      {mmAccount || w.actor ? "Use my account" : "Done"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="mt-3">
+                <Input value={ownerInput} placeholder="G… or C… Stellar address" onChange={(e) => setOwnerInput(e.target.value)} />
+                {ownerProblem && <p className="mt-1 text-xs text-amber-300">{ownerProblem}</p>}
+                {ownerInput.trim() && ownerValid && !ownerProblem && (
+                  <button onClick={() => setEditOwner(false)} className="mt-1 text-xs text-ice hover:underline">
+                    Use this address
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="1. Send your order">
           <div className="space-y-3">
+            <ProductPicker />
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["spot", `Just buy ${P.noun}`, "Buy now at the market price. No end date."],
+                  ["protected", `${P.name} + protection`, "Also pays you if the price falls below a level by a set date."],
+                ] as const
+              ).map(([m, title, text]) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`rounded-lg border p-3 text-left ${mode === m ? "border-ice bg-ice/10" : "border-line hover:border-ice/50"}`}
+                >
+                  <div className="text-sm font-medium text-white">{title}</div>
+                  <div className="mt-0.5 text-xs text-mute">{text}</div>
+                </button>
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Spend (TESTUSD on Arbitrum)">
-                <Input value={spend} onChange={(e) => setSpend(e.target.value)} />
+              <Field label="Spend (TESTUSD on Arbitrum)" hint={bal.data ? `You have ${f7(bal.data.usd)} TESTUSD on Arbitrum` : undefined}>
+                <Input value={spend} onChange={(e) => setSpend(e.target.value)} placeholder="Amount, e.g. 500" inputMode="decimal" />
               </Field>
-              <Field label="Max price per oz">
+              <Field label={`Max price per ${P.id}`} hint={ref.data ? `Reference $${fpx(ref.data.price)} (${P.source})` : undefined}>
                 <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
               </Field>
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={funded} onChange={(e) => setFunded(e.target.checked)} disabled={!evm.data?.testusd_oft} />
               Send the funds with the order (recommended)
+              {!funded && <span className="text-xs text-mute">(off: no TESTUSD leaves your wallet; a SIDERIQ test escrow on Stellar pays instead)</span>}
               {!evm.data?.testusd_oft && <Badge tone="warn">OFT not deployed</Badge>}
             </label>
-            <p className="text-sm text-mute">
-              Protection: {offer ? <>until {ts(offer.expiry)}</> : "no protection offer is open long enough right now"}
-            </p>
+            <div className="rounded-lg border border-line p-3 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-mute">You get</span>
+                <span className="text-white">at least {f7(needQty, P.qtyDp)} {P.id}</span>
+              </div>
+              {mode === "protected" &&
+                (offer ? (
+                  <>
+                    <div className="mt-1 flex justify-between gap-2">
+                      <span className="text-mute">Protection</span>
+                      <span className="text-right text-white">
+                        pays up to {f7(((offer.payoff[1] - (offer.payoff[0] === "Put" ? 0n : offer.payoff[2])) * needQty) / S7)} TESTUSD if {P.noun} is below $
+                        {fpx(offer.payoff[1])} on {ts(offer.expiry)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex justify-between gap-2">
+                      <span className="text-mute">Protection cost</span>
+                      <span className="text-white">about {f7((needQty * offer.premium_per_unit + S7 - 1n) / S7)} TESTUSD</span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-1 text-amber-300">
+                    No protection offer has enough capacity right now: try a smaller amount, or choose &quot;Just buy {P.noun}&quot;.
+                  </p>
+                ))}
+              <p className="mt-2 text-xs text-mute">Unused funds are refunded to your Stellar account.</p>
+            </div>
           </div>
           <div className="mt-4 flex items-center gap-3">
             {ev.address ? (
-              <Button onClick={submit} disabled={!deployed || !o || !!ownerProblem || tx.busy || (funded && !evm.data?.testusd_oft)}>
+              <Button onClick={submit} disabled={!deployed || !o || !!ownerProblem || tx.busy || shortFunds || (funded && !evm.data?.testusd_oft)}>
                 {funded ? "Send order + funds" : "Send order (test escrow funding)"}
               </Button>
             ) : (
-              <Button onClick={ev.connect} disabled={ev.connecting}>
+              <Button onClick={() => ev.connect()} disabled={ev.connecting}>
                 Connect MetaMask to send
               </Button>
             )}
             {!deployed && <Badge tone="warn">EVM side not deployed yet</Badge>}
           </div>
-          {funded && o && bal.data && bal.data.usd < o.amountIn + o.maxPremium && (
-            <p className="mt-2 text-sm text-amber-300">
-              Not enough TESTUSD on Arbitrum Sepolia: this order needs about {f7(o.amountIn + o.maxPremium)}, you have {f7(bal.data.usd)}. Lower the amount, or bridge
-              TESTUSD from Stellar first.
-            </p>
+          {shortFunds && o && bal.data && (
+            <div className="mt-2 text-sm text-amber-300">
+              {sent ? "Order sent. For another order: " : ""}
+              {o.maxPremium > 0n ? `${f7(o.amountIn)} TESTUSD plus up to ${f7(o.maxPremium)} protection premium needs ${f7(o.amountIn + o.maxPremium)}` : `This order needs ${f7(o.amountIn)} TESTUSD`}, and you have{" "}
+              {f7(bal.data.usd)} on Arbitrum Sepolia.
+              {(() => {
+                // The premium scales with the amount, so the affordable spend is balance × amountIn / (amountIn + premium), rounded down to whole TESTUSD.
+                const max = ((bal.data.usd * o.amountIn) / (o.amountIn + o.maxPremium) / S7) * S7 - S7;
+                return max > 0n ? (
+                  <button className="ml-2 underline hover:text-white" onClick={() => setSpend((max / S7).toString())}>
+                    Use {f7(max, 0)} instead
+                  </button>
+                ) : (
+                  <> Get more test TESTUSD above.</>
+                );
+              })()}
+            </div>
           )}
           <TxStatus s={tx} />
           {preview && (

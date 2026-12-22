@@ -51,12 +51,15 @@ Verification date: **2026-12-21** (UTC). "Probe" means a call we actually made, 
 | TESTUSD | Used | Classic asset `TESTUSD:GBGVGMO6HFI777ZAFFHWB4BZETECQ6AGRVWH5EMWE7RBKB2I756FGACT`, SAC `CCK4KJGL…N664`, 7 dp; test issuer key; no value. Bridged to Arbitrum Sepolia as a LayerZero OFT ("SIDERIQ TESTUSD (test token, no value)"), not USDT0 |
 | Matrixdock XAUm | **Not verified** | Issuer identity, flags (auth required, clawback), precision, eligible holders, liquidity and testnet availability were not confirmed. The asset code alone is not identity, so it is not used |
 | TGOLD | Used (stand-in) | Classic asset `TGOLD:GAKPX7ZGHUFTKKZTJG2XBK34T6ETVPH727JTJHFJF63PC7QG6Q2ARE2S`, SAC `CCMP2RXF…4IBM`, 7 dp. Registry metadata: "testnet stand-in, not Matrixdock XAUm" |
+| TSILVER | Used (stand-in) | Classic asset `TSILVER:GDQSAXFZNDFKIPVD5LDRXQCWIYECV7JRKQOXQZ7F3JBLIDA4LZVKTI3D`, SAC `CALWPNDI…IJIX`, 7 dp. Priced by the SIDERIQ price relay `CD325S55WOZUGVIIFN7UTRIQMKA7CABEEWV2WSY7ED62W66KSZJ5J3AQ` (`min_sources = 1`, label "SIDERIQ relay: gold-api.com XAG/USD (single operator)"): Reflector testnet `assets()` lists no XAG, XPT or XPD and DIA's testnet oracle only BTC/USDC/DIA (probed 2026-12-22). `registry.spot_price(TSILVER)` = 41.19 on 2026-12-22 ✅. Until then it used FIXTURE-A/B |
+| gold-api.com | Used (off-chain source) | `GET https://api.gold-api.com/price/XAG`, no API key. Read by `scripts/ts/price-relay.ts` only; the web app never calls it. Pyth Hermes needs an API key (HTTP 401) so it was not used |
+| TEUR | Used (stand-in) | Classic asset `TEUR:GDTZCYRATR5Y4DAO44PZJA3ZF74YB5ZIEGOTCIQRM7CAG7BPB77AYZCA`, SAC `CBR6ITZQ…A5EY`, 7 dp. Euro money-market fund stand-in, priced by Reflector EUR/USD (`registry.spot_price(TEUR)` = 1.0692901 on 2026-12-22 ✅). Not a fund share |
 
 ## Oracles
 
 | Feed | Status | Notes |
 |---|---|---|
-| Reflector FX (testnet) | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` | SEP-40, base USD, **14 dp**, resolution **300 s**, lists `Other(XAU)`. Probes: `decimals`, `resolution`, `assets`, `lastprice(XAU)` ✅. **No XAU prices on weekends**; history retention **86 400 s** |
+| Reflector FX (testnet) | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` | SEP-40, base USD, **14 dp**, resolution **300 s**, lists `Other(XAU)` and FX (EUR, GBP, CHF, CAD, MXN, ARS, BRL, THB); no XAG/XPT/XPD. Probes: `decimals`, `resolution`, `assets`, `lastprice(XAU)` ✅. **No XAU prices on weekends**; history retention **86 400 s** |
 | Guard policy (TGOLD, current) | Reflector only: `min_sources = 1`, `max_dev_bps = 100`, `max_age = 900 s`, `obs_window = 3600 s`, label "Reflector FX (testnet) XAU/USD" | `registry.spot_price(TGOLD)` = 3652.7716687 on 2026-12-21 ✅ |
 | Second independent XAU feed on Stellar testnet | **Not verified** | No Chainlink or Band XAU feed could be confirmed on Stellar testnet, and no feed ID was invented. Hence `min_sources = 1` |
 | FIXTURE oracle A / B | `CDJSVVHEXGN6PZ5UEN5DR77SSLOHNR3SXDYUBN7UWPBMWBTQDCAZNWM5` / `CDAVEYN67YMISWN4YEPU4EVAQPYZ44D22CDSWOF7B5ISWWBTNBQ5XGKR` | SEP-40, 14 dp, 300 s, deployer-set prices. Used only by offers #1–#2, which snapshotted the earlier two-feed FIXTURE policy (`min_sources = 2`; live probe rejected stale feeds with `InsufficientQuorum` #10) |

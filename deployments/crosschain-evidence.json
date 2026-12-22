@@ -259,5 +259,157 @@
     "received_tgold": "218098",
     "option_position": "8",
     "note": "Fully automatic OFT-funded round trip Arbitrum -> Stellar (Aquarius) -> Arbitrum"
+  },
+  {
+    "at": "2026-12-21T19:03:29.781Z",
+    "order_id": "0xe340614a81320012e67301239f903356c36a317999f8c21e959d089fd1b0005d",
+    "kind": "stellar_intent_delivered",
+    "guid": "0x177fa7a149b0e44288a31b6911ff39518f7a8bfd55df26bc16a18eee2489033c",
+    "owner": "GCOZRJHTJCFIM6ANUB3KF7JPZ2QZUP6TUSEHNH3HAZCV5EDYJXAYA4SN",
+    "escrow": "1010098010"
+  },
+  {
+    "at": "2026-12-21T19:03:39.001Z",
+    "order_id": "0xe340614a81320012e67301239f903356c36a317999f8c21e959d089fd1b0005d",
+    "kind": "stellar_execute",
+    "tx": "9980f4d774c9d766e93297c240d621247f6f0e19e0e590ce94626473badbf471",
+    "venue": "soroswap_adapter",
+    "engine_order": "12",
+    "offer_id": "3",
+    "spent": "1000000000",
+    "received": "258248",
+    "option_position": "12",
+    "premium": "9900000"
+  },
+  {
+    "at": "2026-12-21T19:03:44.104Z",
+    "order_id": "0xe340614a81320012e67301239f903356c36a317999f8c21e959d089fd1b0005d",
+    "kind": "stellar_send_ack",
+    "tx": "f200ba61966b927b5e7835a27d0bf6ed0312cd12e701a18449ece385e378fa6a",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T19:21:07.842Z",
+    "order_id": "0xecd2e25ddee75288d60dcd0523ab223220e61d914a55093b5f371b51357fab53",
+    "kind": "stellar_expire",
+    "tx": "ff2d4bc8d456a37aa5242579852124df1712972509cd221ecae3b594a3184c4e",
+    "engine_order": "10",
+    "refunded_on_stellar": "10121176010"
+  },
+  {
+    "at": "2026-12-21T19:21:12.835Z",
+    "order_id": "0xecd2e25ddee75288d60dcd0523ab223220e61d914a55093b5f371b51357fab53",
+    "kind": "stellar_send_ack",
+    "tx": "4f7b454397031c10cc71721cafc11c049733c8fb6d410f0c8f2ad3484e3a4b8d",
+    "ack_status": 4,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T19:55:03.609Z",
+    "order_id": "0xd8969c2c7549136a69aa2b7583b8efd76c04570f2160af8ce746dd75785a7d8c",
+    "kind": "stellar_execute",
+    "tx": "31ea080d439def57c48b07977036a4d0f36840bc891e280f6987c0e4938b7680",
+    "venue": "aquarius_adapter",
+    "engine_order": "13",
+    "offer_id": "3",
+    "spent": "5000000000",
+    "received": "1316375",
+    "option_position": "13",
+    "premium": "49500000"
+  },
+  {
+    "at": "2026-12-21T19:55:08.845Z",
+    "order_id": "0xd8969c2c7549136a69aa2b7583b8efd76c04570f2160af8ce746dd75785a7d8c",
+    "kind": "stellar_send_ack",
+    "tx": "21e9084a7989bf2e2dbba9bab59b8896d955aeb530cdf746c4a2ff10038e03e5",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T21:17:38.494Z",
+    "order_id": "0xd0ed6d216f71d48f2228ef3785c046bf6ba59a241b7e6c28c11c8a6e3a84392e",
+    "kind": "stellar_execute",
+    "tx": "fb81e0f8ee9b7da93ba329dd4a58699acdf71c8c907f217216db7ee2f54be821",
+    "venue": "aquarius_adapter",
+    "engine_order": "14",
+    "offer_id": "3",
+    "spent": "1000000000",
+    "received": "261165",
+    "option_position": "14",
+    "premium": "9900000"
+  },
+  {
+    "at": "2026-12-21T21:17:43.665Z",
+    "order_id": "0xd0ed6d216f71d48f2228ef3785c046bf6ba59a241b7e6c28c11c8a6e3a84392e",
+    "kind": "stellar_send_ack",
+    "tx": "bb6a82546ddc1ec8b2240fd36a94cf1edb5687cb237035d6ff0ca43dd4cf52b8",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T21:34:43.450Z",
+    "order_id": "0x8d538d80ce91069feca6b556527056752d7f5f0bb7f277e3551094adca944e50",
+    "kind": "stellar_execute",
+    "tx": "3a5cb12b51b2a96e33b26318865c8ea1354d93293fd1d77cd11e28d28cb47b81",
+    "venue": "aquarius_adapter",
+    "engine_order": "15",
+    "offer_id": "5",
+    "spent": "1000000000",
+    "received": "260468",
+    "option_position": "15",
+    "premium": "9900000"
+  },
+  {
+    "at": "2026-12-21T21:34:48.538Z",
+    "order_id": "0x8d538d80ce91069feca6b556527056752d7f5f0bb7f277e3551094adca944e50",
+    "kind": "stellar_send_ack",
+    "tx": "cbc619484fecb16b471a58dca6240fd8017b3527c3fb49fde97ce57922cbf190",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-21T21:54:28.212Z",
+    "order_id": "0x18eb7a51337c85f014ece50fcb592f65795ff56994601089409f0438182445a5",
+    "kind": "stellar_execute",
+    "tx": "4edf74b378a580ba1fd434fef82ef6ecf156831089721a8f291442df1468f18d",
+    "venue": "aquarius_adapter",
+    "engine_order": "16",
+    "order_kind": "Buy",
+    "offer_id": null,
+    "spent": "1000000000",
+    "received": "259775",
+    "option_position": "0",
+    "premium": "0"
+  },
+  {
+    "at": "2026-12-21T21:54:33.147Z",
+    "order_id": "0x18eb7a51337c85f014ece50fcb592f65795ff56994601089409f0438182445a5",
+    "kind": "stellar_send_ack",
+    "tx": "b8d785a85ec05bc823b468800857cfb650002aa8c433f80cca9582ce7150b75c",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
+  },
+  {
+    "at": "2026-12-22T06:56:00.737Z",
+    "order_id": "0x4e153b9218e32a4df70ce9bcf70590c851fd14252af59b719ab261c59ae4c05d",
+    "kind": "stellar_execute",
+    "tx": "62f1b74c900ac2fcd0381bbf2a3f42ab34ff77927297e0afbd13cc3baeefc868",
+    "venue": "soroswap_adapter",
+    "engine_order": "27",
+    "order_kind": "Buy",
+    "offer_id": null,
+    "spent": "10000000000",
+    "received": "2518629",
+    "option_position": "0",
+    "premium": "0"
+  },
+  {
+    "at": "2026-12-22T06:56:05.707Z",
+    "order_id": "0x4e153b9218e32a4df70ce9bcf70590c851fd14252af59b719ab261c59ae4c05d",
+    "kind": "stellar_send_ack",
+    "tx": "bea68d94034e1676c19957b045baf9d5932cc839113a2c29a55916f0258a9842",
+    "ack_status": 3,
+    "lz_fee_stroops": "2711293"
   }
 ]

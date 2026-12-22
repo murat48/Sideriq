@@ -194,5 +194,165 @@
     "buyer_payout": "0",
     "writer_payout": "400000000",
     "note": "First settlement from the live Reflector FX XAU/USD price (3652.7716687 at expiry 2026-12-21 08:45 UTC); out of the money, writer collateral released. An earlier attempt before expiry + 2x resolution was rejected with NotExpired (#15)."
+  },
+  {
+    "at": "2026-12-21T17:31:44.298Z",
+    "kind": "oft_bridge_stellar_to_evm",
+    "tx": "812b3d62b6438ba83a57ae0446bf8d4f400d7f2b03f526a1df670d410c12ee3c",
+    "from": "GACVBJGK2RAAZM7OSXYCYLULL55M2GWPIGYLLDYUXGRTTESNBDQBW6IL",
+    "to": "0xFCD978926fd9a4b02c29F805Cf11EA901e62EF6a",
+    "amount": "500000000000",
+    "lz_fee_stroops": "2578709"
+  },
+  {
+    "at": "2026-12-21T17:31:44.340Z",
+    "kind": "evm_faucet_setup",
+    "faucet": "0xFCD978926fd9a4b02c29F805Cf11EA901e62EF6a",
+    "eth_tx": "0x45a365840669705359e29921eaf6344b96b0d9c86f25266b086f48beb02967d8",
+    "testusd_bridged": "50000",
+    "stellar_source": "sideriq-deployer"
+  },
+  {
+    "at": "2026-12-21T17:32:51.571Z",
+    "kind": "evm_faucet_first_drip",
+    "faucet": "0xFCD978926fd9a4b02c29F805Cf11EA901e62EF6a",
+    "tx": "0x5f50dc5cf1536788701c38d1819017a84834edf296b40f6ba865a528497838b0",
+    "amount_testusd": "2000",
+    "note": "Arbitrum Sepolia TESTUSD faucet (/api/evm-faucet) verified end to end; bridged supply arrived via OFT tx 812b3d62…"
+  },
+  {
+    "at": "2026-12-21T18:13:49.465Z",
+    "kind": "stellar_faucet_setup",
+    "faucet": "GD67ETGMLJ2XOMBZG3YOI2BZY4E25D32LUAGAUYGQPV6K7FXMZ37K2M5",
+    "funded_testusd": "100000",
+    "source": "sideriq-usd-issuer (TEST asset issuer)",
+    "note": "scripts/setup-faucet.sh; FAUCET_SECRET server-only in apps/web/.env.local"
+  },
+  {
+    "at": "2026-12-21T18:13:49.466Z",
+    "kind": "stellar_faucet_first_drip",
+    "tx": "4d4c062dcb3a4772ea47feb29379fd031b328bfb9ec7d0c46e27cc35f56c1e6d",
+    "amount_testusd": "5000",
+    "note": "/api/faucet verified end to end; repeat request rejected (1 per address per day)"
+  },
+  {
+    "at": "2026-12-21T21:36:12.155Z",
+    "kind": "writer_offer_capacity_topup",
+    "offer_id": "5",
+    "tx": "b25010c62d77a4157310fe1501bf555b3d79cc1a025d267887ef1ba8ed7fac4e",
+    "payoff": "PutSpread 3600/3300",
+    "qty_oz": "10",
+    "premium_per_oz": "40",
+    "note": "offer #3 (same terms) was down to 0.0159 oz, so cross-chain order #15 failed with QtyExceedsRemaining; after this offer the always-on keeper executed it automatically (option position #15)"
+  },
+  {
+    "at": "2026-12-22T05:18:54.686Z",
+    "kind": "evm_account_factory_deployed",
+    "factory": "CANFUJ5GPS4VS6VIGB4WIOHFIMRVABBXTIHHQYOLILGVQUJM7IPA76AF",
+    "account_wasm_hash": "69995c9b0cb3da967a0f3f8b4390c607d9b7dce44ac072f039400115fc396cf3",
+    "tx": "b307d1038bdb2c4bb15362e04b01648ba5ca186c7aed2a344fdf7202d70c69b7",
+    "note": "EVM-key (EIP-712 / secp256k1) Stellar accounts, one per Ethereum address, no admin"
+  },
+  {
+    "at": "2026-12-22T05:24:00.856Z",
+    "kind": "evm_account_protected_buy",
+    "factory": "CANFUJ5GPS4VS6VIGB4WIOHFIMRVABBXTIHHQYOLILGVQUJM7IPA76AF",
+    "account": "CDCZ7KYPC7QFIS4VUFJW2ERPYKHDA4R4ZZMLLP3EY422O7QXNNUE4OEL",
+    "evm_owner": "0x69b1b44ccFa0C1ef74A478a76516851dd223370f",
+    "deploy_tx": "9e9520849991353f87bbbf5b25a97afa1b551e9ccd2a2c9f8e1996b47e2e5609",
+    "protected_buy_tx": "a7d0e9fc5fd4b99566a9fd3137f77aefda8de310ac4cad9e1de70734e505e0a1",
+    "received_tgold": "259084",
+    "option_position": "16",
+    "premium": "10259720",
+    "foreign_key_rejected": true,
+    "note": "Stellar account owned by a fresh Ethereum key; protected_buy authorised only by an EIP-712 (eth_signTypedData_v4) signature, verified on-chain via secp256k1_recover. Fee payer is a throwaway friendbot account with no authority."
+  },
+  {
+    "at": "2026-12-22T07:14:34.590Z",
+    "kind": "evm_account_withdraw_web",
+    "account": "CDQCCMYSIHJIRRYWJHLOBOIS4WTMUTZKIR6DVRKPKRN545VAUNDUJ6B5",
+    "evm_owner": "0x4f24d3C2c94e0937699fBb7EE5A5EC5B6dF36A71",
+    "destination": "GBWKUAFJEHMG7KM4GQT6KL74VRZKAQ56QPBD52MUXQOGUEJ5MK3JAQHU",
+    "withdraw_1_tx": "7c343c66e0a3401e8cf558388642e6b83145df30e0b8a28bd5d10913844ed046",
+    "withdraw_1_amount": "0.0100000 TGOLD",
+    "withdraw_2_tx": "e768f361f321f314548cbbf53d565036ad4d8bb62df14494a7a22dcfd275abaa",
+    "withdraw_2_amount": "0.0050000 TGOLD",
+    "note": "Web app (Portfolio > Withdraw to my Stellar wallet), MetaMask mocked by an ethers wallet signing eth_signTypedData_v4. First withdrawal: set_policy adds the wallet to the recipient allow-list (1 EIP-712 signature) then the TGOLD transfer (1 signature); second withdrawal: 1 signature."
+  },
+  {
+    "at": "2026-12-22T07:27:29.212Z",
+    "kind": "rwa_instruments_v3",
+    "instruments": {
+      "TSILVER": {
+        "token": "CALWPNDIPM234WZZ7ZNMRCIH4UUPECS4NVMC5JLZ6NSCBLE4VXMFIJIX",
+        "asset": "TSILVER:GDQSAXFZNDFKIPVD5LDRXQCWIYECV7JRKQOXQZ7F3JBLIDA4LZVKTI3D",
+        "oracle": "FIXTURE-A/B XAG/USD (deployer-set, not market data; no XAG on Reflector testnet)",
+        "reference_price": "44.90",
+        "liquidity": "Soroswap + Aquarius, 1000 TSILVER / 44,900 TESTUSD each",
+        "offer": "#6 put spread 44.0/40.5, qty 200, expiry 2027-01-21 15:00Z"
+      },
+      "TEUR": {
+        "token": "CBR6ITZQTLY3Z2C6GGHQE3BKH74ETBM4NI3GUFPYYUCMQI5D3W4UA5EY",
+        "asset": "TEUR:GDTZCYRATR5Y4DAO44PZJA3ZF74YB5ZIEGOTCIQRM7CAG7BPB77AYZCA",
+        "oracle": "Reflector FX testnet EUR/USD",
+        "reference_price": "1.0692901",
+        "liquidity": "Soroswap + Aquarius, 30000 TEUR / 32,078.70 TESTUSD each",
+        "offer": "#7 put spread 1.05/0.96, qty 20000, expiry 2027-01-21 15:00Z"
+      }
+    },
+    "note": "scripts/add-instruments-v3.sh. Both AssetClass::Rwa test assets with no value; TEUR is a euro money-market fund stand-in, not a fund share."
+  },
+  {
+    "at": "2026-12-22T07:34:55.497Z",
+    "kind": "rwa_instruments_web_buys",
+    "account": "CBRDHKIPHEZAHB42MR5J6QWI62D3FW43PN25SMBO6KFTEV62VZFJKVF6",
+    "evm_owner": "0x9b8202c3AB73F11A5A00E5949D31bca565Ad322D",
+    "silver_spot": {
+      "spent": "100 TESTUSD",
+      "received": "2.215 TSILVER",
+      "signatures": 1
+    },
+    "euro_fund_protected": {
+      "spent": "500 TESTUSD + 1.94 premium",
+      "received": "459.06 TEUR",
+      "protection": "offer #7 put spread 1.05/0.96, max payout 40.90 TESTUSD",
+      "signatures": 1
+    },
+    "note": "Web app Buy page with the product picker, MetaMask mocked by an ethers wallet (EIP-712). Balances readable on chain from the account (SAC balance)."
+  },
+  {
+    "at": "2026-12-22T08:13:01.660Z",
+    "key": "tsilver_price_relay",
+    "date": "2026-12-22",
+    "summary": "TSILVER now priced by the SIDERIQ price relay (relay_oracle) fed with the public gold-api.com XAG/USD spot price; single operator key, labelled RELAYED. Replaces the FIXTURE XAG feeds.",
+    "relay_oracle": "CD325S55WOZUGVIIFN7UTRIQMKA7CABEEWV2WSY7ED62W66KSZJ5J3AQ",
+    "relay_source_onchain": "gold-api.com XAG/USD",
+    "relay_wasm_hash": "9d26b894243ab835d19104ded5722036e4396193ed16b0dd760909997ccfa7a3",
+    "first_posts": [
+      "2026-12-22T08:05:00Z XAG 41.189999",
+      "2026-12-22T08:10:00Z XAG 41.268501"
+    ],
+    "registry_spot_price_TSILVER": "41.189999 (after re-registration, min_sources 1)",
+    "pool_rebalance": {
+      "soroswap": {
+        "sold_tsilver": "46.4257",
+        "price": "45.10 -> 41.18",
+        "tx": "1f6104888c4ffd9eaf6ad4b43a5bc1a625ade67a5963cbe7c0713686ceb3681b"
+      },
+      "aquarius": {
+        "sold_tsilver": "44.2006",
+        "price": "44.90 -> 41.19",
+        "tx": "d0567bacbfc2aa1e9802bff2d2d52e60426289c8b6be7b5c38a04e959c0ee1d8"
+      }
+    },
+    "offers": {
+      "cancelled": "#6 (FIXTURE-priced, 0 filled, 700 TESTUSD refunded)",
+      "created": "#8 put spread 40.5/37.0, qty 200, premium 0.4530899/unit, expiry 2027-01-21 15:00Z"
+    },
+    "solvency_after": [
+      "69013275128",
+      "69013275128"
+    ],
+    "web_check": "home shows 'Silver: $41.18 RELAYED PRICE'; System lists the relay feed as 'relayed (single operator)'; Options shows offer #8"
   }
 ]

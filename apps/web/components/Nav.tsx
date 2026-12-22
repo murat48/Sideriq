@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useWallet } from "@/lib/wallet";
+import { useWallet, type ActAs } from "@/lib/wallet";
+import { useEvmWallet } from "@/lib/evm";
 import { Badge, Button } from "./ui";
 
 const LINKS = [
-  ["/protected", "Buy & Protect"],
+  ["/protected", "Buy"],
   ["/options", "Options"],
   ["/portfolio", "Portfolio"],
 ] as const;
@@ -73,34 +74,84 @@ export function Nav() {
           <More path={path} />
         </div>
         <div className="flex items-center gap-2">
-          {w.smart && (
-            <select
-              value={w.actAs}
-              onChange={(e) => w.setActAs(e.target.value as "wallet" | "smart")}
-              className="rounded-md border border-line bg-ink px-2 py-1 text-xs text-ice"
-              title="Which account acts in trading flows"
-            >
-              <option value="wallet">Act as: {w.walletName ?? "wallet"} account</option>
-              <option value="smart">Act as: smart account</option>
-            </select>
-          )}
-          {w.address ? (
-            <button
-              onClick={w.disconnect}
-              className="rounded-md border border-line px-2 py-1 font-mono text-xs text-ice hover:border-ice"
-              title={`${w.walletName ?? "Wallet"}: ${w.address}. Click to disconnect.`}
-            >
-              {w.walletName ? `${w.walletName} · ` : ""}
-              {w.address.slice(0, 5)}…{w.address.slice(-4)}
-            </button>
-          ) : (
-            <Button onClick={w.connect} disabled={w.connecting}>
-              {w.connecting ? "Connecting…" : "Connect wallet"}
-            </Button>
-          )}
+          <ActAsPicker />
+          <Wallets />
         </div>
       </div>
       {w.error && <div className="bg-rose-500/10 px-4 py-1.5 text-center text-xs text-rose-300">{w.error}</div>}
     </nav>
+  );
+}
+
+/** Which Stellar account acts: the wallet's own, the ML-DSA smart account, or the MetaMask-controlled account. */
+function ActAsPicker() {
+  const w = useWallet();
+  const ev = useEvmWallet();
+  const evm = ev.stellarDeployed && ev.stellarAccount;
+  const opts: [ActAs, string][] = [];
+  if (w.address) opts.push(["wallet", `Act as: ${w.walletName ?? "wallet"} account`]);
+  if (w.smart && w.address) opts.push(["smart", "Act as: smart account"]);
+  if (evm) opts.push(["evm", "Act as: MetaMask account"]);
+  if (opts.length === 0) return null;
+  if (opts.length === 1) {
+    if (opts[0][0] !== "evm") return null;
+    return (
+      <span className="rounded-md border border-ice/40 px-2 py-1 font-mono text-xs text-ice" title={`Stellar account controlled by your MetaMask key: ${ev.stellarAccount}`}>
+        Stellar · {ev.stellarAccount!.slice(0, 5)}…{ev.stellarAccount!.slice(-4)}
+      </span>
+    );
+  }
+  return (
+    <select
+      value={w.actAs}
+      onChange={(e) => w.setActAs(e.target.value as ActAs)}
+      className="rounded-md border border-line bg-ink px-2 py-1 text-xs text-ice"
+      title="Which account acts in trading flows"
+    >
+      {opts.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Two side-by-side wallet buttons: a Stellar wallet and MetaMask. Each becomes a chip when connected. */
+function Wallets() {
+  const w = useWallet();
+  const ev = useEvmWallet();
+  const router = useRouter();
+  const chip = "rounded-md border border-line px-2 py-1 font-mono text-xs text-ice hover:border-ice";
+  return (
+    <div className="flex items-center gap-2">
+      {w.address ? (
+        <button onClick={w.disconnect} className={chip} title={`${w.walletName ?? "Stellar wallet"}: ${w.address}. Click to disconnect.`}>
+          {w.walletName ? `${w.walletName} · ` : ""}
+          {w.address.slice(0, 5)}…{w.address.slice(-4)}
+        </button>
+      ) : (
+        <Button onClick={w.connect} disabled={w.connecting}>
+          {w.connecting ? "Connecting…" : "Stellar wallet"}
+        </Button>
+      )}
+      {ev.address ? (
+        <button onClick={ev.disconnect} className={chip} title={`${ev.name ?? "EVM wallet"} (Arbitrum Sepolia): ${ev.address}. Click to disconnect.`}>
+          {ev.name ?? "EVM"} · {ev.address.slice(0, 6)}…{ev.address.slice(-4)}
+        </button>
+      ) : (
+        <Button
+          kind="ghost"
+          disabled={ev.connecting}
+          onClick={async () => {
+            await ev.connect();
+            // Success or not, the cross-chain page shows the wallet card (and alternatives if MetaMask is missing).
+            router.push("/transfer");
+          }}
+        >
+          {ev.connecting ? "Check MetaMask…" : "MetaMask"}
+        </Button>
+      )}
+    </div>
   );
 }
