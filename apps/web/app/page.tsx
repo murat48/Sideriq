@@ -8,11 +8,11 @@ import { f7, fpx, rel } from "@/lib/format";
 import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
 import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd } from "@/lib/onboard";
 import { allOffers, spotPrice } from "@/lib/protocol";
-import { PayoffChart } from "@/components/PayoffChart";
+import { ValuePanel } from "@/components/ValuePanel";
 import { useWallet } from "@/lib/wallet";
 import { VENUES } from "@/lib/config";
 import { Chip } from "@/components/Choices";
-import { DEFAULT_LEVEL, lossText, lossWith, planSwap, premiumOf, putLevels } from "@/lib/guarantee";
+import { DEFAULT_LEVEL, atLeast, planSwap, premiumOf, putLevels, worthText } from "@/lib/guarantee";
 import { FixtureBadge, Ingot, PRODUCTS, useProduct } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
@@ -57,7 +57,7 @@ export default function Home() {
     <div className="space-y-14 sm:space-y-20">
       <section className="grid items-center gap-9 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
         <div>
-          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">Own gold. Know the most you can lose.</h1>
+          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">Own gold at a guaranteed price.</h1>
           <p className="mt-5 max-w-md text-lg text-mute">
             Buy gold, silver or a euro fund with a guaranteed price on a set date. The purchase and the guarantee go through together, or not at all.
           </p>
@@ -97,26 +97,25 @@ export default function Home() {
             <>
               <div className="mb-3 rounded-xl bg-panel p-4 sm:p-5">
                 <p className="text-lg text-fg">
-                  Spend $1,000 on {P.noun} and lose <strong className="tabular-nums">at most ${lossText(lossWith(offer, EXAMPLE, minOut))}</strong>, wherever the price is on {day(offer.expiry)}.
+                  Buy $1,000 of {P.noun}. On {day(offer.expiry)} it is worth <strong className="tabular-nums">at least ${worthText(atLeast({ payoff: ["Put", offer.payoff[1]] }, minOut))}</strong>, wherever the price is.
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {levels.map((o, i) => o && (
-                    <Chip key={i} onClick={() => setLevel(i)} active={o === offer}>at most ${lossText(lossWith(o, EXAMPLE, minOut))}</Chip>
+                    <Chip key={i} onClick={() => setLevel(i)} active={o === offer}>at least ${worthText(atLeast({ payoff: ["Put", o.payoff[1]] }, minOut))}</Chip>
                   ))}
                   <span className="text-sm tabular-nums text-mute">The guarantee costs ${f7(premiumOf(offer, minOut))}</span>
                 </div>
               </div>
-              <PayoffChart
-                key={P.id + String(offer.id)}
-                mode="protected"
+              <ValuePanel
+                key={P.id}
                 product={P}
-                payoff={offer.payoff}
+                terms={{ payoff: ["Put", offer.payoff[1]] }}
                 qty={minOut}
-                premium={premiumOf(offer, minOut)}
-                entry={(EXAMPLE * S7 + minOut - 1n) / minOut}
+                own={plan.data!.out}
+                paid={EXAMPLE + premiumOf(offer, minOut)}
                 spot={spot}
                 when={day(offer.expiry)}
-                note="Live prices, with pool fees and 0.5% slippage included."
+                note="Live prices, with pool fees included."
               />
             </>
           ) : (
@@ -162,8 +161,8 @@ export default function Home() {
 
       <section className="grid gap-8 sm:grid-cols-3 sm:gap-10">
         <Fact title="Who pays you?" text="The seller of the guarantee. They lock the full amount before you buy, so it is there on the date." />
-        <Fact title="What does it cost?" text="One payment when you buy. If the price rises you keep the gain and lose only that payment." />
-        <Fact title="When does it count?" text="On its date, once. Before that your gold can be worth less than the limit, and you can sell it at any time." />
+        <Fact title="What does it cost?" text="One payment when you buy. If the price rises, the whole rise is yours." />
+        <Fact title="When does it count?" text="On its date, once. Before that your gold can be worth less than the guaranteed amount, and you can sell it at any time." />
       </section>
 
       <p className="text-sm text-mute">
@@ -360,7 +359,7 @@ function StellarGuide() {
           <>
             <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
-              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose an amount and the most you want to lose.
+              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose an amount and how much should be guaranteed.
             </p>
             <Link href="/protected" className={`mt-4 inline-block ${primary}`}>
               Buy {"→"}

@@ -13,7 +13,9 @@ import { useEvmWallet } from "@/lib/evm";
 import { evmSpendLimit } from "@/lib/evmAccount";
 import { ProductPicker, productById, useProduct } from "@/lib/products";
 import { Chip, Choice, Line, Question } from "@/components/Choices";
-import { DEFAULT_LEVEL, LEVEL_NAMES, premiumOf, putLevels } from "@/lib/guarantee";
+import { DatePicker } from "@/components/DatePicker";
+import { DEFAULT_LEVEL, LEVEL_NAMES, premiumOf } from "@/lib/guarantee";
+import { secureOffer, useGuaranteeDate, useQuotes } from "@/lib/quotes";
 
 type Dir = "falls" | "rises";
 const CHIPS: Record<Dir, bigint[]> = { falls: [3n, 5n, 10n], rises: [5n, 10n, 20n] };
@@ -357,21 +359,30 @@ function Guarantee() {
   const { product: P } = useProduct();
   const [amount, setAmount] = useState("");
   const [level, setLevel] = useState(DEFAULT_LEVEL);
+  const until = useGuaranteeDate();
   const [done, setDone] = useState<{ hash: string; text: string } | null>(null);
   const offers = useAsync(allOffers, [], 30_000);
   const ref = useAsync(() => spotPrice(P.id).then((r) => r.price).catch(() => null), [], 30_000);
   const bal = useAsync(async () => (w.actor ? { have: await balance(P.token, w.actor), usd: await balance(D.testusd, w.actor) } : null), [w.actor], 30_000);
   const qty = safeP7(amount);
   const ok = !!qty && qty > 0n;
-  const levels = putLevels(offers.data, P.id, ref.data, qty ?? 0n);
+  const quotes = useQuotes({ product: P.id, expiry: until.expiry, offers: offers.data, spot: ref.data, need: qty ?? 0n });
+  const { levels } = quotes;
   const offer = levels[level];
   const cost = offer && ok ? premiumOf(offer, qty) : null;
-  const most = levels.reduce((a, o) => (o && o.qty_total - o.qty_filled > a ? o.qty_total - o.qty_filled : a), 0n);
+  // one guarantee locks at most 10,000 TESTUSD; a standing offer has what is left of it
+  const most = levels.reduce((a, o) => {
+    const q = !o ? 0n : o.offer ? o.offer.qty_total - o.offer.qty_filled : (10_000n * S7 * S7) / o.payoff[1];
+    return q > a ? q : a;
+  }, 0n);
 
   async function buy() {
     if (!offer || !ok || !w.actor || cost === null) return;
     const text = `On ${day(Number(offer.expiry))} your ${f7(qty, P.qtyDp)} ${P.id} is worth at least $${f7((qty * offer.payoff[1]) / S7)}.`;
-    const r = await tx.run((st) => act(D.options_market, "fill_offer", [addr(w.actor!), addr(w.actor!), u64(offer.id), i128(qty), i128(cost)], st));
+    const r = await tx.run(async (st) => {
+      const id = await secureOffer(P.id, offer, qty, w.actor, st);
+      return act(D.options_market, "fill_offer", [addr(w.actor!), addr(w.actor!), u64(id), i128(qty), i128(cost)], st);
+    });
     if (!r) return;
     setDone({ hash: r.hash, text });
     setAmount("");
@@ -409,18 +420,19 @@ function Guarantee() {
                   ) : null,
                 )
               ) : (
-                <Empty>{offers.loading ? "Loading…" : ok ? "No single offer covers this amount. Try a smaller one." : "No guaranteed price is on sale right now."}</Empty>
+                <Empty>{offers.loading || quotes.loading ? "Loading…" : ok ? "No single offer covers this amount. Try a smaller one." : "No guaranteed price is on sale right now."}</Empty>
               )}
             </div>
           </Question>
+          <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />
         </div>
         <Advanced title="Details">
           {offer && (
             <div className="text-sm">
-              <Line k="Offer" v={<>#{String(offer.id)} · <Addr a={offer.writer} /></>} />
+              <Line k="Offer" v={offer.offer ? <>#{String(offer.offer.id)} · <Addr a={offer.offer.writer} /></> : "opened by the SIDERIQ demo writer when you buy"} />
               <Line k="Type" v={`Put ${fpx(offer.payoff[1])}, cash-settled`} />
-              <Line k="Left on sale" v={`${f7(offer.qty_total - offer.qty_filled, P.qtyDp)} ${P.id}`} />
-              <Line k="Price source" v={offer.oracle.feeds.map((x) => x.label).join(", ")} />
+              <Line k="Left on sale" v={`up to ${f7(most, P.qtyDp)} ${P.id}`} />
+              <Line k="Price source" v={P.source} />
             </div>
           )}
           <p className="text-xs text-mute">

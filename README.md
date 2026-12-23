@@ -17,6 +17,7 @@ Three RWA test instruments are listed: **TGOLD** (gold, Reflector XAU/USD), **TE
 | Atomic Protected Order: escrow, AMM spot buy and put-spread fill in one tx | ✅ testnet (TEST AMM) | tx `ad89dc93…f442` |
 | Same Protected Order routed through live testnet DEXes | ✅ testnet: **Soroswap** router (tx `d7c9390f…fa49`) and **Aquarius** pool (tx `7049debf…8d16`) | `deployments/testnet-evidence.json` |
 | Reflector oracle: TGOLD policy reads XAU/USD from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
+| **Guaranteed price settled and paid automatically** by the order bot from the live Reflector price (position 26, strike 3728.56 set 2% above the market on purpose, settle 3655.45, buyer paid 14.62 TESTUSD) | ✅ testnet | settle `55ecb6c8…072a`, payment `c016ed9d…d40e` |
 | Option settled from the live Reflector expiry price (position 9, put spread 3650/3250, settle 3652.77, out of the money) | ✅ testnet | settle `94fb7aec…8429` |
 | ML-DSA-65 smart account authorizing a Protected Order (2.63M CPU per `__check_auth`) | ✅ testnet | tx `9214669e…a199` |
 | **Account choice in the web app**: normal (wallet key) or ML-DSA. The ML-DSA account needs no wallet, is used only after its key file is downloaded, and can be restored from that file | ✅ testnet: created, bought gold with a guaranteed price, restored in a clean browser, withdrew to a Stellar wallet | tx `938afa7e…a782`, `37a3f9de…d1b1` |
@@ -115,7 +116,8 @@ node --experimental-strip-types scripts/ts/deploy-evm-account.ts   # upload evm_
 node --experimental-strip-types scripts/ts/evm-account-demo.ts     # on-chain demo: Ethereum key -> Stellar account -> protected buy
 
 npm run quotes              # quote bot only: -- --dry-run shows what it would do
-npm run orders              # order bot only: executes stop-loss and limit orders, returns expired escrow
+npm run orders              # order bot only: executes stop-loss and limit orders, returns expired escrow, settles and pays expired options
+npm run short               # opens one real guaranteed-price position with a chosen date (6 minutes by default), to show a settlement
 npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
 npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD) + the quote bot + the order bot + the contract lifetime top-up
 ```
@@ -167,9 +169,9 @@ Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every 
 
 Anyone can write an offer (**Technology → All options**); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
 
-- **What is offered:** three **guaranteed prices** per asset (tight, balanced, light), each a fully collateralized put for about 30 days. The web app shows them as "the most you can lose". For gold at $3,655 on 2026-12-22 they were $3,600, $3,500 and $3,400 per oz.
+- **What is offered:** three **guaranteed prices** per asset (tight, balanced, light), as fully collateralized puts, for **any date the buyer picks** up to about three months ahead. The writer's bot prices the date on request (`/api/quote`) and opens an offer for exactly that quantity when the user buys; offers for about a week, a month and three months stay open on chain and are the fallback when the bot is off. The web app shows them as "worth at least $…", next to the total paid. For gold at $3,655 on 2026-12-22 they were $3,600, $3,500 and $3,400 per oz.
 - **Premium:** Black-Scholes put value at zero rates, plus a 10% writer margin (`packages/sdk/src/pricing.ts`). Volatility is the higher of the 20- and 60-day realized volatility from Yahoo Finance daily closes, clamped per instrument. The three gold levels cost 2.46%, 1.37% and 0.68% of the price.
-- **The loss limit shown to a buyer** counts only the least quantity the swap may deliver, so pool fees and slippage are inside it. It holds at expiry, not before. If no valid price exists at expiry, the guarantee is void and only its premium is refunded.
+- **The guaranteed worth shown to a buyer** counts only the least quantity the swap may deliver, so pool fees and slippage are inside it. It holds at expiry, not before. If no valid price exists at expiry, the guarantee is void and only its premium is refunded.
 - **Collateral:** a put locks its full strike, about ten times more than the put spreads offered before. The registry caps one offer at 10,000 TESTUSD, so a single gold offer covers 2.5 oz.
 - **Replacing offers:** an offer is replaced when its fair premium moves over 25%, under a quarter of its capacity is left, or it is close to expiry. The old one is cancelled 30 minutes later; sold positions are not affected.
 - **Not covered:** one flat volatility, no skew, no hedging, no jump risk. The contracts never read this model.

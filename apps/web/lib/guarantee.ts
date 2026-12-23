@@ -1,4 +1,4 @@
-import { LEVELS, levelOf, maxLoss } from "@sideriq/sdk";
+import { LEVELS, levelOf, termOf } from "@sideriq/sdk";
 import type { VENUES } from "./config";
 import { D } from "./config";
 import { f7, S7 } from "./format";
@@ -8,14 +8,23 @@ import type { Product } from "./products";
 /**
  * A "guaranteed price" is a fully collateralized put: at expiry the buyer is paid the
  * difference if the price is below the strike. These helpers pick the offer for each
- * level and work out the most a buyer can lose.
+ * level and work out the least a purchase is worth on the date.
  */
 export const LEVEL_NAMES = ["Tight", "Balanced", "Light"] as const;
-export const DEFAULT_LEVEL = 1;
+export const DEFAULT_LEVEL = 0;
+/** Standing offers come in the SDK's TERMS; the shortest (a week) is the example shown first. */
+const DEFAULT_TERM = 0;
+/** What a buyer is offered. `offer` is null for a price quoted on request, which has no offer on chain yet. */
+export interface Terms {
+  payoff: ["Put", bigint];
+  premium_per_unit: bigint;
+  expiry: bigint;
+  offer: Offer | null;
+}
 export type Levels = (Offer | null)[];
 
-/** Newest open public put per level that still has `need` units left. */
-export function putLevels(offers: Offer[] | null, instrument: string, spot: bigint | null, need = 0n, validFor = 60): Levels {
+/** Newest open public put per level, for one term, that still has `need` units left. */
+export function putLevels(offers: Offer[] | null, instrument: string, spot: bigint | null, need = 0n, term: number = DEFAULT_TERM, validFor = 60): Levels {
   const now = Date.now() / 1000;
   const out: Levels = [null, null, null];
   const puts = (offers ?? [])
@@ -26,12 +35,11 @@ export function putLevels(offers: Offer[] | null, instrument: string, spot: bigi
   // no live price (weekend): the highest strike stands for the tight level
   const top = puts.reduce((a, o) => (o.payoff[1] > a ? o.payoff[1] : a), 0n);
   const at = spot ?? BigInt(Math.round(Number(top) / (LEVELS[instrument] ?? LEVELS.TGOLD)[0]));
-  for (const o of puts) out[levelOf(instrument, o.payoff[1], at)] ??= o;
+  for (const o of puts) if (termOf(Number(o.expiry) - Number(o.created_at)) === term) out[levelOf(instrument, o.payoff[1], at)] ??= o;
   return out;
 }
 
-export const premiumOf = (o: Offer, qty: bigint) => (qty * o.premium_per_unit + S7 - 1n) / S7;
-export const lossWith = (o: Offer, paid: bigint, qty: bigint) => maxLoss({ paid, premium: premiumOf(o, qty), qty, strike: o.payoff[1], unitScale: S7 });
+export const premiumOf = (o: Pick<Offer, "premium_per_unit">, qty: bigint) => (qty * o.premium_per_unit + S7 - 1n) / S7;
 
 type Venue = (typeof VENUES)[number];
 export interface SwapPlan {
@@ -48,8 +56,7 @@ export async function planSwap(P: Product, venues: readonly Venue[], amt: bigint
   return { quotes, chosen, out: chosen.out, minOut: (chosen.out * (10_000n - slipBps)) / 10_000n };
 }
 
-/** A loss for display, always rounded up so the shown limit is never too small. */
-export function lossText(v: bigint, dp: 0 | 2 = 0): string {
-  const step = dp === 0 ? S7 : S7 / 100n;
-  return f7(((v + step - 1n) / step) * step, dp);
-}
+/** The least the guaranteed quantity is worth on the date, rounded down. */
+export const atLeast = (o: Pick<Terms, "payoff">, qty: bigint) => (qty * o.payoff[1]) / S7;
+/** A guaranteed worth for display, in whole dollars and never rounded up. */
+export const worthText = (v: bigint) => f7((v / S7) * S7, 0);

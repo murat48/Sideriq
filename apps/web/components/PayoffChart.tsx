@@ -10,30 +10,30 @@ const money = (v: bigint) => (v > 0n ? "+" : v < 0n ? "\u2212" : "") + f7(v < 0n
 /**
  * The outcome panel: move the price at expiry and read the result.
  *  - "option": long option P&L = qty * intrinsic - premium.
- *  - "protected": spot P&L (qty * (price - entry)) + option P&L, next to the spot P&L alone.
- * `demo` runs one sweep from today's price down to the cover (skipped for reduced motion).
+ *  - "protected": spot P&L (own * (price - entry)) + option P&L, next to the spot P&L alone.
+ *    A fall, no change and a rise of the same size are always shown side by side.
  */
 export function PayoffChart({
   product,
   payoff,
   qty,
+  own = qty,
   premium,
   entry,
   spot,
   when,
   mode = "option",
-  demo = false,
   note,
 }: {
-  product: Pick<Product, "noun" | "glow">;
+  product: Pick<Product, "id" | "noun" | "glow">;
   payoff: PayoffNative;
-  qty: bigint;
+  qty: bigint; // units guaranteed
+  own?: bigint; // units bought, when more than the guaranteed ones
   premium: bigint;
   entry?: bigint; // price per unit paid on the spot leg (protected mode)
   spot?: bigint | null;
   when: string;
   mode?: "option" | "protected";
-  demo?: boolean;
   note?: React.ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -52,32 +52,21 @@ export function PayoffChart({
   const lo = (low ?? high - width) - (low !== null ? (width * 9n) / 10n : 0n);
   const hi = top + width;
 
+  // same-size moves both ways from today's price; the euro moves far less than metals
+  const step = product.id === "TEUR" ? 3n : 10n;
+  const base = spot ?? entry ?? null;
+  const cases = mode === "protected" && base
+    ? ([["Falls", -step], ["Stays the same", 0n], ["Rises", step]] as const).map(([name, d]) => ({ name: d === 0n ? name : `${name} ${step}%`, x: (base * (100n + d)) / 100n }))
+    : [];
   // position of the price marker as a share of the axis, so it survives product and quote changes
-  const rest = Number((low !== null ? low + width / 4n : high - (width * 3n) / 10n) - lo) / Number(hi - lo);
   const [pos, setPos] = useState<number | null>(null);
-  const touched = useRef(false);
-  const start = Number((spot ?? high) - lo) / Number(hi - lo);
-  useEffect(() => {
-    if (!demo || touched.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let raf = 0;
-    const t0 = performance.now() + 500;
-    const tick = (t: number) => {
-      if (touched.current) return;
-      const k = Math.min(1, Math.max(0, (t - t0) / 1800));
-      setPos(start + (rest - start) * (1 - (1 - k) ** 3));
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else touched.current = true;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-    // one sweep per mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demo]);
+  const shareOf = (x: bigint) => Number(x - lo) / Number(hi - lo);
+  const rest = shareOf(cases[2]?.x ?? (low !== null ? low + width / 4n : high - (width * 3n) / 10n));
   const share = pos ?? rest;
   const at = lo + BigInt(Math.round(Number(hi - lo) * share));
 
   const opt = (x: bigint) => (qty * intrinsic(payoff, x)) / S7 - premium;
-  const alone = (x: bigint) => (entry ? (qty * (x - entry)) / S7 : 0n);
+  const alone = (x: bigint) => (entry ? (own * (x - entry)) / S7 : 0n);
   const result = (x: bigint) => (mode === "protected" ? alone(x) : 0n) + opt(x);
 
   // piecewise linear: the ends and the strikes are enough; the cover area needs the crossing, so it is sampled
@@ -101,7 +90,7 @@ export function PayoffChart({
   // lead with what the protection changes when it helps; the full result always stays next to it
   const saves = mode === "protected" && r > a;
   // price where the protected buy turns to profit (above the strike the option pays nothing)
-  const even = mode === "protected" && entry && qty > 0n ? entry + (premium * S7 + qty - 1n) / qty : null;
+  const even = mode === "protected" && entry && own > 0n ? entry + (premium * S7 + own - 1n) / own : null;
   const tone = (v: bigint) => (v < 0n ? "text-[#ff9d8a]" : "text-guard");
 
   return (
@@ -118,10 +107,32 @@ export function PayoffChart({
           <p className="mt-1 text-sm tabular-nums text-slab-mute">
             {saves
               ? <>Your result: <span className="font-semibold text-paper">{money(r)}</span> instead of {money(a)}</>
-              : <>Without the guarantee: {money(a)}</>}
+              : r > 0n ? <>After the ${f7(premium)} you paid for the guarantee. The gain is yours, with no upper limit.</>
+                : <>This includes the ${f7(premium)} you paid for the guarantee.</>}
           </p>
         )}
       </div>
+
+      {cases.length > 0 && (
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {cases.map((c) => {
+            const v = result(c.x), on = Math.abs(shareOf(c.x) - share) < 0.004;
+            return (
+              <button
+                key={c.name}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setPos(shareOf(c.x))}
+                className={`rounded-lg border px-2.5 py-2 text-left sm:px-3 ${on ? "border-guard" : "border-[#35504a] hover:border-slab-mute"}`}
+              >
+                <span className="block text-xs text-slab-mute sm:text-sm">{c.name}</span>
+                <span className={`block font-semibold tabular-nums ${tone(v)}`}>{money(v)}</span>
+                <span className="block text-xs tabular-nums text-slab-mute">{v > alone(c.x) ? `not ${money(alone(c.x))}` : `at $${fpx(c.x)}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div ref={box} className="mt-4">
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Profit or loss at expiry against the price">
@@ -151,7 +162,6 @@ export function PayoffChart({
           max={1000}
           value={Math.round(share * 1000)}
           onChange={(e) => {
-            touched.current = true;
             setPos(Number(e.target.value) / 1000);
           }}
           aria-label={`Price of ${product.noun} at expiry`}
@@ -159,7 +169,7 @@ export function PayoffChart({
         />
       </div>
       <figcaption className="mt-1 text-sm text-slab-mute">
-        Drag to try a price. Amounts in TESTUSD.{even !== null && even >= high ? ` Above about $${fpx(even)} you are in profit, with no upper limit.` : ""}{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
+        Drag to try a price. Amounts in TESTUSD.{mode === "protected" ? " Dashed: without the guarantee." : ""}{even !== null && even >= high ? ` Above about $${fpx(even)} you are in profit.` : ""}{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
         {note && <> {note}</>}
       </figcaption>
     </figure>

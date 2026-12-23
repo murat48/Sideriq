@@ -3,7 +3,7 @@
 // and the price relay for TSILVER (gold-api.com XAG/USD posted on chain by the
 // SIDERIQ operator key: market data, single operator; see README).
 // Also runs the quote bot that keeps the demo writer's offers priced, and the order bot
-// that executes stop-loss and limit orders.
+// that executes stop-loss and limit orders and settles and pays expired options.
 // It also keeps the contracts' storage lifetime (TTL) two days above the point where they
 // would renew it themselves, which blocks swaps while testnet rent is high.
 // Ctrl-C stops everything. If the keeper cannot start (no `sideriq-keeper` identity
@@ -25,7 +25,7 @@ function run(name, cmd, args, { essential }) {
           : name === "quote bot"
             ? `\n[demo] quote bot stopped (exit ${code}). Existing offers stay open but are not repriced (npm run quotes).\n`
           : name === "order bot"
-            ? `\n[demo] order bot stopped (exit ${code}). Stop-loss and limit orders wait until it runs again (npm run orders; needs the sideriq-orders identity, see docs/DEMO_RUNBOOK.md).\n`
+            ? `\n[demo] order bot stopped (exit ${code}). Stop-loss and limit orders, and the results of expired options, wait until it runs again (npm run orders; needs the sideriq-orders identity, see docs/DEMO_RUNBOOK.md).\n`
           : `\n[demo] ${name} stopped (exit ${code}). TSILVER prices go stale after 15 minutes until it runs again (npm run relay:silver).\n`,
       );
     }
@@ -60,4 +60,20 @@ function keepTtl() {
   });
 }
 keepTtl();
-run("web", "npm", ["-w", "@sideriq/web", "run", process.argv[2] === "start" ? "start" : "dev"], { essential: true });
+// The built app by default: development mode covers the page with any console error, including
+// ones thrown by the visitor's browser extensions. `npm run demo:dev` runs development mode.
+if (process.argv[2] === "dev") run("web", "npm", ["-w", "@sideriq/web", "run", "dev"], { essential: true });
+else {
+  console.log("[demo] building the web app (about 20 seconds)…");
+  const b = spawn("npm", ["-w", "@sideriq/web", "run", "build"], { stdio: ["ignore", "ignore", "inherit"] });
+  kids.push(b);
+  b.on("exit", (code) => {
+    if (stopping) return;
+    if (code) {
+      console.error("\n[demo] the web app did not build. See why: npm -w @sideriq/web run build\n");
+      stop();
+      process.exit(code);
+    }
+    run("web", "npm", ["-w", "@sideriq/web", "run", "start"], { essential: true });
+  });
+}

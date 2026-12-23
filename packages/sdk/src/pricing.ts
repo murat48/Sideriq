@@ -40,14 +40,17 @@ export function quotePremium(q: { spot: bigint; high: bigint; low: bigint; secs:
   return BigInt(Math.max(1, p));
 }
 
-/** About `days` ahead at 15:00 UTC, skipping weekends, 25 December and 1 January (no metal or FX prices). */
-export function nextExpiry(now: number, days: number): number {
-  const d = new Date((now + days * 86400) * 1000);
+/** 15:00 UTC on the day of `at`, or on the next day with metal and FX prices: weekends, 25 December and 1 January have none. */
+export function expiryOn(at: number): number {
+  const d = new Date(at * 1000);
   d.setUTCHours(15, 0, 0, 0);
   const closed = () => d.getUTCDay() % 6 === 0 || (d.getUTCMonth() === 11 && d.getUTCDate() === 25) || (d.getUTCMonth() === 0 && d.getUTCDate() === 1);
   while (closed()) d.setUTCDate(d.getUTCDate() + 1);
   return d.getTime() / 1000;
 }
+
+/** About `days` ahead, on a day with prices. */
+export const nextExpiry = (now: number, days: number): number => expiryOn(now + days * 86400);
 
 /**
  * Guaranteed-price levels a writer keeps open per instrument, as strike / price:
@@ -58,6 +61,15 @@ export const LEVELS: Record<string, readonly [number, number, number]> = {
   TSILVER: [0.97, 0.92, 0.87],
   TEUR: [0.995, 0.985, 0.97],
 };
+
+/** How long a guarantee runs, in days: about a week, a month and three months (the registry allows 90 days). */
+export const TERMS = [7, 30, 85] as const;
+
+/** Which term (index into TERMS) an offer belongs to, from its length when it was created. */
+export function termOf(secs: number): number {
+  const days = secs / 86400;
+  return days < 15 ? 0 : days < 50 ? 1 : 2;
+}
 
 /** Which level (0 tight, 1 balanced, 2 light) a strike is closest to at this price. */
 export function levelOf(instrument: string, strike: bigint, spot: bigint): number {

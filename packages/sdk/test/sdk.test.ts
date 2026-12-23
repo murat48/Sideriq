@@ -92,10 +92,12 @@ test("pricing: known Black-Scholes value, spread bounds and vol", async () => {
 });
 
 test("pricing: expiries skip closed markets, and stale offers are replaced", async () => {
-  const { nextExpiry, requoteReason } = await import("../src/pricing.ts");
+  const { expiryOn, nextExpiry, requoteReason } = await import("../src/pricing.ts");
   const at = (s: string) => Date.parse(s) / 1000;
   assert.equal(nextExpiry(at("2026-12-22T09:00:00Z"), 3), at("2026-12-28T15:00:00Z")); // 25th, then a weekend
   assert.equal(nextExpiry(at("2026-12-22T09:00:00Z"), 30), at("2027-01-21T15:00:00Z"));
+  assert.equal(expiryOn(at("2026-12-26T00:00:00Z")), at("2026-12-28T15:00:00Z"));
+  assert.equal(expiryOn(at("2026-12-28T15:00:00Z")), at("2026-12-28T15:00:00Z"));
   const o = { premium: 100n, fair: 110n, remaining: 50n, target: 100n, validSecs: 9 * 86400 };
   assert.equal(requoteReason(o), null);
   assert.match(requoteReason({ ...o, fair: 116n })!, /15%/);
@@ -105,7 +107,16 @@ test("pricing: expiries skip closed markets, and stale offers are replaced", asy
 });
 
 test("pricing: guaranteed-price levels and the most a buyer can lose", async () => {
-  const { levelOf, maxLoss } = await import("../src/pricing.ts");
+  const { TERMS, levelOf, maxLoss, nextExpiry, termOf } = await import("../src/pricing.ts");
+  // every start day over a year: each term is recognised again and stays within the registry's 90 days
+  for (let i = 0; i < 366; i++) {
+    const now = Date.parse("2026-12-23T07:00:00Z") / 1000 + i * 86400;
+    TERMS.forEach((days, t) => {
+      const secs = nextExpiry(now, days) - now;
+      assert.equal(termOf(secs), t);
+      assert.ok(secs < 90 * 86400);
+    });
+  }
   const u = 10_000_000n;
   assert.deepEqual([3600n, 3500n, 3400n].map((k) => levelOf("TGOLD", k * u, 3655n * u)), [0, 1, 2]);
   assert.equal(levelOf("TEUR", 10_550_000n, 10_703_000n), 1);

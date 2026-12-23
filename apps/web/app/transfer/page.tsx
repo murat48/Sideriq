@@ -15,8 +15,10 @@ import { accountStatus } from "@/lib/onboard";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 import { ProductPicker, useProduct } from "@/lib/products";
 import { AccountChoice } from "@/components/AccountChoice";
+import { DatePicker } from "@/components/DatePicker";
 import { Choice } from "@/components/Choices";
-import { DEFAULT_LEVEL, LEVEL_NAMES, lossText, lossWith, premiumOf, putLevels } from "@/lib/guarantee";
+import { DEFAULT_LEVEL, LEVEL_NAMES, atLeast, premiumOf, worthText } from "@/lib/guarantee";
+import { secureOffer, useGuaranteeDate, useQuotes } from "@/lib/quotes";
 
 const S7 = 10_000_000n;
 const ABI = [
@@ -108,7 +110,9 @@ export default function Transfer() {
   const needQty = amt && lim ? (amt * S7 * 99n) / (lim * 100n) : 0n;
   // offers the keeper can still fill when the order arrives: valid for 15+ min, enough unsold capacity
   const [level, setLevel] = useState<number>(DEFAULT_LEVEL);
-  const levels = putLevels(offers.data, P.id, ref.data?.price ?? null, needQty, 900);
+  const until = useGuaranteeDate();
+  const quotes = useQuotes({ product: P.id, expiry: until.expiry, offers: offers.data, spot: ref.data?.price ?? null, need: needQty, validFor: 900 });
+  const { levels } = quotes;
   const mode = level < 0 ? "spot" : "protected";
   const offer = level < 0 ? undefined : (levels[level] ?? undefined);
 
@@ -136,9 +140,9 @@ export default function Transfer() {
     return {
       ...base,
       orderType: 2,
-      payoffType: offer.payoff[0] === "Put" ? 1 : 2,
+      payoffType: 1,
       strikeHigh: offer.payoff[1],
-      strikeLow: offer.payoff[0] === "Put" ? 0n : offer.payoff[2],
+      strikeLow: 0n,
       protectQty,
       maxPremium: up10(premium + premium / 50n + 1n),
       expiryMin: offer.expiry,
@@ -189,8 +193,10 @@ export default function Transfer() {
     const addr = evm.data?.intent_gateway;
     const o = order();
     if (!o || !addr || (o.orderType === 2 && !offer)) throw new Error("Order is not ready.");
+    // a date quoted on request: the writer opens the offer now, for anyone, long enough for the order to arrive
+    const offerId = o.orderType === 2 ? await secureOffer(P.id, offer!, o.protectQty, null, st) : null;
     // last check against the chain, right before signing: is the chosen offer still open with enough capacity?
-    const fresh = o.orderType === 2 ? (await allOffers()).find((x) => x.id === offer!.id) : null;
+    const fresh = o.orderType === 2 ? (await allOffers()).find((x) => x.id === offerId) : null;
     if (o.orderType === 2 && (!fresh || fresh.status[0] !== "Open" || fresh.qty_total - fresh.qty_filled < o.protectQty)) {
       await offers.refresh();
       throw new Error("That protection offer just ran out of capacity. The page has been updated: try a smaller amount or another offer.");
@@ -431,23 +437,24 @@ export default function Transfer() {
               <Input value={spend} onChange={(e) => setSpend(e.target.value)} placeholder="Amount, e.g. 500" inputMode="decimal" />
             </Field>
             <div>
-              <div className="mb-2 text-sm font-medium text-fg">What is the most you want to lose?</div>
-              <div className="space-y-2" role="radiogroup" aria-label="Loss limit">
+              <div className="mb-2 text-sm font-medium text-fg">How much should be guaranteed?</div>
+              <div className="space-y-2" role="radiogroup" aria-label="Guaranteed worth">
                 {levels.map((x, i) =>
                   x ? (
                     <Choice
                       key={LEVEL_NAMES[i]}
                       selected={level === i}
                       onSelect={() => setLevel(i)}
-                      title={needQty > 0n && amt ? `At most $${lossText(lossWith(x, amt, needQty))}` : `$${fpx(x.payoff[1])} per ${P.unit} guaranteed`}
+                      title={needQty > 0n && amt ? `At least $${worthText(atLeast(x, needQty))}` : `$${fpx(x.payoff[1])} per ${P.unit} guaranteed`}
                       sub={`${needQty > 0n && amt ? `$${fpx(x.payoff[1])} per ${P.unit} guaranteed on` : "On"} ${ts(x.expiry).slice(0, 10)}`}
                       side={<>costs<br /><strong>{needQty > 0n ? `$${f7(premiumOf(x, needQty))}` : `$${fpx(x.premium_per_unit)} per ${P.unit}`}</strong></>}
                     />
                   ) : null,
                 )}
-                <Choice selected={level < 0} onSelect={() => setLevel(-1)} title="No limit" sub={`Just buy ${P.noun}.`} side="free" />
+                <Choice selected={level < 0} onSelect={() => setLevel(-1)} title="No guarantee" sub={`Just buy ${P.noun}.`} side="free" />
               </div>
             </div>
+            {level >= 0 && <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />}
             {!amt ? (
               <p className="text-sm text-mute">Enter an amount to see what you get. Unused funds are refunded to your Stellar account.</p>
             ) : (
@@ -495,7 +502,7 @@ export default function Transfer() {
           )}
           <TxStatus s={tx} />
           <Advanced title="Settings">
-            <Field label={`Max price per ${P.id}`} hint={ref.data ? `Now $${fpx(ref.data.price)} (${P.source}). A lower limit also lowers the most you can lose, but the order may not fill.` : undefined}>
+            <Field label={`Max price per ${P.id}`} hint={ref.data ? `Now $${fpx(ref.data.price)} (${P.source}). A lower limit guarantees more, but the order may not fill.` : undefined}>
               <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
             </Field>
             <label className="flex items-center gap-2 text-sm">

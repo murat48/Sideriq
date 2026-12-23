@@ -413,5 +413,28 @@
     "account": "CAWE4DGOH6BKX6ECQB4YPXTVKDDXH6Q6X5YU3O527Z2QYQDFRYX2VQ6K",
     "protected_buy_tx": "938afa7e7959c8dcc385b81ca8376a170d602c99e32b39ea8a1a925ae205a782",
     "withdraw_tx": "37a3f9dedb7962a64e584150da69dcdb80aaf39ef6789f6dcfe1473db3ffd1b1"
+  },
+  {
+    "at": "2026-12-23T07:01:32.000Z",
+    "key": "automatic_settlement",
+    "summary": "Order bot (npm run demo) settled position 26 from the live Reflector expiry price and paid buyer and writer, no user action. Strike was set 2% above the price on purpose so that a payment is visible; premium 16.0840 TESTUSD, payment 14.6218",
+    "position": "26",
+    "strike": "3728.5630355",
+    "settle_price": "3655.4539564",
+    "settle_tx": "55ecb6c8ac7958298ada225a31ce1eabbe4adf659b2a1f78232048c6fc2a072a",
+    "buyer_claim_tx": "c016ed9d4fed98d405d86e7981574b1a8fa3d2adb169c8181dcc4a8f1653d40e",
+    "writer_claim_tx": "79882b79b2fc89c3bdbdf0161acb20d77900d1b56c80b9c08f61591b04ced37a"
+  },
+  {
+    "at": "2026-12-23T07:08:42.000Z",
+    "key": "guarantee_terms",
+    "summary": "Guaranteed prices now come in three lengths (about a week, a month, three months): offers #22-#39 by the demo writer. The web app bought 0.0681 TGOLD with a one-week guarantee at 3500 (to 2026-12-30), most it can lose 13.29 TESTUSD of 250",
+    "account": "CAWE4DGOH6BKX6ECQB4YPXTVKDDXH6Q6X5YU3O527Z2QYQDFRYX2VQ6K"
+  },
+  {
+    "at": "2026-12-23T07:14:43.000Z",
+    "key": "guarantee_any_date",
+    "summary": "Web app: buyer picked 29 Dec 2026 in the calendar; the writer's bot opened offer #40 for exactly that quantity and protected_buy filled it (0.0681 TGOLD, most it can lose 7.95 TESTUSD of 250). A guarantee-only purchase used offer #41",
+    "account": "CAWE4DGOH6BKX6ECQB4YPXTVKDDXH6Q6X5YU3O527Z2QYQDFRYX2VQ6K"
   }
 ]

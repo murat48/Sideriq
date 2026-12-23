@@ -79,8 +79,9 @@ export class Keeper {
     for (let id = BigInt(nOffers); id >= 1n; id--) {
       const o = (await this.sim(d.options_market, "offer", [u64(id)])).value as {
         status: string[]; instrument: string; payoff: unknown[]; expiry: bigint; valid_until: bigint; qty_total: bigint; qty_filled: bigint;
-        premium_per_unit: bigint; unit_scale: bigint;
+        premium_per_unit: bigint; unit_scale: bigint; designated_buyer?: string | null;
       };
+      if (o.designated_buyer) continue; // reserved for one buyer on Stellar
       if (o.instrument !== instrument || json(o.payoff) !== json(terms.payoff) || o.expiry < terms.expiry_min || o.expiry > terms.expiry_max) continue;
       const left = BigInt(o.qty_total) - BigInt(o.qty_filled);
       if (o.status[0] !== "Open" || BigInt(o.valid_until) <= now) short.push(`#${id} ${o.status[0] === "Open" ? "expired" : o.status[0].toLowerCase()}`);

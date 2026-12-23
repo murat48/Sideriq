@@ -136,7 +136,8 @@ export default function Portfolio() {
                       <div className="mt-0.5 text-sm text-mute">
                         {st === "Settled" ? `The price was $${fpx(p.settle_price)}. ${p.buyer_payout > 0n ? `Payment: $${f7(p.buyer_payout)}.` : "No payment was needed."}`
                           : st === "Voided" ? `No valid price that day. $${f7(p.buyer_payout)} refunded.`
-                            : ready ? "The date has passed. Collect the result."
+                            : ready ? "The date has passed. This is settled and paid to you automatically; you can also do it now."
+                              : st === "Open" && nowS >= Number(p.expiry) ? "The date has passed. The result comes about 10 minutes later."
                               : `Counts on ${ts(p.expiry)} (${rel(p.expiry)})`}
                       </div>
                     </div>

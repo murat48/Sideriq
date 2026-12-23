@@ -33,10 +33,19 @@ npm run ttl -- --days 2         # top up with throwaway friendbot XLM (npm run d
 
 If a contract reaches 0 while testnet rent is high, swaps through it fail with a fee error.
 
+## 1c. Positions whose date falls on the demo
+
+```bash
+npm run short -- --expiry 2026-12-28T12:00:00Z --for <your G… or C… address>   # weekdays only: no gold price on weekends
+npm run short -- --minutes 6 --for <address>                                     # settles about 16 minutes later
+```
+
+The demo writer locks the collateral and `sideriq-user` pays the premium. The default strike is 2% **above** the current price so that a payment is likely. Say this when you show it: the premium already includes that difference, so it is not a profit. `npm run demo` must be running within 24 hours after the date.
+
 ## 2. Start the app
 
 ```bash
-npm run demo                    # http://localhost:3000 + the always-on cross-chain keeper
+npm run demo                    # builds, then http://localhost:3000 + the always-on cross-chain keeper (demo:dev = live reload)
 ```
 
 The home page has a **Get started** checklist: connect a wallet (Stellar Wallets Kit: Freighter/Varial, xBull, LOBSTR, Albedo, …, switched to **Testnet**), get test XLM from friendbot, enable the TESTUSD/TGOLD trustlines with one signature, and get 5 000 TESTUSD from the in-app faucet. The faucet needs `./scripts/setup-faucet.sh` once (it writes the server-only `FAUCET_SECRET` to `apps/web/.env.local`). Without it, add a trustline to `TESTUSD:GBGVGMO6HFI777ZAFFHWB4BZETECQ6AGRVWH5EMWE7RBKB2I756FGACT` in your wallet, then send some from a funded CLI identity:
@@ -49,12 +58,12 @@ stellar contract invoke --network testnet --source sideriq-user \
 
 ## 3. Demo script (about 6 minutes)
 
-1. **Home.** "Own gold. Know the most you can lose." Drag the price: the loss stops, the gain does not. Point out LayerZero and ML-DSA-65 right below.
+1. **Home.** "Own gold at a guaranteed price." The panel shows what $1,000 of gold is worth after a 10% fall (the guarantee pays the green part), with no change, and after a 10% rise. Point out LayerZero and ML-DSA-65 right below.
 2. **Buy → "Protect my account with ML-DSA" → Create my ML-DSA account.** Without a wallet connected, the Buy page asks which account to use. The browser generates an ML-DSA-65 key and deploys the account; a local testnet fee key pays, so there is no wallet prompt. **Download key file**, tick the box, **Use my ML-DSA account**, then **Get 5,000 test TESTUSD**. (With a Stellar wallet connected, start from Technology → ML-DSA-65; that wallet pays the fee.)
-3. **Buy gold** (the ML-DSA account is selected automatically). Spend 1 000 TESTUSD, choose "At most $…", optionally a price to sell at, and click **Buy**. One transaction buys the gold and the put; a sell target is a second signature. The status reads "Signing authorization with ML-DSA-65…". **Details & settings** shows the pools, slippage, offer and signature type.
+3. **Buy gold** (the ML-DSA account is selected automatically). Spend 1 000 TESTUSD, choose "At least $…" and pick a day under **Until when?** (it starts a week ahead; a nearer date costs less), optionally a price to sell at, and click **Buy**. One transaction buys the gold and the put; a sell target is a second signature. The status reads "Signing authorization with ML-DSA-65…". **Details & settings** shows the pools, slippage, offer and signature type.
 4. **Sell.** Compare the free **Sell order** ("falls to", "rises to" or both; with both, the amount is split in half) with the **Guaranteed price**, which keeps the gold and pays the difference on the date.
 5. **Negative case.** On Technology → Spot trading, set the amount to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move. (The Buy page warns about the same limit before signing.)
-6. **My gold.** Shows what is owned, what waits to be sold and which prices are guaranteed. After the date, **Get result** settles and pays in one flow. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
+6. **My gold.** Shows what is owned, what waits to be sold and which prices are guaranteed. About 10 minutes after the date the order bot settles the position and pays; **Get result** does the same by hand. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
 7. **Technology → LayerZero: buy from Ethereum.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With "fund via OFT" checked, the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.
 8. **Technology → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
 9. **Activity.** Recorded evidence (each row links to stellar.expert) and live contract events.

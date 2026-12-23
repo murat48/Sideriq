@@ -1,6 +1,7 @@
 /**
  * Order bot (TESTNET): executes waiting orders that were created directly on
- * Stellar, so a stop-loss or limit order needs nobody at the screen.
+ * Stellar, and settles guaranteed prices on their date and pays them out, so
+ * neither needs anybody at the screen.
  *
  * Every round, for each open order in the engine:
  *   StopLoss / Sell / Buy  -> simulate `execute` on every venue; if any passes the
@@ -8,12 +9,18 @@
  *                             it to the venue that pays the most
  *   past its deadline      -> `expire`, which returns the escrow to the owner
  *
+ * And for each option position:
+ *   past its settlement time -> `settle` (the contract finds the expiry price itself; without
+ *                             one it answers AwaitingPrice, and voids after 24 h)
+ *   settled or void        -> `claim` for buyer and writer: pays what each is owed, to
+ *                             their own account
+ *
  * Left alone: cross-chain orders (crosschain-watch.ts drives those), Protected
  * orders (filled in the transaction that creates them), and orders that live for
  * 15 minutes or less: those are "buy/sell now" orders whose owner is about to sign the
  * second step, and executing first would make that signature fail.
  *
- * `execute` and `expire` are permissionless and pay the order's owner only. This
+ * All four calls are permissionless and pay the entitled account only. This
  * key can pay fees and nothing else.
  *
  *   npm run orders [-- --once]        (also started by `npm run demo`)
@@ -101,6 +108,65 @@ async function handle(id: number, o: Order) {
   log(`#${id} ${kind} ${o.instrument}: executed on ${best.venue}, ${n4(BigInt(amount))} -> ${n4(best.got!)} -> ${explorer(hash)}`);
 }
 
+interface Position { id: bigint; owner: string; writer: string; expiry: bigint; status: [string]; settle_price: bigint; buyer_payout: bigint; writer_payout: bigint }
+const openPositions = new Map<number, { p: Position; settleAfter: number }>();
+const toPay = new Set<string>();
+let positionsSeen = 0;
+
+async function cheapSend(fn: string, args: xdr.ScVal[]) {
+  const s = await k.sim(d.options_market, fn, args);
+  const fee = Number((s.s as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee) / 1e7;
+  if (fee > MAX_FEE_XLM) throw new Error(`network fee ${fee.toFixed(0)} XLM is too high`);
+  return { hash: await send(s), value: s.value };
+}
+
+async function settleRound() {
+  const [, count] = (await k.sim(d.options_market, "counts", [])).value as [bigint, bigint];
+  while (positionsSeen < Number(count)) {
+    const ids = Array.from({ length: Math.min(8, Number(count) - positionsSeen) }, (_, i) => positionsSeen + 1 + i);
+    const found = await Promise.all(ids.map(async (id) => {
+      const p = (await k.sim(d.options_market, "position", [u64(id)])).value as Position;
+      return { id, p, settleAfter: p.status[0] === "Open" ? Number((await k.sim(d.options_market, "settle_after", [u64(id)])).value) : 0 };
+    }));
+    for (const { id, p, settleAfter } of found) {
+      if (p.status[0] === "Open") openPositions.set(id, { p, settleAfter });
+      else toPay.add(p.owner).add(p.writer); // finished earlier, perhaps never paid out
+    }
+    positionsSeen += ids.length;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  for (const [id, { p, settleAfter }] of openPositions) {
+    if (now < settleAfter + 10) continue; // the ledger clock trails wall time
+    try {
+      const { hash, value } = await cheapSend("settle", [u64(id)]);
+      const r = value as Position;
+      log(r.status[0] === "Voided"
+        ? `position #${id}: no price at expiry, void: ${n4(BigInt(r.buyer_payout))} TESTUSD of the premium refunded -> ${explorer(hash)}`
+        : `position #${id}: settled at ${n4(BigInt(r.settle_price))}, buyer gets ${n4(BigInt(r.buyer_payout))}, writer ${n4(BigInt(r.writer_payout))} TESTUSD -> ${explorer(hash)}`);
+      openPositions.delete(id);
+      toPay.add(p.owner).add(p.writer);
+    } catch (e) {
+      const m = (e as Error).message;
+      if (/#16\)/.test(m)) { // AlreadyFinal: somebody else settled it
+        openPositions.delete(id);
+        toPay.add(p.owner).add(p.writer);
+      } else log(`position #${id}: ${/#17\)/.test(m) ? "no usable price for its expiry yet, waiting" : `${m.slice(0, 160)}; retrying`}`);
+    }
+  }
+  for (const who of toPay) {
+    try {
+      if (BigInt((await k.sim(d.options_market, "credit", [addr(who)])).value as bigint) > 0n) {
+        const { hash, value } = await cheapSend("claim", [addr(who)]);
+        log(`paid ${n4(BigInt(value as bigint))} TESTUSD to ${who} -> ${explorer(hash)}`);
+      }
+      toPay.delete(who);
+    } catch (e) {
+      log(`payment to ${who}: ${(e as Error).message.slice(0, 160)}; retrying`);
+    }
+  }
+}
+
 async function round() {
   const count = Number((await k.sim(d.order_engine, "order_count", [])).value);
   const ids = Array.from({ length: count }, (_, i) => i + 1).filter((id) => !finished.has(id));
@@ -122,9 +188,10 @@ async function round() {
   }
 }
 
-log(`watching orders in ${d.order_engine}, fees paid by ${k.kp.publicKey()}`);
+log(`watching orders in ${d.order_engine} and positions in ${d.options_market}, fees paid by ${k.kp.publicKey()}`);
 for (;;) {
   await round().catch((e) => log(`round failed: ${(e as Error).message}; retrying`));
+  await settleRound().catch((e) => log(`settlement round failed: ${(e as Error).message}; retrying`));
   if (once) break;
   await new Promise((r) => setTimeout(r, POLL_MS));
 }

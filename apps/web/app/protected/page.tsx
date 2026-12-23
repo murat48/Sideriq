@@ -4,11 +4,14 @@ import { useState } from "react";
 import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, PriceGap, Select, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
 import { AccountChoice } from "@/components/AccountChoice";
 import { Chip, Choice, Line, Question } from "@/components/Choices";
+import { DatePicker } from "@/components/DatePicker";
 import { PayoffChart } from "@/components/PayoffChart";
+import { ValuePanel } from "@/components/ValuePanel";
 import { limitMinOut } from "@/lib/autosell";
 import { D, VENUES } from "@/lib/config";
 import { f7, fpx, safeP7 } from "@/lib/format";
-import { DEFAULT_LEVEL, LEVEL_NAMES, lossText, lossWith, planSwap, premiumOf, putLevels } from "@/lib/guarantee";
+import { DEFAULT_LEVEL, LEVEL_NAMES, atLeast, planSwap, premiumOf, worthText } from "@/lib/guarantee";
+import { secureOffer, useGuaranteeDate, useQuotes } from "@/lib/quotes";
 import { allOffers, spotPrice } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, none, struct, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
@@ -23,17 +26,17 @@ const AUTO = "auto";
 const NONE = -1; // no guaranteed price
 const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
 const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-type Result = { hash: string; got: bigint; paid: bigint; loss: bigint | null; until: string; strike: bigint; target: bigint | null; targetError: string | null };
+type Result = { hash: string; got: bigint; paid: bigint; floor: bigint | null; until: string; strike: bigint; target: bigint | null; targetError: string | null };
 
 /**
- * Buy: how much, the most you can lose, and (optionally) a price to sell at.
+ * Buy: how much, the least it should be worth on a date, and (optionally) a price to sell at.
  *
- * With a loss limit this is one Stellar transaction (`protected_buy`): it buys the RWA
+ * With a guaranteed price this is one Stellar transaction (`protected_buy`): it buys the RWA
  * on the spot venue (limit + min-out enforced) and a fully collateralized put for the
  * same quantity, or reverts. Without one it is an engine Buy order (escrow, then
  * execute: two signatures). A sell target adds one limit Sell order for what was bought.
  *
- * The loss shown is the worst case at expiry: it counts only the least quantity the swap
+ * The guaranteed worth is the worst case at expiry: it counts only the least quantity the swap
  * may deliver, so fees and slippage are inside it.
  */
 export default function Buy() {
@@ -47,6 +50,7 @@ export default function Buy() {
   const venues = VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm");
   const [spend, setSpend] = useState("1000");
   const [level, setLevel] = useState<number>(DEFAULT_LEVEL);
+  const until = useGuaranteeDate();
   const [target, setTarget] = useState("");
   const [venue, setVenue] = useState<string>(AUTO);
   const [slip, setSlip] = useState("0.5");
@@ -66,7 +70,8 @@ export default function Buy() {
   const p = plan.data && plan.data.id === P.id && plan.data.amt === amt ? plan.data : null;
   const bought = !!p && p.out > 0n && p.minOut > 0n;
 
-  const levels = putLevels(offers.data, P.id, spotPx, p?.minOut ?? 0n);
+  const quotes = useQuotes({ product: P.id, expiry: until.expiry, offers: offers.data, spot: spotPx, need: p?.minOut ?? 0n });
+  const { levels } = quotes;
   const offer = level === NONE ? null : levels[level];
   const spot = level === NONE;
   const premium = offer && bought ? premiumOf(offer, p.minOut) : 0n;
@@ -113,6 +118,7 @@ export default function Buy() {
         const created = await act(D.order_engine, "create_order", [me, me, sym(P.id), kind, deadline()], (m) => st("Escrow: " + m));
         res = await act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(p.chosen.v.adapter), none()], (m) => st("Buy: " + m), false);
       } else {
+        const offerId = await secureOffer(P.id, offer!, p.minOut, w.actor, st);
         const terms = struct({
           spot_amount_in: i128(amt!),
           min_qty_out: i128(p.minOut),
@@ -123,7 +129,7 @@ export default function Buy() {
           expiry_min: u64(offer!.expiry),
           expiry_max: u64(offer!.expiry),
         });
-        res = await act(D.order_engine, "protected_buy", [me, sym(P.id), terms, addr(p.chosen.v.adapter), u64(offer!.id), deadline()], st);
+        res = await act(D.order_engine, "protected_buy", [me, sym(P.id), terms, addr(p.chosen.v.adapter), u64(offerId), deadline()], st);
       }
       if (goal) {
         const got = BigInt((res.value as Record<string, bigint>).received);
@@ -141,24 +147,25 @@ export default function Buy() {
       hash: r.hash,
       got: BigInt(v.received),
       paid: BigInt(v.spent) + BigInt(v.premium),
-      loss: offer ? lossWith(offer, amt!, p.minOut) : null,
+      floor: offer ? atLeast(offer, p.minOut) : null,
       until: offer ? day(offer.expiry) : "",
       strike: offer ? offer.payoff[1] : 0n,
       target: goal,
       targetError,
     });
     offers.refresh();
+    quotes.refresh();
     bal.refresh();
   }
 
-  const loss = offer && bought ? lossWith(offer, amt!, p.minOut) : null;
+  const floor = offer && bought ? atLeast(offer, p.minOut) : null;
   const any = levels.some(Boolean);
   // MetaMask authorizes the escrow only; a Stellar wallet signs every transaction; the ML-DSA key signs in the browser, without a prompt
   const signatures = w.actAs === "smart" && !w.address ? 0 : 1 + (goal ? 1 : 0) + (spot && w.actAs !== "evm" ? 1 : 0);
 
   return (
     <>
-      <PageHeader title={`Buy ${P.noun}`} sub={`Decide the most you can lose before you buy. ${P.blurb}`} />
+      <PageHeader title={`Buy ${P.noun}`} sub={`Choose what it is worth at least, before you buy. ${P.blurb}`} />
       <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr] lg:items-start">
         <Card>
           <div className="space-y-7">
@@ -176,10 +183,10 @@ export default function Buy() {
               </div>
             </Question>
 
-            <Question label="What is the most you want to lose?">
-              <div className="space-y-2" role="radiogroup" aria-label="Loss limit">
+            <Question label="How much should be guaranteed?">
+              <div className="space-y-2" role="radiogroup" aria-label="Guaranteed worth">
                 {!any && (
-                  <Empty>{offers.loading || plan.loading ? "Getting live prices…" : bought ? "No guaranteed price is on sale for this amount right now. Try a smaller amount." : "Enter an amount first."}</Empty>
+                  <Empty>{offers.loading || plan.loading || quotes.loading ? "Getting live prices…" : bought ? "No guaranteed price is on sale for this amount right now. Try a smaller amount." : "Enter an amount first."}</Empty>
                 )}
                 {any &&
                   levels.map((o, i) =>
@@ -188,7 +195,7 @@ export default function Buy() {
                         key={LEVEL_NAMES[i]}
                         selected={level === i}
                         onSelect={() => setLevel(i)}
-                        title={`At most $${lossText(lossWith(o, amt!, p.minOut))}`}
+                        title={`At least $${worthText(atLeast(o, p.minOut))}`}
                         sub={`$${fpx(o.payoff[1])} per ${P.unit} guaranteed on ${day(o.expiry)}`}
                         side={<>costs<br /><strong>${f7(premiumOf(o, p.minOut))}</strong></>}
                       />
@@ -196,9 +203,11 @@ export default function Buy() {
                       <Choice key={LEVEL_NAMES[i]} selected={false} onSelect={() => {}} disabled title={LEVEL_NAMES[i]} sub={bought ? "Not on sale for this amount right now" : "…"} />
                     ),
                   )}
-                <Choice selected={spot} onSelect={() => setLevel(NONE)} title="No limit" sub={`Just buy. If ${P.noun} falls, so does your money.`} side="free" />
+                <Choice selected={spot} onSelect={() => setLevel(NONE)} title="No guarantee" sub={`Just buy. If ${P.noun} falls, so does your money.`} side="free" />
               </div>
             </Question>
+
+            {!spot && <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />}
 
             <Question label="Sell when it rises to" note="optional">
               <div className="relative">
@@ -236,13 +245,19 @@ export default function Buy() {
                 <Line k="Pool price" v={`$${fpx(price)}`} />
                 <Line k={`Market price (${P.source})`} v={spotPx ? `$${fpx(spotPx)}` : <span className="text-warn">not live</span>} />
                 <Line k="Least you receive" v={Q(p.minOut)} />
-                {offer && <Line k="Sold by" v={<>offer #{String(offer.id)} · <Addr a={offer.writer} /></>} />}
+                {offer && <Line k="Sold by" v={offer.offer ? <>offer #{String(offer.offer.id)} · <Addr a={offer.offer.writer} /></> : "the SIDERIQ demo writer; the offer is opened when you buy"} />}
                 {offer && <Line k="Type" v={`Put ${fpx(offer.payoff[1])}, cash-settled, fully collateralized`} />}
                 <Line k="Signed with" v={w.actAs === "smart" ? <Badge tone="ok">ML-DSA-65 smart account</Badge> : w.actAs === "evm" ? <Badge tone="ok">MetaMask key (EIP-712)</Badge> : `${w.walletName ?? "wallet"} (Ed25519)`} />
               </div>
             )}
+            {offer && bought && (
+              <div className="py-3">
+                <p className="mb-2 text-sm font-medium text-fg">Profit and loss at every price</p>
+                <PayoffChart product={P} mode="protected" payoff={offer.payoff} qty={p.minOut} own={p.out} premium={premium} entry={price!} spot={spotPx} when={day(offer.expiry)} />
+              </div>
+            )}
             <p className="text-xs text-mute">
-              The guaranteed price is checked once, on its date. Before that date your {P.noun} can be worth less than the limit. If no valid market price exists on that date, the
+              The guaranteed price is checked once, on its date. Before that date your {P.noun} can be worth less than the guaranteed amount. If no valid market price exists on that date, the
               guarantee is cancelled and its cost is refunded.
             </p>
           </Advanced>
@@ -250,7 +265,7 @@ export default function Buy() {
 
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
           {offer && bought && lim && (
-            <PayoffChart product={P} mode="protected" payoff={offer.payoff} qty={p.minOut} premium={premium} entry={lim} spot={spotPx} when={day(offer.expiry)} />
+            <ValuePanel product={P} terms={offer} qty={p.minOut} own={p.out} paid={total!} spot={spotPx} when={day(offer.expiry)} />
           )}
           <Card>
             <div className="space-y-5">
@@ -258,10 +273,10 @@ export default function Buy() {
                 <div>
                   <p className="text-lg text-fg">
                     You buy about <strong>{Q(p.out)}</strong> for {usd(amt!)}.{" "}
-                    {offer && loss !== null ? (
-                      <>Whatever {P.noun} costs on {day(offer.expiry)}, you lose <strong>at most ${lossText(loss, 2)}</strong>.</>
+                    {offer && floor !== null ? (
+                      <>On {day(offer.expiry)} it is worth <strong>at least ${worthText(floor)}</strong>, whatever {P.noun} costs then.</>
                     ) : (
-                      <>There is no limit to what you can lose if {P.noun} falls.</>
+                      <>Without a guarantee, it is worth whatever {P.noun} costs.</>
                     )}
                     {goal && !goalBad && <> If it reaches <strong>${fpx(goal)}</strong> within 30 days, it is sold for you.</>}
                   </p>
@@ -295,7 +310,7 @@ export default function Buy() {
 
             {w.canAct ? (
               <Button onClick={go} disabled={!w.actor || !bought || (!spot && !offer) || goalBad || tx.busy || short || !!capMsg}>
-                {tx.busy ? "Working…" : loss !== null ? `Buy, lose at most $${lossText(loss)}` : `Buy ${P.noun}`}
+                {tx.busy ? "Working…" : floor !== null ? `Buy with at least $${worthText(floor)} guaranteed` : `Buy ${P.noun}`}
               </Button>
             ) : ev.address && EVM_ACCOUNTS_ENABLED && !ev.stellarDeployed ? (
               <Question label="How should your account be protected?">
@@ -328,7 +343,7 @@ export default function Buy() {
                 <div className="rounded-md border border-ok/30 bg-ok/5 p-4">
                   <p className="text-base text-fg">
                     You own <strong>{Q(done.got)}</strong>.{" "}
-                    {done.loss !== null ? <>Whatever happens to the price, on {done.until} you are down at most <strong>${lossText(done.loss, 2)}</strong>.</> : null}
+                    {done.floor !== null ? <>On {done.until} it is worth at least <strong>${worthText(done.floor)}</strong>, whatever happens to the price.</> : null}
                     {done.target && !done.targetError && <> It is sold for you if it reaches ${fpx(done.target)}.</>}
                   </p>
                   {done.targetError && <p className="mt-2 text-sm text-warn">The purchase went through, but the sell target was not placed. You can set it on the Sell page.</p>}

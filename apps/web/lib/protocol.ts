@@ -41,6 +41,7 @@ export interface Offer {
   premium_per_unit: bigint;
   expiry: bigint;
   valid_until: bigint;
+  created_at: bigint;
   designated_buyer: string | null;
   collateral_total: bigint;
   collateral_assigned: bigint;

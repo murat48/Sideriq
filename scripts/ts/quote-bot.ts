@@ -1,16 +1,21 @@
 /**
- * Quote bot for the demo writer (TESTNET): keeps three live put offers per RWA
- * instrument (guaranteed prices: tight, balanced, light; LEVELS in
- * packages/sdk/src/pricing.ts) at a premium computed from the registry price,
+ * Quote bot for the demo writer (TESTNET): keeps nine live put offers per RWA
+ * instrument (guaranteed prices: tight, balanced, light, each for about a week, a month
+ * and three months; LEVELS and TERMS in packages/sdk/src/pricing.ts) at a premium computed from the registry price,
  * the realized volatility and the time to expiry.
  *
- * Each round, per instrument and level:
- *   1. take the writer's newest live put closest to that level and price its own terms again;
- *   2. if it is missing, nearly sold out, close to expiry or >25% off, open a new
- *      one (about 30 days);
+ * Each round, per instrument, term and level:
+ *   1. take the writer's newest live put of that term closest to that level and price its own terms again;
+ *   2. if it is missing, nearly sold out, close to expiry or >25% off (>50% for a week,
+ *      whose small premium moves fast), open a new one;
  *   3. cancel expired offers, put spreads (no longer quoted), and offers replaced at least
  *      30 minutes ago, which frees the unsold collateral. The delay lets orders already on
  *      their way from Arbitrum still find their offer. Sold positions are never touched.
+ *
+ * It also quotes any other date on request (http://127.0.0.1:3199, reached through the web
+ * app's /api/quote): GET returns the three guaranteed prices for a date, POST opens an offer
+ * for exactly the quantity asked. Such an offer is open for minutes, not days, and is cancelled
+ * once that time is over.
  *
  * A put locks its full strike, and the registry caps one offer at 10,000 TESTUSD of collateral,
  * so the quantities are small.
@@ -23,8 +28,9 @@
  *   node --experimental-strip-types scripts/ts/quote-bot.ts [--once] [--dry-run]
  *   WRITER=<cli identity>  QUOTE_MARGIN_BPS=<default 1000>
  */
-import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { LEVELS, levelOf, nextExpiry, quotePremium, realizedVol, requoteReason } from "../../packages/sdk/src/pricing.ts";
+import { createServer } from "node:http";
+import { StrKey, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { LEVELS, TERMS, expiryOn, levelOf, nextExpiry, quotePremium, realizedVol, requoteReason, termOf } from "../../packages/sdk/src/pricing.ts";
 import { addr, buildTx, cliKeypair, deployments, enumVal, explorer, i128, invokeOp, sendAndWait, server, sym, u64 } from "./lib.ts";
 
 const d = deployments();
@@ -35,13 +41,13 @@ const ME = writer.publicKey();
 const MARGIN_BPS = Number(process.env.QUOTE_MARGIN_BPS ?? "1000");
 const POLL_MS = 5 * 60_000;
 const GRACE_SECS = 30 * 60;
-const DAYS = 30;
+const MAIN_TERM = 1; // the month gets the full quantity, the other terms `side`
 
-// tick: strike grid (7 dp); qty: units offered per level (7 dp); vol: [floor, cap, fallback]
+// tick: strike grid (7 dp); qty/side: units offered per level (7 dp); vol: [floor, cap, fallback]
 const BOOK = [
-  { id: "TGOLD", ticker: "GC=F", tick: 500_000_000n, qty: 25_000_000n, vol: [0.1, 0.6, 0.25] },
-  { id: "TSILVER", ticker: "SI=F", tick: 5_000_000n, qty: 2_000_000_000n, vol: [0.2, 1.0, 0.5] },
-  { id: "TEUR", ticker: "EURUSD=X", tick: 50_000n, qty: 90_000_000_000n, vol: [0.04, 0.25, 0.08] },
+  { id: "TGOLD", ticker: "GC=F", tick: 500_000_000n, qty: 25_000_000n, side: 10_000_000n, vol: [0.1, 0.6, 0.25] },
+  { id: "TSILVER", ticker: "SI=F", tick: 5_000_000n, qty: 2_000_000_000n, side: 800_000_000n, vol: [0.2, 1.0, 0.5] },
+  { id: "TEUR", ticker: "EURUSD=X", tick: 50_000n, qty: 90_000_000_000n, side: 30_000_000_000n, vol: [0.04, 0.25, 0.08] },
 ] as const;
 
 interface Offer {
@@ -51,15 +57,22 @@ interface Offer {
 const usd = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const log = (m: string) => console.log(`[quotes ${new Date().toISOString().slice(11, 19)}] ${m}`);
 
-async function call(contract: string, fn: string, args: xdr.ScVal[], send = false) {
+async function call(contract: string, fn: string, args: xdr.ScVal[], submit = false) {
   const tx = await buildTx(writer, invokeOp(contract, fn, args));
   const s = await server.simulateTransaction(tx);
   if (!rpc.Api.isSimulationSuccess(s)) throw new Error(`${fn}: ${(s as rpc.Api.SimulateTransactionErrorResponse).error.split("\n")[0]}`);
   const value = s.result?.retval ? scValToNative(s.result.retval) : undefined;
-  if (!send) return { value, hash: "" };
+  if (!submit) return { value, hash: "" };
   const a = rpc.assembleTransaction(tx, s).build();
   a.sign(writer);
   return { value, hash: (await sendAndWait(a)).hash };
+}
+// one transaction at a time: a requested offer and the regular round share the writer's sequence number
+let queue: Promise<unknown> = Promise.resolve();
+function send(contract: string, fn: string, args: xdr.ScVal[]) {
+  const r = queue.then(() => call(contract, fn, args, true));
+  queue = r.catch(() => {});
+  return r;
 }
 
 const volCache = new Map<string, { vol: number; at: number }>();
@@ -87,8 +100,10 @@ async function myOffers(): Promise<Offer[]> {
   const [n] = (await call(d.options_market, "counts", [])).value as [bigint, bigint];
   const out: Offer[] = [];
   for (let s = 1n; s <= n; s += 50n) out.push(...((await call(d.options_market, "offers", [u64(s), xdr.ScVal.scvU32(50)])).value as Offer[]));
-  return out.filter((o) => o.writer === ME && o.status[0] === "Open" && !o.designated_buyer);
+  return out.filter((o) => o.writer === ME && o.status[0] === "Open" && (!o.designated_buyer || onRequest(o)));
 }
+/** Opened for one request: short-lived, never counted as a standing offer. */
+const onRequest = (o: Offer) => Number(o.valid_until) - Number(o.created_at) <= 2 * 3600;
 
 const strikes = (o: Offer): [bigint, bigint] => {
   const [kind, ...rest] = o.payoff;
@@ -99,59 +114,135 @@ const nearest = (v: bigint, tick: bigint) => ((v + tick / 2n) / tick) * tick;
 
 async function round() {
   const now = Math.floor(Date.now() / 1000);
-  const offers = await myOffers();
+  const all = await myOffers();
+  for (const o of all.filter((x) => onRequest(x) && Number(x.valid_until) + 60 < now)) {
+    if (dry) continue;
+    await send(d.options_market, "cancel_offer", [addr(ME), u64(o.id)])
+      .then((r) => log(`${o.instrument}: closed requested offer #${o.id}, ${usd(BigInt(r.value as bigint))} TESTUSD freed`))
+      .catch((e) => log(`#${o.id}: ${(e as Error).message}`));
+  }
+  const offers = all.filter((o) => !onRequest(o));
   for (const b of BOOK) {
     try {
       const mine = offers.filter((o) => o.instrument === b.id).sort((x, y) => Number(BigInt(y.id) - BigInt(x.id)));
       const live = mine.filter((o) => Number(o.valid_until) > now);
       const ref = await call(d.registry, "spot_price", [sym(b.id)]).catch(() => null);
       const spot = ref ? BigInt((ref.value as { price: bigint }).price) : null;
-      // newest live put per level; without a price nothing can be ranked, so nothing is replaced
-      const best: (Offer | undefined)[] = [undefined, undefined, undefined];
-      if (spot) for (const o of live) if (o.payoff[0] === "Put") best[levelOf(b.id, strikes(o)[0], spot)] ??= o;
+      // newest live put per term and level; without a price nothing can be ranked, so nothing is replaced
+      const slot = (o: Offer) => termOf(Number(o.expiry) - Number(o.created_at)) * 3 + levelOf(b.id, strikes(o)[0], spot!);
+      const best: (Offer | undefined)[] = Array(TERMS.length * 3).fill(undefined);
+      if (spot) for (const o of live) if (o.payoff[0] === "Put") best[slot(o)] ??= o;
       const settled = best.every((o) => o && now - Number(o.created_at) > GRACE_SECS);
 
       for (const o of mine) {
         const expired = !live.includes(o);
-        const lv = spot && o.payoff[0] === "Put" ? best[levelOf(b.id, strikes(o)[0], spot)] : undefined;
+        const lv = spot && o.payoff[0] === "Put" ? best[slot(o)] : undefined;
         const replaced = spot && !expired && (o.payoff[0] === "Put" ? lv !== o && now - Number(lv!.created_at) > GRACE_SECS : settled);
         if (!expired && !replaced) continue;
         if (dry) { log(`${b.id}: would cancel #${o.id} (${expired ? "expired" : "replaced"})`); continue; }
-        const r = await call(d.options_market, "cancel_offer", [addr(ME), u64(o.id)], true);
+        const r = await send(d.options_market, "cancel_offer", [addr(ME), u64(o.id)]);
         log(`${b.id}: cancelled #${o.id} (${expired ? "expired" : "replaced"}), ${usd(BigInt(r.value as bigint))} TESTUSD freed`);
       }
       if (!spot) { log(`${b.id}: no fresh reference price, not quoting`); continue; }
 
       const { vol, sure } = await volatility(b);
-      for (const [i, ratio] of LEVELS[b.id].entries()) {
+      for (let i = 0; i < best.length; i++) {
+        const term = Math.floor(i / 3);
+        const ratio = LEVELS[b.id][i % 3];
+        const target = term === MAIN_TERM ? b.qty : b.side;
         const cur = best[i];
         let why: string | null = "no live offer";
         if (cur) {
           const [high, low] = strikes(cur);
           const fair = quotePremium({ spot, high, low, secs: Number(cur.expiry) - now, vol, marginBps: MARGIN_BPS });
           why = requoteReason({
-            premium: BigInt(cur.premium_per_unit), fair, target: b.qty, movePct: 25n,
+            premium: BigInt(cur.premium_per_unit), fair, target, movePct: term === 0 ? 50n : 25n,
             remaining: BigInt(cur.qty_total) - BigInt(cur.qty_filled), validSecs: Number(cur.valid_until) - now,
           });
           if (!why) continue;
           if (!sure && why.startsWith("fair premium")) continue; // never reprice on the fallback volatility
+          // tiny premiums move by large percentages: ignore changes under 0.02% of the price
+          const gap = fair - BigInt(cur.premium_per_unit);
+          if (why.startsWith("fair premium") && (gap < 0n ? -gap : gap) * 5_000n < spot) continue;
           why = `#${cur.id} ${why}: asks ${usd(BigInt(cur.premium_per_unit))}, fair ${usd(fair)}`;
         }
         const strike = nearest(BigInt(Math.round(Number(spot) * ratio)), b.tick);
-        const expiry = nextExpiry(now, DAYS);
+        const expiry = nextExpiry(now, TERMS[term]);
         const premium = quotePremium({ spot, high: strike, low: 0n, secs: expiry - now, vol, marginBps: MARGIN_BPS });
-        const text = `${b.id}: guaranteed ${usd(strike)} x ${usd(b.qty)}, premium ${usd(premium)} (${((Number(premium) / Number(spot)) * 100).toFixed(2)}%), price ${usd(spot)}, vol ${(vol * 100).toFixed(0)}% [${why}]`;
+        const text = `${b.id}: guaranteed ${usd(strike)} x ${usd(target)} until ${new Date(expiry * 1000).toISOString().slice(0, 10)}, premium ${usd(premium)} (${((Number(premium) / Number(spot)) * 100).toFixed(2)}%), price ${usd(spot)}, vol ${(vol * 100).toFixed(0)}% [${why}]`;
         if (dry) { log(`would offer ${text}`); continue; }
-        const r = await call(d.options_market, "create_offer", [
-          addr(ME), sym(b.id), enumVal("Put", i128(strike)), i128(b.qty), i128(premium),
+        const r = await send(d.options_market, "create_offer", [
+          addr(ME), sym(b.id), enumVal("Put", i128(strike)), i128(target), i128(premium),
           u64(expiry), u64(expiry - 86400), xdr.ScVal.scvVoid(),
-        ], true);
+        ]);
         log(`offer #${r.value} ${text} -> ${explorer(r.hash)}`);
       }
     } catch (e) {
       log(`${b.id}: ${(e as Error).message}`);
     }
   }
+}
+
+// ----- quotes on request -------------------------------------------------------
+const MAX_COLLATERAL = 100_000_000_000n; // registry cap per offer: 10,000 TESTUSD
+const SLACK = 103n; // % the fair premium may have risen since the buyer saw the price
+const PER_HOUR = 60;
+let hour = 0, opened = 0;
+
+async function terms(product: string, expiry: number) {
+  const now = Math.floor(Date.now() / 1000);
+  const b = BOOK.find((x) => x.id === product);
+  if (!b) throw new Error("unknown product");
+  if (!Number.isInteger(expiry) || expiry !== expiryOn(expiry) || expiry < now + 2 * 3600 || expiry > now + 89 * 86400) throw new Error("no prices on that date");
+  const spot = BigInt(((await call(d.registry, "spot_price", [sym(b.id)])).value as { price: bigint }).price);
+  const { vol } = await volatility(b);
+  const premium = (strike: bigint) => quotePremium({ spot, high: strike, low: 0n, secs: expiry - now, vol, marginBps: MARGIN_BPS });
+  return { b, now, spot, premium, strikes: LEVELS[b.id].map((r) => nearest(BigInt(Math.round(Number(spot) * r)), b.tick)) };
+}
+
+async function openRequested(q: Record<string, string>) {
+  const expiry = Number(q.expiry), strike = BigInt(q.strike), qty = BigInt(q.qty), seen = BigInt(q.premium);
+  const t = await terms(q.product, expiry);
+  if (strike <= 0n || strike > t.spot || strike % t.b.tick !== 0n) throw new Error("this guaranteed price is no longer offered; look at the new prices");
+  if (qty <= 0n || (qty * strike) / 10_000_000n > MAX_COLLATERAL) throw new Error("the amount is too large for one guarantee");
+  if (q.buyer && !StrKey.isValidContract(q.buyer) && !StrKey.isValidEd25519PublicKey(q.buyer)) throw new Error("bad buyer address");
+  const fair = t.premium(strike);
+  if (fair * 100n > seen * SLACK + 100n) throw new Error("the price just changed; look at the new cost and try again");
+  const h = Math.floor(Date.now() / 3600_000);
+  if (h !== hour) [hour, opened] = [h, 0];
+  if (++opened > PER_HOUR) throw new Error("too many requests, try again later");
+  const premium = seen < fair ? seen : fair; // never more than the buyer saw
+  // for a buyer on Stellar: reserved, 10 minutes. An order from Ethereum needs its hour to arrive.
+  const until = t.now + (q.buyer ? 10 : 75) * 60;
+  const r = await send(d.options_market, "create_offer", [
+    addr(ME), sym(t.b.id), enumVal("Put", i128(strike)), i128(qty), i128(premium), u64(expiry), u64(until), q.buyer ? addr(q.buyer) : xdr.ScVal.scvVoid(),
+  ]);
+  log(`offer #${r.value} on request: ${t.b.id} ${usd(strike)} x ${usd(qty)} until ${new Date(expiry * 1000).toISOString().slice(0, 10)}, premium ${usd(premium)} -> ${explorer(r.hash)}`);
+  return { id: String(r.value), premium: String(premium) };
+}
+
+if (!once && !dry) {
+  const port = Number(process.env.QUOTE_PORT ?? 3199);
+  createServer(async (req, res) => {
+    const reply = (code: number, body: unknown) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body));
+    try {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (req.method === "GET") {
+        const t = await terms(url.searchParams.get("product") ?? "", Number(url.searchParams.get("expiry")));
+        return reply(200, { spot: String(t.spot), levels: t.strikes.map((s) => ({ strike: String(s), premium: String(t.premium(s)) })) });
+      }
+      // the JSON type forces a CORS preflight, which is never answered: other websites cannot post here
+      if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) return reply(405, { error: "not allowed" });
+      let body = "";
+      for await (const c of req) if ((body += c).length > 2000) return reply(413, { error: "too large" });
+      reply(200, await openRequested(JSON.parse(body)));
+    } catch (e) {
+      const m = (e as Error).message;
+      reply(400, { error: /Error\(/.test(m) ? "No live market price right now." : m.slice(0, 200) });
+    }
+  })
+    .on("error", (e) => log(`quotes on request are off: ${e.message}`))
+    .listen(port, "127.0.0.1", () => log(`quoting any date on 127.0.0.1:${port}`));
 }
 
 log(`writer ${ME}${dry ? " (dry run)" : ""}; margin ${MARGIN_BPS} bps`);
