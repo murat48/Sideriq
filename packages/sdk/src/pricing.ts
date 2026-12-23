@@ -49,10 +49,37 @@ export function nextExpiry(now: number, days: number): number {
   return d.getTime() / 1000;
 }
 
+/**
+ * Guaranteed-price levels a writer keeps open per instrument, as strike / price:
+ * tight, balanced, light. Silver moves more than gold and the euro less, so their steps differ.
+ */
+export const LEVELS: Record<string, readonly [number, number, number]> = {
+  TGOLD: [0.985, 0.957, 0.93],
+  TSILVER: [0.97, 0.92, 0.87],
+  TEUR: [0.995, 0.985, 0.97],
+};
+
+/** Which level (0 tight, 1 balanced, 2 light) a strike is closest to at this price. */
+export function levelOf(instrument: string, strike: bigint, spot: bigint): number {
+  const r = Number(strike) / Number(spot);
+  const l = LEVELS[instrument] ?? LEVELS.TGOLD;
+  return l.reduce((best, x, i) => (Math.abs(x - r) < Math.abs(l[best] - r) ? i : best), 0);
+}
+
+/**
+ * Most a buyer can lose at expiry: everything paid, minus what the guaranteed quantity is worth at the strike.
+ * `qty` must be both held and covered by a Put. Rounded against the buyer; never below zero.
+ */
+export function maxLoss(q: { paid: bigint; premium: bigint; qty: bigint; strike: bigint; unitScale: bigint }): bigint {
+  const l = q.paid + q.premium - (q.qty * q.strike) / q.unitScale;
+  return l > 0n ? l : 0n;
+}
+
 /** Why a live offer should be replaced, or null to keep it. `fair` is quotePremium for the offer's own terms now. */
-export function requoteReason(o: { premium: bigint; fair: bigint; remaining: bigint; target: bigint; validSecs: number }): string | null {
+export function requoteReason(o: { premium: bigint; fair: bigint; remaining: bigint; target: bigint; validSecs: number; movePct?: bigint }): string | null {
   if (o.validSecs < 2 * 86400) return "expires soon";
   if (o.remaining * 4n < o.target) return "less than a quarter of the capacity is left";
   const diff = o.fair > o.premium ? o.fair - o.premium : o.premium - o.fair;
-  return diff * 100n > o.premium * 15n ? `fair premium moved more than 15%` : null;
+  const pct = o.movePct ?? 15n;
+  return diff * 100n > o.premium * pct ? `fair premium moved more than ${pct}%` : null;
 }

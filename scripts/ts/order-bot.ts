@@ -1,0 +1,130 @@
+/**
+ * Order bot (TESTNET): executes waiting orders that were created directly on
+ * Stellar, so a stop-loss or limit order needs nobody at the screen.
+ *
+ * Every round, for each open order in the engine:
+ *   StopLoss / Sell / Buy  -> simulate `execute` on every venue; if any passes the
+ *                             engine's own checks (trigger, limit, min-out), send
+ *                             it to the venue that pays the most
+ *   past its deadline      -> `expire`, which returns the escrow to the owner
+ *
+ * Left alone: cross-chain orders (crosschain-watch.ts drives those), Protected
+ * orders (filled in the transaction that creates them), and orders that live for
+ * 15 minutes or less: those are "buy/sell now" orders whose owner is about to sign the
+ * second step, and executing first would make that signature fail.
+ *
+ * `execute` and `expire` are permissionless and pay the order's owner only. This
+ * key can pay fees and nothing else.
+ *
+ *   npm run orders [-- --once]        (also started by `npm run demo`)
+ *   ORDER_BOT=<cli identity, default sideriq-orders>  POLL_MS=<ms, default 20000>
+ */
+import { rpc, xdr } from "@stellar/stellar-sdk";
+import { addr, cliKeypair, deployments, explorer, sendAndWait, u64 } from "./lib.ts";
+import { Keeper } from "./keeper-core.ts";
+
+const d = deployments();
+const once = process.argv.includes("--once");
+const POLL_MS = Number(process.env.POLL_MS ?? 20_000);
+const NOW_ORDER_SECS = 15 * 60;
+const MAX_FEE_XLM = 30; // skip a venue whose call would also pay for a large storage renewal
+const REASONS: Record<string, string> = {
+  "1": "the engine is paused", "4": "already closed", "10": "price limit not reached", "11": "the pool pays less than the order's minimum",
+  "12": "trigger price not reached",
+};
+
+interface Order {
+  id: bigint; owner: string; instrument: string; kind: [string, ...bigint[]]; escrow_amount: bigint; deadline: bigint;
+  created_at: bigint; status: [string]; remote_ref?: Uint8Array | null;
+}
+
+const lastLine = new Map<string, number>();
+/** The same line is printed at most every 30 minutes. */
+const log = (m: string) => {
+  const now = Date.now();
+  if (now - (lastLine.get(m) ?? 0) < 30 * 60_000) return;
+  lastLine.set(m, now);
+  console.log(`[orders ${new Date().toISOString().slice(11, 19)}] ${m}`);
+};
+const k = new Keeper(cliKeypair(process.env.ORDER_BOT ?? "sideriq-orders"), () => {});
+const venuesFor = (instrument: string) => ["soroswap_adapter", "aquarius_adapter", ...(instrument === "TGOLD" ? ["test_amm"] : [])].filter((v) => d[v]);
+const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
+const reason = (m: string, kind: string) => {
+  const code = m.match(/Error\(Contract, #(\d+)\)/)?.[1];
+  if (!code) return m.slice(0, 120);
+  // other codes come from the price source or from the venue itself
+  return REASONS[code] ?? (kind === "StopLoss" ? "no fresh reference price, or the pool pays less than the order's minimum" : "price limit not reached");
+};
+
+const finished = new Set<number>();
+const waiting = new Map<number, Order>();
+
+async function send(s: Awaited<ReturnType<Keeper["sim"]>>) {
+  const a = rpc.assembleTransaction(s.tx, s.s as rpc.Api.SimulateTransactionSuccessResponse).build();
+  a.sign(k.kp);
+  return (await sendAndWait(a)).hash;
+}
+
+async function handle(id: number, o: Order) {
+  const now = Math.floor(Date.now() / 1000);
+  const [kind, amount] = o.kind;
+  // 60 s margin: the ledger clock trails wall time
+  if (now > Number(o.deadline) + 60) {
+    const s = await k.sim(d.order_engine, "expire", [u64(id)]);
+    const hash = await send(s);
+    finished.add(id);
+    log(`#${id} ${kind} ${o.instrument}: expired, ${n4(BigInt(s.value as bigint))} returned to the owner -> ${explorer(hash)}`);
+    return;
+  }
+  if (now >= Number(o.deadline) || kind === "Protected" || Number(o.deadline) - Number(o.created_at) <= NOW_ORDER_SECS) return;
+
+  const tries = await Promise.all(
+    venuesFor(o.instrument).map(async (venue) => {
+      try {
+        const s = await k.sim(d.order_engine, "execute", [u64(id), addr(d[venue]), xdr.ScVal.scvVoid()]);
+        const fee = Number((s.s as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee) / 1e7;
+        if (fee > MAX_FEE_XLM) return { venue, why: `network fee ${fee.toFixed(0)} XLM is too high` };
+        return { venue, s, got: BigInt((s.value as { received: bigint }).received) };
+      } catch (e) {
+        return { venue, why: reason((e as Error).message, kind) };
+      }
+    }),
+  );
+  const best = tries.filter((t) => t.s).sort((a, b) => (b.got! > a.got! ? 1 : -1))[0];
+  if (!best) {
+    const whys = [...new Set(tries.map((t) => t.why))];
+    log(`#${id} ${kind} ${o.instrument} ${n4(BigInt(amount))} at ${n4(BigInt(o.kind[2]))}: waiting (${whys.join("; ")})`);
+    return;
+  }
+  const hash = await send(best.s!);
+  finished.add(id);
+  log(`#${id} ${kind} ${o.instrument}: executed on ${best.venue}, ${n4(BigInt(amount))} -> ${n4(best.got!)} -> ${explorer(hash)}`);
+}
+
+async function round() {
+  const count = Number((await k.sim(d.order_engine, "order_count", [])).value);
+  const ids = Array.from({ length: count }, (_, i) => i + 1).filter((id) => !finished.has(id));
+  for (let i = 0; i < ids.length; i += 8) {
+    await Promise.all(
+      ids.slice(i, i + 8).map(async (id) => {
+        const o = (await k.sim(d.order_engine, "order", [u64(id)])).value as Order;
+        if (o.status[0] !== "Open" || o.remote_ref) {
+          finished.add(id);
+          waiting.delete(id);
+        } else waiting.set(id, o);
+      }),
+    );
+  }
+  // one at a time: every transaction uses this key's next sequence number
+  for (const [id, o] of [...waiting].sort((a, b) => a[0] - b[0])) {
+    await handle(id, o).catch((e) => log(`#${id}: ${(e as Error).message.slice(0, 200)}; retrying`));
+    if (finished.has(id)) waiting.delete(id);
+  }
+}
+
+log(`watching orders in ${d.order_engine}, fees paid by ${k.kp.publicKey()}`);
+for (;;) {
+  await round().catch((e) => log(`round failed: ${(e as Error).message}; retrying`));
+  if (once) break;
+  await new Promise((r) => setTimeout(r, POLL_MS));
+}

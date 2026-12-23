@@ -2,7 +2,10 @@
 // order sent from MetaMask is executed and ACKed with nobody running anything,
 // and the price relay for TSILVER (gold-api.com XAG/USD posted on chain by the
 // SIDERIQ operator key: market data, single operator; see README).
-// Also runs the quote bot that keeps the demo writer's offers priced.
+// Also runs the quote bot that keeps the demo writer's offers priced, and the order bot
+// that executes stop-loss and limit orders.
+// It also keeps the contracts' storage lifetime (TTL) two days above the point where they
+// would renew it themselves, which blocks swaps while testnet rent is high.
 // Ctrl-C stops everything. If the keeper cannot start (no `sideriq-keeper` identity
 // in the Stellar CLI keystore), the web app keeps running and a note is shown.
 import { spawn } from "node:child_process";
@@ -21,12 +24,16 @@ function run(name, cmd, args, { essential }) {
           ? `\n[demo] keeper stopped (exit ${code}). The web app keeps running; cross-chain orders will wait at "Funded" until it runs again (npm run keeper:watch).\n`
           : name === "quote bot"
             ? `\n[demo] quote bot stopped (exit ${code}). Existing offers stay open but are not repriced (npm run quotes).\n`
+          : name === "order bot"
+            ? `\n[demo] order bot stopped (exit ${code}). Stop-loss and limit orders wait until it runs again (npm run orders; needs the sideriq-orders identity, see docs/DEMO_RUNBOOK.md).\n`
           : `\n[demo] ${name} stopped (exit ${code}). TSILVER prices go stale after 15 minutes until it runs again (npm run relay:silver).\n`,
       );
     }
   });
 }
 function stop() {
+  stopping = true;
+  clearTimeout(ttlTimer);
   for (const p of kids) if (p.exitCode === null) p.kill("SIGTERM");
 }
 process.on("SIGINT", () => (stop(), process.exit(0)));
@@ -37,4 +44,20 @@ run("keeper", process.execPath, ["--experimental-strip-types", "scripts/ts/cross
 run("silver price relay", process.execPath, ["--experimental-strip-types", "scripts/ts/price-relay.ts"], { essential: false });
 // The demo writer's offers: priced from volatility, replaced when they go stale or sell out.
 run("quote bot", process.execPath, ["--experimental-strip-types", "scripts/ts/quote-bot.ts"], { essential: false });
+// Stop-loss and limit orders created on Stellar: executed when their price is reached.
+run("order bot", process.execPath, ["--experimental-strip-types", "scripts/ts/order-bot.ts"], { essential: false });
+// Contract lifetimes: checked now and every 6 hours (after a failure, again in 15 minutes).
+let ttlTimer;
+let stopping = false;
+function keepTtl() {
+  const p = spawn(process.execPath, ["--experimental-strip-types", "scripts/ts/contract-ttl.ts", "--days", "2", "--quiet"], { stdio: "inherit" });
+  kids.push(p);
+  p.on("exit", (code) => {
+    kids.splice(kids.indexOf(p), 1);
+    if (stopping) return;
+    if (code) console.error(`\n[demo] could not extend the contracts' lifetime (exit ${code}); trying again in 15 minutes. By hand: npm run ttl -- --days 2\n`);
+    ttlTimer = setTimeout(keepTtl, code ? 15 * 60_000 : 6 * 3600_000);
+  });
+}
+keepTtl();
 run("web", "npm", ["-w", "@sideriq/web", "run", process.argv[2] === "start" ? "start" : "dev"], { essential: true });

@@ -8,16 +8,18 @@ import { Badge, Button } from "./ui";
 
 const LINKS = [
   ["/protected", "Buy"],
-  ["/options", "Options"],
-  ["/portfolio", "Portfolio"],
+  ["/sell", "Sell"],
+  ["/portfolio", "My gold"],
 ] as const;
 
+// the two technologies come first; the rest is for people who want every setting or the evidence
 const MORE = [
-  ["/transfer", "Cross-chain", "Order from Arbitrum Sepolia via LayerZero"],
-  ["/security", "Account security", "ML-DSA-65 smart account"],
-  ["/trade", "Spot trading", "Limit and stop-loss orders"],
-  ["/activity", "Activity", "Recent on-chain events"],
+  ["/transfer", "LayerZero: buy from Ethereum", "Order from Arbitrum with MetaMask"],
+  ["/security", "ML-DSA-65: post-quantum signatures", "A Stellar smart account you control"],
+  ["/options", "All options", "Every offer, and write your own"],
+  ["/trade", "Spot trading", "Market, limit and stop orders"],
   ["/system", "System & evidence", "Contracts, oracle guard, proofs"],
+  ["/activity", "Activity", "Recent on-chain events"],
 ] as const;
 
 function More({ path }: { path: string }) {
@@ -36,10 +38,10 @@ function More({ path }: { path: string }) {
         onClick={() => setOpen((o) => !o)}
         className={`rounded-md px-2.5 py-1.5 text-sm font-medium ${active || open ? "bg-well text-fg" : "text-mute hover:text-fg"}`}
       >
-        More ▾
+        Technology ▾
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-line bg-field p-1 shadow-lg md:left-0 md:right-auto">
+        <div className="absolute right-0 z-20 mt-2 w-72 rounded-lg border border-line bg-field p-1 shadow-lg md:left-0 md:right-auto">
           {MORE.map(([href, label, sub]) => (
             <Link key={href} href={href} className="block rounded-md px-3 py-2 hover:bg-accent/10">
               <div className="text-sm text-fg">{label}</div>
@@ -100,11 +102,17 @@ function ActAsPicker() {
   const evm = ev.stellarDeployed && ev.stellarAccount;
   const opts: [ActAs, string][] = [];
   if (w.address) opts.push(["wallet", `Act as: ${w.walletName ?? "wallet"} account`]);
-  if (w.smart && w.address) opts.push(["smart", "Act as: smart account"]);
+  if (w.smart && !w.smartPending) opts.push(["smart", "Act as: ML-DSA account"]);
   if (evm) opts.push(["evm", "Act as: MetaMask account"]);
   if (opts.length === 0) return null;
   if (opts.length === 1) {
-    if (opts[0][0] !== "evm") return null;
+    if (opts[0][0] === "wallet") return null;
+    if (opts[0][0] === "smart")
+      return (
+        <Link href="/security" className="rounded-md border border-accent/40 px-2 py-1 font-mono text-xs text-accent" title={`Your ML-DSA-65 account: ${w.smart!.account}`}>
+          ML-DSA · {w.smart!.account.slice(0, 5)}…{w.smart!.account.slice(-4)}
+        </Link>
+      );
     return (
       <span className="rounded-md border border-accent/40 px-2 py-1 font-mono text-xs text-accent" title={`Stellar account controlled by your MetaMask key: ${ev.stellarAccount}`}>
         Stellar · {ev.stellarAccount!.slice(0, 5)}…{ev.stellarAccount!.slice(-4)}

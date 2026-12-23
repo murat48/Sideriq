@@ -42,7 +42,7 @@ function feeKeypair(): Keypair {
 }
 
 /** A funded fee-payer for this browser (friendbot on first use) and a signer for its envelopes. */
-export async function feePayer(): Promise<{ source: string; sign: Signer }> {
+export async function feePayer(): Promise<{ source: string; sign: Signer; local: true }> {
   const kp = feeKeypair();
   try {
     await server.getAccount(kp.publicKey());
@@ -55,7 +55,7 @@ export async function feePayer(): Promise<{ source: string; sign: Signer }> {
     tx.sign(kp);
     return tx.toXDR();
   };
-  return { source: kp.publicKey(), sign };
+  return { source: kp.publicKey(), sign, local: true };
 }
 
 /** Deploys the account (permissionless; no MetaMask prompt) and returns its address. */

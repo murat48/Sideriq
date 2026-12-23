@@ -1,10 +1,15 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
-import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, PriceGap, Select, Stat, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, PriceGap, Select, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
+import { AccountChoice } from "@/components/AccountChoice";
+import { Chip, Choice, Line, Question } from "@/components/Choices";
 import { PayoffChart } from "@/components/PayoffChart";
+import { limitMinOut } from "@/lib/autosell";
 import { D, VENUES } from "@/lib/config";
-import { f7, fpx, maxPayoutPerUnit, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
-import { allOffers, ammQuote, quoteFill, spotPrice, type Offer } from "@/lib/protocol";
+import { f7, fpx, safeP7 } from "@/lib/format";
+import { DEFAULT_LEVEL, LEVEL_NAMES, lossText, lossWith, planSwap, premiumOf, putLevels } from "@/lib/guarantee";
+import { allOffers, spotPrice } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, none, struct, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { ProductPicker, useProduct } from "@/lib/products";
@@ -15,28 +20,23 @@ import { useEvmWallet } from "@/lib/evm";
 
 const S7 = 10_000_000n;
 const AUTO = "auto";
+const NONE = -1; // no guaranteed price
 const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
 const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
-/** Plain-language name of a protection offer. */
-function coverLabel(p: PayoffNative) {
-  return p[0] === "PutSpread" ? `Covers drops from $${fpx(p[1])} to $${fpx(p[2])}` : `Covers drops below $${fpx(p[1])}`;
-}
+type Result = { hash: string; got: bigint; paid: bigint; loss: bigint | null; until: string; strike: bigint; target: bigint | null; targetError: string | null };
 
 /**
- * Universal Protected Order: one Stellar transaction escrows funds, buys the
- * RWA on the spot venue (limit + min-out enforced) and buys a fully
- * collateralized put / put spread for the acquired quantity. If either leg
- * fails its constraints the whole transaction reverts; nothing is half-done.
+ * Buy: how much, the most you can lose, and (optionally) a price to sell at.
  *
- * The default view asks only for an amount and a protection level: the venue
- * with the best quote is picked automatically and the limit price follows
- * from the slippage tolerance. Both can be overridden under "Advanced".
+ * With a loss limit this is one Stellar transaction (`protected_buy`): it buys the RWA
+ * on the spot venue (limit + min-out enforced) and a fully collateralized put for the
+ * same quantity, or reverts. Without one it is an engine Buy order (escrow, then
+ * execute: two signatures). A sell target adds one limit Sell order for what was bought.
  *
- * "Just buy gold" is the same purchase without protection: an engine Buy order
- * (escrow, then execute on the chosen venue with min-out and limit enforced).
+ * The loss shown is the worst case at expiry: it counts only the least quantity the swap
+ * may deliver, so fees and slippage are inside it.
  */
-export default function Protected() {
+export default function Buy() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
@@ -46,55 +46,46 @@ export default function Protected() {
   // The TEST AMM is a single TESTUSD/TGOLD pool; Soroswap and Aquarius serve every product.
   const venues = VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm");
   const [spend, setSpend] = useState("1000");
-  // "protected": gold + protection until a set date; "spot": just buy gold now
-  const [mode, setMode] = useState<"protected" | "spot">("protected");
-  const spot = mode === "spot";
-  const [offerId, setOfferId] = useState<string>("");
+  const [level, setLevel] = useState<number>(DEFAULT_LEVEL);
+  const [target, setTarget] = useState("");
   const [venue, setVenue] = useState<string>(AUTO);
-  const [slip, setSlip] = useState("1.0");
-  const [limitOverride, setLimitOverride] = useState("");
-  const [done, setDone] = useState<{ hash: string; value: Record<string, bigint> } | null>(null);
+  const [slip, setSlip] = useState("0.5");
+  const [done, setDone] = useState<Result | null>(null);
 
   const offers = useAsync(allOffers, [], 30_000);
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
-  const now = Date.now() / 1000;
-  // newest first: the quote bot cancels an offer shortly after replacing it
-  const open = (offers.data ?? []).toReversed().filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now + 60 && o.qty_filled < o.qty_total && !o.designated_buyer && o.instrument === P.id);
-  const offer = open.find((o) => String(o.id) === offerId) ?? open[0] ?? null;
+  const ref = useAsync(() => spotPrice(P.id).then((r) => ({ id: P.id, price: r.price })).catch(() => null), [P.id], 30_000);
+  const spotPx = ref.data?.id === P.id ? ref.data.price : null;
 
   const amt = safeP7(spend);
   const plan = useAsync(async () => {
-    if (!amt || (!spot && !offer)) return null;
-    const quotes = await Promise.all(
-      venues.map(async (v) => ({ v, out: await ammQuote(D.testusd, P.token, amt, v.adapter).catch(() => 0n) })),
-    );
-    const best = quotes.reduce((a, b) => (b.out > a.out ? b : a), quotes[0]);
-    const chosen = venue === AUTO ? best : (quotes.find((q) => q.v.adapter === venue) ?? best);
-    const out = chosen.out;
-    if (out <= 0n) return { quotes, chosen, out, minOut: 0n, protectQty: 0n, premium: 0n, ref: null, price: 0n, limit: 0n };
-    const bps = BigInt(Math.round(Number(slip) * 100) || 0);
-    const minOut = (out * (10_000n - bps)) / 10_000n;
-    const remaining = offer ? offer.qty_total - offer.qty_filled : 0n;
-    const protectQty = spot || !offer ? 0n : minOut < remaining ? minOut : remaining;
-    const [premium] = protectQty > 0n ? await quoteFill(offer!.id, protectQty) : [0n, 0n];
-    const ref = await spotPrice(P.id).catch(() => null);
-    // Any fill that meets min-out also meets this limit, so the default never adds its own failure mode.
-    const autoLimit = minOut > 0n ? (amt * S7 + minOut - 1n) / minOut : 0n;
-    return { quotes, chosen, out, minOut, protectQty, premium, ref, price: (amt * S7) / out, limit: autoLimit };
-  }, [spend, slip, offer?.id, venue, mode, P.id]);
+    if (!amt || amt <= 0n) return null;
+    const bps = BigInt(Math.min(5000, Math.max(0, Math.round(Number(slip) * 100) || 0)));
+    return { id: P.id, amt, ...(await planSwap(P, venues, amt, bps, venue === AUTO ? undefined : venue)) };
+  }, [spend, slip, venue, P.id], 30_000);
+  const p = plan.data && plan.data.id === P.id && plan.data.amt === amt ? plan.data : null;
+  const bought = !!p && p.out > 0n && p.minOut > 0n;
 
-  const p = plan.data;
-  const lim = limitOverride ? safeP7(limitOverride) : (p?.limit ?? null);
-  const total = p && amt ? amt + p.premium : null;
+  const levels = putLevels(offers.data, P.id, spotPx, p?.minOut ?? 0n);
+  const offer = level === NONE ? null : levels[level];
+  const spot = level === NONE;
+  const premium = offer && bought ? premiumOf(offer, p.minOut) : 0n;
+  // Any fill that meets min-out also meets this limit, so it never adds its own failure mode.
+  const lim = bought ? (amt! * S7 + p.minOut - 1n) / p.minOut : null;
+  const price = bought ? (amt! * S7) / p.out : null;
+  const total = bought ? amt! + premium : null;
   const short = total != null && bal.data != null && bal.data < total;
-  // A MetaMask-controlled account has its own spending caps (account policy); check them before asking for a signature.
-  const cap = useAsync(async () => (w.actAs === "evm" && w.actor ? evmSpendLimit(w.actor, D.testusd) : null), [w.actAs, w.actor, done?.hash], 30_000);
+
+  const goal = target.trim() ? safeP7(target) : null;
+  const goalBad = target.trim() !== "" && (!goal || goal <= 0n || (spotPx !== null && goal <= spotPx));
+  // MetaMask-controlled and ML-DSA accounts have spending caps (account policy); check them before asking for a signature.
+  const cap = useAsync(async () => (w.actAs !== "wallet" && w.actor ? evmSpendLimit(w.actor, D.testusd) : null), [w.actAs, w.actor, done?.hash], 30_000);
   const capMsg =
     cap.data && total != null
       ? total > cap.data.perTx
-        ? `Your MetaMask account can spend at most ${f7(cap.data.perTx)} TESTUSD per transaction. Lower the amount.`
+        ? `Your account can spend at most ${f7(cap.data.perTx)} TESTUSD per transaction. Lower the amount.`
         : cap.data.spentToday + total > cap.data.perDay
-          ? `Your MetaMask account's daily limit is ${f7(cap.data.perDay)} TESTUSD; ${f7(cap.data.spentToday)} is already used today.`
+          ? `Your account's daily limit is ${f7(cap.data.perDay)} TESTUSD; ${f7(cap.data.spentToday)} is already used today.`
           : null
       : null;
   const [drip, setDrip] = useState<{ busy: boolean; msg?: string; err?: boolean }>({ busy: false });
@@ -111,127 +102,122 @@ export default function Protected() {
   }
 
   async function go() {
-    if (spot) return goSpot();
-    if (!p || !offer || !amt || !lim || !w.actor) return;
-    const payoff = offer.payoff[0] === "Put" ? enumVal("Put", i128(offer.payoff[1])) : enumVal("PutSpread", i128(offer.payoff[1]), i128(offer.payoff[2]));
-    const terms = struct({
-      spot_amount_in: i128(amt),
-      min_qty_out: i128(p.minOut),
-      limit_price: i128(lim),
-      payoff,
-      protect_qty: i128(p.protectQty),
-      max_premium: i128(p.premium),
-      expiry_min: u64(offer.expiry),
-      expiry_max: u64(offer.expiry),
-    });
-    const deadline = u64(BigInt(Math.floor(Date.now() / 1000) + 600));
-    const r = await tx.run((st) => act(D.order_engine, "protected_buy", [addr(w.actor!), sym(P.id), terms, addr(p.chosen.v.adapter), u64(offer.id), deadline], st));
-    if (r) {
-      setDone({ hash: r.hash, value: r.value as Record<string, bigint> });
-      offers.refresh();
-      bal.refresh();
-    }
-  }
-
-  /** Spot buy without protection: escrow a Buy order, then execute it on the chosen venue (two signatures). */
-  async function goSpot() {
-    if (!p || !amt || !lim || !w.actor) return;
-    const kind = enumVal("Buy", i128(amt), i128(lim), i128(p.minOut));
-    const deadline = u64(BigInt(Math.floor(Date.now() / 1000) + 600));
+    if (!bought || !lim || !w.actor || (!spot && !offer) || goalBad) return;
+    const me = addr(w.actor);
+    const deadline = () => u64(BigInt(Math.floor(Date.now() / 1000) + 600));
+    let targetError: string | null = null;
     const r = await tx.run(async (st) => {
-      const created = await act(D.order_engine, "create_order", [addr(w.actor!), addr(w.actor!), sym(P.id), kind, deadline], (m) => st("1/2 Escrow: " + m));
-      return act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(p.chosen.v.adapter), none()], (m) => st("2/2 Buy: " + m), false);
+      let res;
+      if (spot) {
+        const kind = enumVal("Buy", i128(amt!), i128(lim), i128(p.minOut));
+        const created = await act(D.order_engine, "create_order", [me, me, sym(P.id), kind, deadline()], (m) => st("Escrow: " + m));
+        res = await act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(p.chosen.v.adapter), none()], (m) => st("Buy: " + m), false);
+      } else {
+        const terms = struct({
+          spot_amount_in: i128(amt!),
+          min_qty_out: i128(p.minOut),
+          limit_price: i128(lim),
+          payoff: enumVal("Put", i128(offer!.payoff[1])),
+          protect_qty: i128(p.minOut),
+          max_premium: i128(premium),
+          expiry_min: u64(offer!.expiry),
+          expiry_max: u64(offer!.expiry),
+        });
+        res = await act(D.order_engine, "protected_buy", [me, sym(P.id), terms, addr(p.chosen.v.adapter), u64(offer!.id), deadline()], st);
+      }
+      if (goal) {
+        const got = BigInt((res.value as Record<string, bigint>).received);
+        const kind = enumVal("Sell", i128(got), i128(goal), i128(limitMinOut(got, goal)));
+        // the purchase is final at this point: a refused second signature must not look like a failed purchase
+        await act(D.order_engine, "create_order", [me, me, sym(P.id), kind, u64(BigInt(Math.floor(Date.now() / 1000) + 30 * 86400))], (m) => st("Sell target: " + m)).catch(
+          (e: Error) => (targetError = e.message),
+        );
+      }
+      return res;
     });
-    if (r) {
-      setDone({ hash: r.hash, value: r.value as Record<string, bigint> });
-      bal.refresh();
-    }
+    if (!r) return;
+    const v = r.value as Record<string, bigint>;
+    setDone({
+      hash: r.hash,
+      got: BigInt(v.received),
+      paid: BigInt(v.spent) + BigInt(v.premium),
+      loss: offer ? lossWith(offer, amt!, p.minOut) : null,
+      until: offer ? day(offer.expiry) : "",
+      strike: offer ? offer.payoff[1] : 0n,
+      target: goal,
+      targetError,
+    });
+    offers.refresh();
+    bal.refresh();
   }
 
-  const maxPayout = p && offer ? (p.protectQty * maxPayoutPerUnit(offer.payoff)) / S7 : 0n;
+  const loss = offer && bought ? lossWith(offer, amt!, p.minOut) : null;
+  const any = levels.some(Boolean);
+  // MetaMask authorizes the escrow only; a Stellar wallet signs every transaction; the ML-DSA key signs in the browser, without a prompt
+  const signatures = w.actAs === "smart" && !w.address ? 0 : 1 + (goal ? 1 : 0) + (spot && w.actAs !== "evm" ? 1 : 0);
 
   return (
     <>
-      <PageHeader
-        title={spot ? `Buy ${P.noun}` : `Buy ${P.noun} with protection`}
-        sub={
-          <>
-            {spot
-              ? `Buy ${P.id} now at the best price on Soroswap or Aquarius. No end date, no protection.`
-              : `Buy ${P.id} and, in the same transaction, protection that pays you if its price falls. If anything fails, nothing is executed.`}{" "}
-            {P.blurb}
-          </>
-        }
-      />
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+      <PageHeader title={`Buy ${P.noun}`} sub={`Decide the most you can lose before you buy. ${P.blurb}`} />
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr] lg:items-start">
         <Card>
           <div className="space-y-7">
-            <div>
-              <div className="mb-2 text-base font-semibold text-fg">What do you want to buy?</div>
-              <ProductPicker />
-              {P.fixture && (
-                <p className="mt-1 text-xs text-warn">FIXTURE price: set by the SIDERIQ deployer key, not market data.</p>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ["spot", `Just buy ${P.noun}`, "Now, at the market price. No end date."],
-                  ["protected", `${P.name} + protection`, "Also pays you if the price falls below a level by a set date."],
-                ] as const
-              ).map(([m, title, text]) => (
-                <button
-                  key={m}
-                  onClick={() => {
-                    setMode(m);
-                    setDone(null);
-                  }}
-                  className={`rounded-lg border-2 bg-field p-3 text-left transition-colors ${mode === m ? "border-accent" : "border-transparent hover:border-line"}`}
-                >
-                  <div className="text-sm font-medium text-fg">{title}</div>
-                  <div className="mt-0.5 text-xs text-mute">{text}</div>
-                </button>
-              ))}
-            </div>
+            <ProductPicker />
 
-            <div>
-              <div className="mb-1 flex items-baseline justify-between">
-                <span className="text-base font-semibold text-fg">How much do you want to spend?</span>
-                {bal.data != null && <span className="text-xs text-mute">Balance: {usd(bal.data)}</span>}
-              </div>
+            <Question label="How much do you want to spend?" note={bal.data != null ? `You have ${usd(bal.data)}` : undefined}>
               <div className="relative">
-                <Input value={spend} onChange={(e) => setSpend(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
+                <Input aria-label="Spend" value={spend} onChange={(e) => setSpend(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">TESTUSD</span>
               </div>
               <div className="mt-2 flex gap-2">
                 {["250", "500", "1000"].map((v) => (
-                  <button key={v} onClick={() => setSpend(v)} className={`rounded-md px-3 py-1.5 text-sm font-medium tabular-nums ${spend === v ? "bg-fg text-paper" : "bg-well text-fg hover:bg-line"}`}>
-                    {Number(v).toLocaleString("en-US")}
-                  </button>
+                  <Chip key={v} onClick={() => setSpend(v)} active={spend === v}>{Number(v).toLocaleString("en-US")}</Chip>
                 ))}
               </div>
-            </div>
+            </Question>
 
-            {!spot && (
-            <div>
-              <div className="mb-2 text-base font-semibold text-fg">Choose your protection</div>
-              {offers.loading && !offers.data ? (
-                <Empty>Loading protection offers…</Empty>
-              ) : open.length === 0 ? (
-                <Empty>No protection offers for {P.id} are open right now. You can still choose &quot;Just buy {P.noun}&quot;.</Empty>
-              ) : (
-                <div className="space-y-2">
-                  {open.map((o) => (
-                    <OfferChoice key={String(o.id)} o={o} unit={P.unit} selected={offer?.id === o.id} onSelect={() => setOfferId(String(o.id))} />
-                  ))}
-                </div>
-              )}
-            </div>
-            )}
+            <Question label="What is the most you want to lose?">
+              <div className="space-y-2" role="radiogroup" aria-label="Loss limit">
+                {!any && (
+                  <Empty>{offers.loading || plan.loading ? "Getting live prices…" : bought ? "No guaranteed price is on sale for this amount right now. Try a smaller amount." : "Enter an amount first."}</Empty>
+                )}
+                {any &&
+                  levels.map((o, i) =>
+                    o && bought ? (
+                      <Choice
+                        key={LEVEL_NAMES[i]}
+                        selected={level === i}
+                        onSelect={() => setLevel(i)}
+                        title={`At most $${lossText(lossWith(o, amt!, p.minOut))}`}
+                        sub={`$${fpx(o.payoff[1])} per ${P.unit} guaranteed on ${day(o.expiry)}`}
+                        side={<>costs<br /><strong>${f7(premiumOf(o, p.minOut))}</strong></>}
+                      />
+                    ) : (
+                      <Choice key={LEVEL_NAMES[i]} selected={false} onSelect={() => {}} disabled title={LEVEL_NAMES[i]} sub={bought ? "Not on sale for this amount right now" : "…"} />
+                    ),
+                  )}
+                <Choice selected={spot} onSelect={() => setLevel(NONE)} title="No limit" sub={`Just buy. If ${P.noun} falls, so does your money.`} side="free" />
+              </div>
+            </Question>
+
+            <Question label="Sell when it rises to" note="optional">
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xl font-semibold text-mute">$</span>
+                <Input aria-label="Sell when it rises to" value={target} placeholder="not used" onChange={(e) => setTarget(e.target.value)} inputMode="decimal" className="pl-8 !text-xl font-semibold placeholder:font-normal placeholder:text-mute/70" />
+              </div>
+              <div className="mt-2 flex gap-2">
+                {[5n, 10n, 20n].map((c) => {
+                  const v = spotPx ? fpx((spotPx * (100n + c)) / 100n).replace(/,/g, "") : "";
+                  const on = !!v && target === v;
+                  return <Chip key={String(c)} onClick={() => setTarget(on ? "" : v)} disabled={!v} active={on}>+{String(c)}%</Chip>;
+                })}
+              </div>
+              {goalBad && <p className="mt-2 text-sm text-warn">Choose a price above today&apos;s{spotPx ? ` $${fpx(spotPx)}` : ""}.</p>}
+            </Question>
           </div>
 
-          <Advanced title="Advanced settings & details">
-            <Field label="Trading venue" hint={venue === AUTO ? `Uses whichever pool gives the most ${P.id} right now.` : venues.find((v) => v.adapter === venue)?.note}>
+          <Advanced title="Details & settings">
+            <Field label="Pool" hint={venue === AUTO ? `Uses whichever pool gives the most ${P.id} right now.` : venues.find((v) => v.adapter === venue)?.note}>
               <Select value={venue} onChange={(e) => setVenue(e.target.value)}>
                 <option value={AUTO}>Best price (automatic){p && venue === AUTO ? `: ${p.chosen.v.name}` : ""}</option>
                 {venues.map((v) => (
@@ -242,85 +228,56 @@ export default function Protected() {
                 ))}
               </Select>
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Max slippage (%)">
-                <Input value={slip} onChange={(e) => setSlip(e.target.value)} />
-              </Field>
-              <Field label={`Max price / ${P.id}`}>
-                <Input value={limitOverride} placeholder={p?.limit ? fpx(p.limit) : "auto"} onChange={(e) => setLimitOverride(e.target.value)} />
-              </Field>
-            </div>
-            {p && (spot || offer) && p.out > 0n && (
-              <div className="space-y-1 text-sm">
-                <Line k="Spot quote" v={`${Q(p.out)} @ ${fpx(p.price)}`} />
-                <Line k={`Minimum ${P.id} out`} v={f7(p.minOut, P.qtyDp)} />
-                {!spot && <Line k="Protected quantity" v={f7(p.protectQty, P.qtyDp)} />}
-                <Line k="Limit price" v={lim ? fpx(lim) : "—"} />
-                <Line k={spot ? "Escrow" : "Escrow (spend + max premium)"} v={usd(total!)} />
-                <Line k={`Oracle reference (${P.source})`} v={p.ref ? fpx(p.ref.price) : <span className="text-warn">stale</span>} />
-                {!spot && offer && <Line k="Option offer" v={<>#{String(offer.id)} · writer <Addr a={offer.writer} /></>} />}
-                <Line k="Authorized by" v={w.actAs === "smart" ? <Badge tone="ok">ML-DSA-65 smart account</Badge> : w.actAs === "evm" ? <Badge tone="ok">MetaMask key (EIP-712, secp256k1)</Badge> : `${w.walletName ?? "wallet"} (Ed25519)`} />
-                {lim && p.price > lim && <p className="pt-1 text-warn">The quote is above your max price; the order would revert.</p>}
+            <Field label="Max slippage (%)">
+              <Input value={slip} onChange={(e) => setSlip(e.target.value)} />
+            </Field>
+            {bought && (
+              <div className="text-sm">
+                <Line k="Pool price" v={`$${fpx(price)}`} />
+                <Line k={`Market price (${P.source})`} v={spotPx ? `$${fpx(spotPx)}` : <span className="text-warn">not live</span>} />
+                <Line k="Least you receive" v={Q(p.minOut)} />
+                {offer && <Line k="Sold by" v={<>offer #{String(offer.id)} · <Addr a={offer.writer} /></>} />}
+                {offer && <Line k="Type" v={`Put ${fpx(offer.payoff[1])}, cash-settled, fully collateralized`} />}
+                <Line k="Signed with" v={w.actAs === "smart" ? <Badge tone="ok">ML-DSA-65 smart account</Badge> : w.actAs === "evm" ? <Badge tone="ok">MetaMask key (EIP-712)</Badge> : `${w.walletName ?? "wallet"} (Ed25519)`} />
               </div>
             )}
             <p className="text-xs text-mute">
-              One transaction: escrow → swap on the venue (min-out and max price enforced) → option fill for the received quantity. The
-              order engine checks its own token balances, so a venue cannot short-change you.
+              The guaranteed price is checked once, on its date. Before that date your {P.noun} can be worth less than the limit. If no valid market price exists on that date, the
+              guarantee is cancelled and its cost is refunded.
             </p>
           </Advanced>
         </Card>
 
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
-          {!spot && (p && offer && p.protectQty > 0n ? (
-            <PayoffChart
-              product={P}
-              mode="protected"
-              payoff={offer.payoff}
-              qty={p.protectQty}
-              premium={p.premium}
-              entry={p.price}
-              spot={p.ref?.price}
-              when={day(offer.expiry)}
-            />
-          ) : (
-            <div className="grid min-h-56 place-items-center rounded-xl bg-slab p-6 text-center text-slab-mute">
-              {plan.loading || offers.loading ? "Getting the best price…" : "Enter an amount and choose a protection level to see the outcome."}
-            </div>
-          ))}
+          {offer && bought && lim && (
+            <PayoffChart product={P} mode="protected" payoff={offer.payoff} qty={p.minOut} premium={premium} entry={lim} spot={spotPx} when={day(offer.expiry)} />
+          )}
           <Card>
             <div className="space-y-5">
-            {spot && p && p.out > 0n && (
-              <div>
-                <h2 className="display mb-3 text-lg text-fg">Your order</h2>
-                <Line k="You receive" v={`≈ ${Q(p.out)}`} />
-                <Line k="At least" v={Q(p.minOut)} />
-                <Line k="Total you pay" v={<span className="text-fg">{usd(amt!)}</span>} />
-                <p className="mt-3 text-sm text-mute">
-                  There is no protection: if {P.noun} falls, what you hold is worth less.
-                </p>
-                <p className="mt-2 text-sm text-mute">
-                  Two signatures: the first puts your TESTUSD in escrow, the second buys the {P.id}. If the price moves beyond your limit, the buy
-                  fails and you can cancel the escrow on the Spot trading page.
-                </p>
-              </div>
-            )}
-
-            {!spot && p && offer && p.out > 0n && (
-              <div>
-                <h2 className="display mb-3 text-lg text-fg">Your order</h2>
-                <Line k="You receive" v={`≈ ${Q(p.out)}`} />
-                <Line k="Protection cost" v={usd(p.premium)} />
-                <Line k="Total you pay" v={<span className="text-fg">{usd(total!)}</span>} />
-                <p className="mt-3 text-sm text-mute">
-                  {offer.payoff[0] === "PutSpread"
-                    ? `If ${P.noun} is below $${fpx(offer.payoff[1])} on ${day(offer.expiry)}, you get paid for the drop down to $${fpx(offer.payoff[2])}: up to ${usd(maxPayout)}.`
-                    : `If ${P.noun} is below $${fpx(offer.payoff[1])} on ${day(offer.expiry)}, you get paid for the drop: up to ${usd(maxPayout)}.`}
-                </p>
-              </div>
-            )}
-            {p && p.out > 0n && <PriceGap price={p.price} reference={p.ref?.price} unit={P.unit} />}
-            {p && p.out === 0n && <p className="text-sm text-warn">No liquidity for this amount on the selected venue.</p>}
-            {plan.error && <p className="text-sm text-bad">{plan.error}</p>}
+              {bought && (spot || offer) ? (
+                <div>
+                  <p className="text-lg text-fg">
+                    You buy about <strong>{Q(p.out)}</strong> for {usd(amt!)}.{" "}
+                    {offer && loss !== null ? (
+                      <>Whatever {P.noun} costs on {day(offer.expiry)}, you lose <strong>at most ${lossText(loss, 2)}</strong>.</>
+                    ) : (
+                      <>There is no limit to what you can lose if {P.noun} falls.</>
+                    )}
+                    {goal && !goalBad && <> If it reaches <strong>${fpx(goal)}</strong> within 30 days, it is sold for you.</>}
+                  </p>
+                  <div className="mt-4">
+                    <Line k={P.name} v={usd(amt!)} />
+                    {offer && <Line k="Guaranteed price" v={usd(premium)} />}
+                    <Line k="Total you pay" v={usd(total!)} />
+                  </div>
+                  {signatures > 1 && <p className="mt-3 text-sm text-mute">Your wallet asks for {signatures} signatures.</p>}
+                </div>
+              ) : (
+                <p className="text-base text-mute">{plan.loading || offers.loading ? "Getting the best price…" : "Enter an amount and choose a limit to see what happens."}</p>
+              )}
+              {bought && price && <PriceGap price={price} reference={spotPx} unit={P.unit} />}
+              {p && p.out === 0n && <p className="text-sm text-warn">The pools cannot fill this amount.</p>}
+              {plan.error && <p className="text-sm text-bad">{plan.error}</p>}
             {short && (
               <div className="flex flex-wrap items-center gap-3 text-sm text-warn">
                 <span>Not enough TESTUSD on this Stellar account.</span>
@@ -337,66 +294,60 @@ export default function Protected() {
             {drip.msg && <p className={`text-xs ${drip.err ? "text-bad" : "text-ok"}`}>{drip.msg}</p>}
 
             {w.canAct ? (
-              <Button onClick={go} disabled={!w.actor || !p || (!spot && !offer) || p.out === 0n || !lim || tx.busy || short || !!capMsg}>
-                {tx.busy ? "Working…" : spot ? `Buy ${P.noun}` : "Buy & protect"}
+              <Button onClick={go} disabled={!w.actor || !bought || (!spot && !offer) || goalBad || tx.busy || short || !!capMsg}>
+                {tx.busy ? "Working…" : loss !== null ? `Buy, lose at most $${lossText(loss)}` : `Buy ${P.noun}`}
               </Button>
             ) : ev.address && EVM_ACCOUNTS_ENABLED && !ev.stellarDeployed ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={() => ev.createStellarAccount().catch(() => {})} disabled={!!ev.creatingAccount}>
-                  {ev.creatingAccount ? "Creating…" : "Create my Stellar account"}
-                </Button>
-                <span className="text-xs text-mute">{ev.creatingAccount ?? "Controlled by your MetaMask key. No Stellar wallet needed, no MetaMask prompt for this step."}</span>
-              </div>
+              <Question label="How should your account be protected?">
+                <AccountChoice
+                  normalSub="Your MetaMask key controls it. Nothing extra to keep."
+                  normalAction={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button onClick={() => ev.createStellarAccount().catch(() => {})} disabled={!!ev.creatingAccount}>
+                        {ev.creatingAccount ? "Creating…" : "Create my Stellar account"}
+                      </Button>
+                      {ev.creatingAccount && <span className="text-xs text-mute">{ev.creatingAccount}</span>}
+                    </div>
+                  }
+                />
+              </Question>
             ) : (
-              <Button onClick={w.connect} disabled={w.connecting}>
-                {w.connecting ? "Connecting…" : "Connect wallet to continue"}
-              </Button>
+              <Question label="Which account do you want to use?">
+                <AccountChoice
+                  normalSub="Your wallet's own key controls it. Nothing extra to keep."
+                  normalAction={
+                    <Button onClick={w.connect} disabled={w.connecting}>
+                      {w.connecting ? "Connecting…" : "Connect wallet to continue"}
+                    </Button>
+                  }
+                />
+              </Question>
             )}
             <TxStatus s={tx} />
-          {done && (
-            <div className="mt-4 rounded-md border border-ok/30 bg-ok/5 p-3 text-sm">
-              <div className="mb-2 text-ok">
-                {spot ? `Done: ${P.id} bought` : `Done: ${P.id} bought and protected in one transaction`} · <TxLink hash={done.hash} />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Stat label="Paid" value={f7(done.value.spent)} sub={`TESTUSD for ${P.id}`} />
-                <Stat label="Received" value={f7(done.value.received, P.qtyDp)} sub={P.id} />
-                {!spot && <Stat label="Protection" value={f7(done.value.premium)} sub={`TESTUSD · position #${String(done.value.option_position)}`} />}
-              </div>
-              <p className="mt-2 text-mute">See it in your Portfolio.</p>
-            </div>
-          )}
+              {done && (
+                <div className="rounded-md border border-ok/30 bg-ok/5 p-4">
+                  <p className="text-base text-fg">
+                    You own <strong>{Q(done.got)}</strong>.{" "}
+                    {done.loss !== null ? <>Whatever happens to the price, on {done.until} you are down at most <strong>${lossText(done.loss, 2)}</strong>.</> : null}
+                    {done.target && !done.targetError && <> It is sold for you if it reaches ${fpx(done.target)}.</>}
+                  </p>
+                  {done.targetError && <p className="mt-2 text-sm text-warn">The purchase went through, but the sell target was not placed. You can set it on the Sell page.</p>}
+                  <p className="mt-2 text-sm text-mute">
+                    Paid {usd(done.paid)} · <TxLink hash={done.hash} /> · <Link href="/portfolio" className="font-medium text-accent hover:underline">See my gold</Link>
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
+          <Link href="/transfer" className="flex items-center justify-between gap-4 rounded-xl bg-panel p-5 hover:bg-well">
+            <span>
+              <span className="block font-semibold text-fg">Paying from Ethereum?</span>
+              <span className="mt-0.5 block text-sm text-mute">Send the same order from Arbitrum with MetaMask. LayerZero carries it to Stellar.</span>
+            </span>
+            <span aria-hidden className="text-xl text-accent">→</span>
+          </Link>
         </div>
       </div>
     </>
-  );
-}
-
-function OfferChoice({ o, unit, selected, onSelect }: { o: Offer; unit: string; selected: boolean; onSelect: () => void }) {
-  return (
-    <button
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={`w-full rounded-lg border-2 bg-field p-3 text-left transition-colors ${selected ? "border-accent" : "border-transparent hover:border-line"}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-fg">{coverLabel(o.payoff)}</span>
-        <span className={`h-3.5 w-3.5 rounded-full border ${selected ? "border-accent bg-accent" : "border-line"}`} />
-      </div>
-      <div className="mt-0.5 text-xs text-mute">
-        Until {day(o.expiry)} · ${fpx(o.premium_per_unit)} per {unit} · up to {f7(o.qty_total - o.qty_filled, 0)} {unit}
-      </div>
-    </button>
-  );
-}
-
-function Line({ k, v }: { k: string; v: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3 border-b border-line/60 py-2">
-      <span className="text-mute">{k}</span>
-      <span className="text-right font-medium tabular-nums">{v}</span>
-    </div>
   );
 }

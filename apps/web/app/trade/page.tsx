@@ -7,6 +7,7 @@ import { allOrders, ammQuote, spotPrice } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
+import { stopMinOut } from "@/lib/autosell";
 import { ProductPicker, productByToken, useProduct } from "@/lib/products";
 
 const S7 = 10_000_000n;
@@ -23,7 +24,7 @@ export default function Trade() {
   const [amount, setAmount] = useState("500");
   const [limit, setLimit] = useState("4000");
   const [slip, setSlip] = useState("1.0");
-  const [ttl, setTtl] = useState("60");
+  const [days, setDays] = useState("30");
   const [venueSel, setVenue] = useState<string>(VENUES[0]?.adapter ?? D.test_amm);
   const venue = venues.some((v) => v.adapter === venueSel) ? venueSel : (venues[0]?.adapter ?? venueSel);
   const venueName = venues.find((v) => v.adapter === venue)?.name ?? "venue";
@@ -57,11 +58,13 @@ export default function Trade() {
 
   async function submit() {
     if (!w.actor || !amt || !lim) return;
-    const deadline = BigInt(Math.floor(Date.now() / 1000) + Number(ttl) * 60);
-    const kind = enumVal(side, i128(amt), i128(lim), i128(type === "market" ? minOut : 1n));
+    const waits = type === "limit" || side === "StopLoss";
+    // "now" orders stay short: the order bot leaves orders of 15 minutes or less to their owner
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + (waits ? Math.min(30, Math.max(1, Number(days) || 30)) * 86400 : 600));
+    const kind = enumVal(side, i128(amt), i128(lim), i128(side === "StopLoss" ? stopMinOut(amt, lim) : type === "market" ? minOut : 1n));
     const r = await tx.run(async (st) => {
       const created = await act(D.order_engine, "create_order", [addr(w.actor!), addr(w.actor!), sym(P.id), kind, u64(deadline)], (m) => st("Escrow: " + m));
-      if (type === "limit" || side === "StopLoss") return created;
+      if (waits) return created;
       return act(D.order_engine, "execute", [u64(BigInt(created.value as bigint)), addr(venue), none()], (m) => st("Execute: " + m), false);
     });
     if (r) {
@@ -106,7 +109,7 @@ export default function Trade() {
               <Field label="Order type">
                 <Select value={type} onChange={(e) => setType(e.target.value as "market" | "limit")}>
                   <option value="market">Market: now, two signatures</option>
-                  <option value="limit">Limit (escrow; any keeper executes when the limit is met)</option>
+                  <option value="limit">Limit: waits in escrow, the order bot executes it</option>
                 </Select>
               </Field>
             )}
@@ -115,7 +118,7 @@ export default function Trade() {
             </Field>
             <Field
               label={side === "Buy" ? `Max price per ${P.id}` : side === "Sell" ? `Min price per ${P.id}` : "Trigger: sell when reference ≤"}
-              hint={side === "StopLoss" ? "A trigger, not a guaranteed exit price. Your min-out still applies." : `Effective execution price, TESTUSD per 1 ${P.id}`}
+              hint={side === "StopLoss" ? "A trigger, not a guaranteed exit price. It never sells more than 5% below the trigger." : `Effective execution price, TESTUSD per 1 ${P.id}`}
             >
               <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
             </Field>
@@ -124,9 +127,11 @@ export default function Trade() {
                 <Input value={slip} onChange={(e) => setSlip(e.target.value)} />
               </Field>
             )}
-            <Field label="Order lifetime (minutes)">
-              <Input value={ttl} onChange={(e) => setTtl(e.target.value)} />
-            </Field>
+            {(type === "limit" || side === "StopLoss") && (
+              <Field label="Valid for (days, up to 30)">
+                <Input value={days} onChange={(e) => setDays(e.target.value)} />
+              </Field>
+            )}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Stat label="Quote out" value={out !== null ? f7(out, side === "Buy" ? P.qtyDp : 2) : "—"} sub={side === "Buy" ? P.id : "TESTUSD"} />

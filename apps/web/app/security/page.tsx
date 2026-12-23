@@ -1,51 +1,16 @@
 "use client";
 import { useState } from "react";
-import { Address, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { xdr } from "@stellar/stellar-sdk";
 import { generateKeyPair, signPayload, verifyPayload } from "@sideriq/sdk";
 import { Addr, Badge, Button, Card, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
-import { D, SMART_ACCOUNT_WASM_HASH } from "@/lib/config";
+import { CreateMlDsa, KeyBackup } from "@/components/AccountChoice";
+import { D } from "@/lib/config";
 import { f7, safeP7 } from "@/lib/format";
-import { addr, balance, hex, i128, invoke, read, submit, sym, tryRead, unhex, u64 } from "@/lib/stellar";
-import { storeSmart, useWallet } from "@/lib/wallet";
-
-const S7 = 10_000_000n;
-
-/** Soroban maps must be sorted by key; all keys here are contract addresses. */
-function addrMap(entries: [string, xdr.ScVal][]): xdr.ScVal {
-  const raw = (a: string) => hex(Address.fromString(a).toBuffer());
-  return xdr.ScVal.scvMap(
-    entries
-      .sort(([a], [b]) => (raw(a) < raw(b) ? -1 : 1))
-      .map(([k, v]) => new xdr.ScMapEntry({ key: addr(k), val: v })),
-  );
-}
-const symVec = (...s: string[]) => xdr.ScVal.scvVec(s.map(sym));
-const spendLimit = (perTx: bigint, perDay: bigint) =>
-  xdr.ScVal.scvMap([
-    new xdr.ScMapEntry({ key: sym("per_day"), val: i128(perDay) }),
-    new xdr.ScMapEntry({ key: sym("per_tx"), val: i128(perTx) }),
-  ]);
-
-/** Default trading policy for a user smart account. */
-function defaultPolicy(): xdr.ScVal {
-  return xdr.ScVal.scvMap([
-    new xdr.ScMapEntry({
-      key: sym("calls"),
-      val: addrMap([
-        [D.order_engine, symVec("cancel", "create_order", "protected_buy")],
-        [D.options_market, symVec("cancel_offer", "claim_to", "create_offer", "fill_offer")],
-      ]),
-    }),
-    new xdr.ScMapEntry({ key: sym("recipients"), val: xdr.ScVal.scvVec([addr(D.order_engine), addr(D.options_market)]) }),
-    new xdr.ScMapEntry({
-      key: sym("spend"),
-      val: addrMap([
-        [D.testusd, spendLimit(2_000n * S7, 5_000n * S7)],
-        [D.tgold, spendLimit(1n * S7, 2n * S7)],
-      ]),
-    }),
-  ]);
-}
+import { feePayer } from "@/lib/evmAccount";
+import { requestTestUsd } from "@/lib/onboard";
+import { downloadKeyFile } from "@/lib/smartAccount";
+import { addr, balance, hex, i128, invoke, read, tryRead, u64 } from "@/lib/stellar";
+import { useWallet } from "@/lib/wallet";
 
 interface Policy {
   calls: Record<string, string[]>;
@@ -72,32 +37,6 @@ export default function Security() {
     return { signerHash: hex(digest), signerLen: signer.length, version, policy, recovery, usd, spent: spent ?? 0n };
   }, [target]);
 
-  async function create() {
-    if (!w.address) return;
-    const kp = generateKeyPair();
-    const salt = new Uint8Array(32);
-    crypto.getRandomValues(salt);
-    const r = await tx.run((st) =>
-      submit({
-        source: w.address!,
-        sign: w.sign,
-        onStatus: st,
-        op: () =>
-          Operation.createCustomContract({
-            address: Address.fromString(w.address!),
-            wasmHash: Buffer.from(unhex(SMART_ACCOUNT_WASM_HASH)),
-            salt: Buffer.from(salt),
-            constructorArgs: [xdr.ScVal.scvBytes(Buffer.from(kp.publicKey)), defaultPolicy()],
-          }),
-      }),
-    );
-    if (r) {
-      const account = typeof r.value === "string" ? r.value : scValToNative(r.value as xdr.ScVal);
-      w.setSmart(storeSmart(account, kp.publicKey, kp.secretKey));
-      w.setActAs("smart");
-    }
-  }
-
   async function fundIt() {
     const a = safeP7(fund);
     if (!w.address || !w.smart || !a) return;
@@ -106,12 +45,11 @@ export default function Security() {
   }
 
   async function setRecovery() {
-    if (!w.address || !w.smart) return;
+    if (!w.smart) return;
     const rk = generateKeyPair();
-    const r = await tx.run((st) =>
+    const r = await tx.run(async (st) =>
       invoke({
-        source: w.address!,
-        sign: w.sign,
+        ...(w.address ? { source: w.address, sign: w.sign } : await feePayer()),
         contract: w.smart!.account,
         method: "set_recovery",
         args: [xdr.ScVal.scvBytes(Buffer.from(rk.publicKey)), u64(86_400)],
@@ -130,7 +68,7 @@ export default function Security() {
     <>
       <PageHeader
         title="Account security"
-        sub="Optional: create a smart account whose key is ML-DSA-65 (FIPS 204), checked on-chain by Stellar, with built-in spending limits and allowed recipients. Your normal wallet still pays the network fees."
+        sub="Optional: an account whose key is ML-DSA-65 (FIPS 204, a post-quantum signature), checked on-chain by Stellar, with built-in spending limits and allowed recipients. You keep the key file yourself."
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -176,15 +114,14 @@ export default function Security() {
         </Card>
 
         <Card title="Your ML-DSA account">
-          {!w.smart ? (
+          {w.smartPending ? (
+            <KeyBackup />
+          ) : !w.smart ? (
             <>
-              <p className="text-sm text-mute">
-                Generates an ML-DSA-65 key pair in this browser, then deploys a smart account (constructor: public key + default trading policy).
-                Your connected wallet pays the deployment fee; it never holds the ML-DSA key.
+              <p className="mb-3 text-sm text-mute">
+                Makes an ML-DSA-65 key in this browser and deploys an account that only this key controls. No wallet is needed. The key is never sent anywhere.
               </p>
-              <div className="mt-4">
-                <Button onClick={w.address ? create : w.connect} disabled={w.address ? tx.busy : w.connecting}>{w.address ? "Create smart account" : "Connect wallet"}</Button>
-              </div>
+              <CreateMlDsa />
             </>
           ) : (
             <>
@@ -192,21 +129,24 @@ export default function Security() {
                 <Addr a={w.smart.account} n={10} />
               </p>
               <p className="mt-2 text-xs text-warn">
-                The ML-DSA secret key is stored in this browser&apos;s localStorage. That is acceptable for a testnet demo only.
+                The key is stored in this browser, unencrypted. That is acceptable for a testnet demo only. If you clear the browser, you need your key file.
               </p>
               <div className="mt-4 space-y-3">
+                <Button kind="ghost" onClick={() => downloadKeyFile(w.smart!)}>Download key file</Button>
+                {!w.address ? (
+                  <Button kind="ghost" disabled={tx.busy} onClick={() => tx.run(() => requestTestUsd(w.smart!.account)).then(() => info.refresh())}>Get 5,000 test TESTUSD</Button>
+                ) : (
                 <Field label="Fund from your wallet (TESTUSD)">
                   <div className="flex gap-2">
                     <Input value={fund} onChange={(e) => setFund(e.target.value)} />
                     <Button kind="ghost" onClick={fundIt} disabled={tx.busy}>Send</Button>
                   </div>
                 </Field>
+                )}
                 <Button kind="ghost" onClick={setRecovery} disabled={tx.busy}>Set ML-DSA recovery key (24h timelock)</Button>
-                <div className="flex gap-2">
-                  <Button kind="ghost" onClick={() => w.setActAs(w.actAs === "smart" ? "wallet" : "smart")}>
-                    Acting as: {w.actAs === "smart" ? "smart account" : (w.walletName ?? "wallet")}
-                  </Button>
-                  <Button kind="danger" onClick={() => confirm("Forget this smart account key in this browser? Funds in it become inaccessible.") && w.setSmart(null)}>Forget</Button>
+                <div className="flex items-center gap-2">
+                  {w.actAs === "smart" ? <Badge tone="ok">In use</Badge> : <Button kind="ghost" onClick={() => w.setActAs("smart")}>Use this account</Button>}
+                  <Button kind="danger" onClick={() => confirm("Remove this key from this browser? Without your key file, everything in the account is lost.") && w.setSmart(null)}>Forget</Button>
                 </div>
               </div>
             </>
@@ -230,7 +170,7 @@ export default function Security() {
 
 function label(c: string) {
   return (
-    { [D.order_engine]: "order engine", [D.options_market]: "options market", [D.testusd]: "TESTUSD", [D.tgold]: "TGOLD" } as Record<string, string>
+    { [D.order_engine]: "order engine", [D.options_market]: "options market", [D.testusd]: "TESTUSD", [D.tgold]: "TGOLD", [D.tsilver]: "TSILVER", [D.teur]: "TEUR" } as Record<string, string>
   )[c] ?? "";
 }
 

@@ -11,6 +11,7 @@
  *
  *   node --experimental-strip-types scripts/ts/contract-ttl.ts             # report
  *   node --experimental-strip-types scripts/ts/contract-ttl.ts --days 2    # keep every contract above its threshold for 2 days
+ *   ... --quiet   # print only what is below the threshold or extended (used by `npm run demo`)
  */
 import { Account, Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, type xdr } from "@stellar/stellar-sdk";
 import { NET, PASSPHRASE, deployments, sendAndWait, server } from "./lib.ts";
@@ -22,6 +23,7 @@ const DAY = 17_280; // ledgers at 5 s
 const MAX_FEE = 300e7; // stroops per transaction (hard limit: 429 XLM)
 const i = process.argv.indexOf("--days");
 const days = i > 0 ? Number(process.argv[i + 1]) : 0;
+const quiet = process.argv.includes("--quiet");
 const NAMES = ["registry", "options_market", "order_engine", "soroswap_adapter", "aquarius_adapter", "test_amm", "relay_oracle_xag", "gateway", "testusd_oft", "evm_account_factory", "smart_account_demo", "testusd", "tgold", "tsilver", "teur"];
 
 const payer = Keypair.random();
@@ -66,7 +68,7 @@ for (const it of items) {
   seen.add(id(it.key));
   let ttl = await left(it.key);
   const spare = (ttl - THRESHOLD) / DAY;
-  console.log(`${it.name.padEnd(30)} ${(ttl / DAY).toFixed(1).padStart(6)} days live, ${spare > 0 ? `renews itself in ${spare.toFixed(1)} days` : "BELOW ITS RENEWAL THRESHOLD"}`);
+  if (!quiet || spare <= 0 || spare < days) console.log(`${quiet ? "[ttl] " : ""}${it.name.padEnd(30)} ${(ttl / DAY).toFixed(1).padStart(6)} days live, ${spare > 0 ? `renews itself in ${spare.toFixed(1)} days` : "BELOW ITS RENEWAL THRESHOLD"}`);
   const goal = THRESHOLD + Math.ceil(days * DAY);
   if (!days || ttl >= goal) continue;
   if (!funded) {
@@ -89,4 +91,4 @@ for (const it of items) {
     console.log(`  extended to ${(ttl / DAY).toFixed(1)} days for up to ${(b.fee / 1e7).toFixed(1)} test XLM`);
   }
 }
-if (spent) console.log(`about ${spent.toFixed(0)} test XLM, paid by a throwaway friendbot account`);
+if (spent) console.log(`${quiet ? "[ttl] " : ""}about ${spent.toFixed(0)} test XLM, paid by a throwaway friendbot account`);

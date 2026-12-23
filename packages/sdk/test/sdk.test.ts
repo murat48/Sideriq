@@ -103,3 +103,13 @@ test("pricing: expiries skip closed markets, and stale offers are replaced", asy
   assert.match(requoteReason({ ...o, remaining: 24n })!, /capacity/);
   assert.match(requoteReason({ ...o, validSecs: 86400 })!, /soon/);
 });
+
+test("pricing: guaranteed-price levels and the most a buyer can lose", async () => {
+  const { levelOf, maxLoss } = await import("../src/pricing.ts");
+  const u = 10_000_000n;
+  assert.deepEqual([3600n, 3500n, 3400n].map((k) => levelOf("TGOLD", k * u, 3655n * u)), [0, 1, 2]);
+  assert.equal(levelOf("TEUR", 10_550_000n, 10_703_000n), 1);
+  // pay 1000 + 13.6, hold and guarantee 0.27 oz at 3500 = 945
+  assert.equal(maxLoss({ paid: 1000n * u, premium: 136_000_000n, qty: 2_700_000n, strike: 3500n * u, unitScale: u }), 686_000_000n);
+  assert.equal(maxLoss({ paid: 100n, premium: 0n, qty: u, strike: 200n, unitScale: u }), 0n);
+});

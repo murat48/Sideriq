@@ -92,6 +92,7 @@ export interface WriteResult {
 export async function invoke(opts: {
   source: string; // fee-paying G-address (connected wallet)
   sign: Signer;
+  local?: boolean; // the fee payer signs in this browser, without a wallet prompt
   contract: string;
   method: string;
   args: xdr.ScVal[];
@@ -107,6 +108,7 @@ export async function invoke(opts: {
 export async function submit(opts: {
   source: string;
   sign: Signer;
+  local?: boolean;
   op: (auth?: xdr.SorobanAuthorizationEntry[]) => xdr.Operation;
   smart?: SmartSigner;
   evm?: EvmSigner;
@@ -149,7 +151,7 @@ export async function submit(opts: {
   }
 
   const prepared = rpc.assembleTransaction(tx, sim).build();
-  status(opts.evm ? "Submitting…" : "Waiting for wallet signature…");
+  status(opts.evm || opts.local ? "Submitting…" : "Waiting for wallet signature…");
   const signedXdr = await opts.sign(prepared.toXDR());
   const signedTx = TransactionBuilder.fromXDR(signedXdr, PASSPHRASE);
   status("Submitting…");

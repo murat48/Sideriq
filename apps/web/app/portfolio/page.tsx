@@ -1,13 +1,14 @@
 "use client";
-import { Badge, Button, Card, Empty, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import Link from "next/link";
+import { Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
-import { allOffers, allPositions, credit, type Position } from "@/lib/protocol";
+import { allOffers, allOrders, allPositions, credit, spotPrice, type Position } from "@/lib/protocol";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
 import { EvmWithdraw } from "@/components/EvmWithdraw";
-import { PRODUCTS } from "@/lib/products";
+import { Ingot, PRODUCTS } from "@/lib/products";
 
 export default function Portfolio() {
   const w = useWallet();
@@ -16,47 +17,143 @@ export default function Portfolio() {
   const who = w.actor;
   const data = useAsync(async () => {
     if (!who) return null;
-    const [usd, held, cr, positions, offers] = await Promise.all([
+    const [usd, held, cr, positions, offers, prices, orders] = await Promise.all([
       balance(D.testusd, who),
       Promise.all(PRODUCTS.map(async (p) => [p.id, await balance(p.token, who)] as const)),
       credit(who),
       allPositions(),
       allOffers(),
+      Promise.all(PRODUCTS.map(async (p) => [p.id, await spotPrice(p.id).then((x) => x.price).catch(() => null)] as const)),
+      allOrders(),
     ]);
     const bal: Record<string, bigint> = Object.fromEntries(held);
     const mine = positions.filter((p) => p.owner === who || p.writer === who).reverse();
     const settleAfter = await Promise.all(
       mine.filter((p) => p.status[0] === "Open").map(async (p) => [String(p.id), await tryRead<bigint>(D.options_market, "settle_after", [u64(p.id)])] as const),
     );
-    return { usd, bal, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
+    return { usd, bal, waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
   }, [who], 30_000);
 
+  // one button: settle first if nobody has, then pay out everything this account is owed
+  const collect = (id?: bigint) =>
+    tx.run(async (st) => {
+      const s = id !== undefined ? await act(D.options_market, "settle", [u64(id)], (m) => st("Checking the price: " + m), false) : null;
+      const due = await credit(who!);
+      if (due <= 0n && s) return s;
+      return act(D.options_market, "claim", [addr(who!)], (m) => st("Paying you: " + m), false);
+    }).then(() => data.refresh());
   const settle = (id: bigint) => tx.run((st) => act(D.options_market, "settle", [u64(id)], st, false)).then(() => data.refresh());
-  const claim = () => tx.run((st) => act(D.options_market, "claim", [addr(who!)], st, false)).then(() => data.refresh());
+  const cancelOrder = (id: bigint) => tx.run((st) => act(D.order_engine, "cancel", [addr(who!), u64(id)], st)).then(() => data.refresh());
   const cancelOffer = (id: bigint) => tx.run((st) => act(D.options_market, "cancel_offer", [addr(who!), u64(id)], st)).then(() => data.refresh());
 
-  if (!who) return (<><PageHeader title="Portfolio" /><Empty>Connect a wallet to view balances and positions.</Empty></>);
+  if (!who)
+    return (
+      <>
+        <PageHeader title="My gold" sub="What you own, what is guaranteed, and what is waiting to be paid to you." />
+        <Empty>
+          <p className="mb-4">Connect a wallet to see your gold.</p>
+          <Button onClick={w.connect} disabled={w.connecting}>{w.connecting ? "Connecting…" : "Connect wallet"}</Button>
+        </Empty>
+      </>
+    );
   const d = data.data;
   const nowS = Math.floor(Date.now() / 1000);
+  const bought = d?.mine.filter((p) => p.owner === who) ?? [];
+  const held = PRODUCTS.filter((p) => (d?.bal[p.id] ?? 0n) > 0n);
 
   return (
     <>
-      <PageHeader title="Portfolio" sub={<>Account <span className="break-all font-mono text-sm text-accent">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">ML-DSA smart account</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by MetaMask</Badge></>}</>} />
-      <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-5">
-        <Stat label="TESTUSD" value={d ? f7(d.usd) : "…"} sub="test settlement token" />
-        {PRODUCTS.map((p) => (
-          <Stat key={p.id} label={p.id} value={d ? f7(d.bal[p.id] ?? 0n, p.qtyDp) : "…"} sub={`${p.name} (test RWA token${p.fixture ? ", FIXTURE price" : ""})`} />
-        ))}
-        <Stat
-          label="Claimable from options market"
-          value={d ? f7(d.cr) : "…"}
-          sub={d && d.cr > 0n ? <Button onClick={claim} disabled={tx.busy}>Claim</Button> : "settled payouts and refunds"}
-        />
+      <PageHeader title="My gold" sub={<>Account <span className="break-all font-mono text-sm text-accent">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">protected with ML-DSA</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by MetaMask</Badge></>}</>} />
+      {d && d.cr > 0n && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slab p-5 text-paper sm:p-6">
+          <div>
+            <div className="display text-3xl tabular-nums text-guard">${f7(d.cr)}</div>
+            <div className="mt-1 text-sm">is waiting for you from the options market</div>
+          </div>
+          <Button onClick={() => collect()} disabled={tx.busy}>Get paid</Button>
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <Card title="You own">
+          {!d ? <p className="text-sm text-mute">{data.error ?? "Loading…"}</p> : (
+            <ul className="divide-y divide-line">
+              {held.map((p) => {
+                const px = d.px[p.id];
+                const v = d.bal[p.id];
+                return (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+                    <span className="flex items-center font-medium text-fg"><Ingot color={p.tint} />{p.name}</span>
+                    <span className="text-right">
+                      <span className="block font-medium tabular-nums text-fg">{f7(v, p.qtyDp)} {p.id}</span>
+                      <span className="block text-sm tabular-nums text-mute">{px ? `worth $${f7((v * px) / 10_000_000n)}` : "no live price"}</span>
+                    </span>
+                  </li>
+                );
+              })}
+              {d.waiting.map((o) => {
+                const p = PRODUCTS.find((x) => x.id === o.instrument);
+                const sells = o.kind[0] === "StopLoss" || o.kind[0] === "Sell";
+                return (
+                  <li key={`o${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span className="min-w-0">
+                      <span className="flex items-center font-medium tabular-nums text-fg">
+                        {p && <Ingot color={p.tint} />}
+                        {f7(o.escrow_amount, sells ? (p?.qtyDp ?? 4) : 2)} {sells ? o.instrument : "TESTUSD"}
+                      </span>
+                      <span className="block text-sm tabular-nums text-mute">
+                        {sells ? `Waiting to be sold if it ${o.kind[0] === "Sell" ? "rises" : "falls"} to $${fpx(o.kind[2] as bigint)}` : `Waiting in a ${o.instrument} order`} · ends {rel(o.deadline)}
+                      </span>
+                    </span>
+                    <Button kind="ghost" onClick={() => cancelOrder(o.id)} disabled={tx.busy}>Cancel</Button>
+                  </li>
+                );
+              })}
+              <li className="flex items-center justify-between gap-3 py-3">
+                <span className="font-medium text-fg">Test dollars</span>
+                <span className="font-medium tabular-nums text-fg">{f7(d.usd)} TESTUSD</span>
+              </li>
+            </ul>
+          )}
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+            <Link href="/protected" className="text-accent hover:underline">Buy</Link>
+            <Link href="/sell" className="text-accent hover:underline">Sell or guarantee a price</Link>
+          </div>
+        </Card>
+        <Card title="Guaranteed prices">
+          {!d ? <p className="text-sm text-mute">Loading…</p> : bought.length === 0 ? <Empty>None yet. You can add one on the Buy or Sell page.</Empty> : (
+            <ul className="divide-y divide-line">
+              {bought.map((p) => {
+                const pr = PRODUCTS.find((x) => x.id === p.instrument);
+                const st = p.status[0];
+                const sa = d.settleAfter[String(p.id)];
+                const ready = st === "Open" && !!sa && nowS >= Number(sa);
+                return (
+                  <li key={String(p.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <div className="font-medium tabular-nums text-fg">
+                        {f7(p.qty, pr?.qtyDp ?? 4)} {p.instrument} at ${fpx(p.payoff[1])}{p.payoff[0] === "PutSpread" ? ` (covered down to $${fpx(p.payoff[2])})` : ""}
+                      </div>
+                      <div className="mt-0.5 text-sm text-mute">
+                        {st === "Settled" ? `The price was $${fpx(p.settle_price)}. ${p.buyer_payout > 0n ? `Payment: $${f7(p.buyer_payout)}.` : "No payment was needed."}`
+                          : st === "Voided" ? `No valid price that day. $${f7(p.buyer_payout)} refunded.`
+                            : ready ? "The date has passed. Collect the result."
+                              : `Counts on ${ts(p.expiry)} (${rel(p.expiry)})`}
+                      </div>
+                    </div>
+                    {ready ? <Button onClick={() => collect(p.id)} disabled={tx.busy}>Get result</Button>
+                      : <Badge tone={st === "Settled" ? "ok" : st === "Voided" ? "warn" : "testnet"}>{st === "Open" ? "Active" : st === "Settled" ? "Finished" : "Refunded"}</Badge>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
       <TxStatus s={tx} />
-      {w.actAs === "evm" && <EvmWithdraw account={who} balances={d ? { ...d.bal, TESTUSD: d.usd } : null} onDone={() => data.refresh()} />}
+      {w.actAs !== "wallet" && <EvmWithdraw account={who} balances={d ? { ...d.bal, TESTUSD: d.usd } : null} onDone={() => data.refresh()} />}
 
-      <Card title="Option positions" className="mt-6">
+      <Advanced title="All positions and offers, in detail">
+      <Card title="Option positions">
         {!d ? <p className="text-sm text-mute">Loading…</p> : d.mine.length === 0 ? <Empty>No positions as buyer or writer.</Empty> : (
           <table>
             <thead><tr><th>#</th><th>Role</th><th>Asset</th><th>Payoff</th><th className="num">Qty</th><th className="num">Premium</th><th className="num">Collateral</th><th>Expiry</th><th>Status</th><th className="num">Settle px</th><th className="num">Your payout</th><th></th></tr></thead>
@@ -115,6 +212,7 @@ export default function Portfolio() {
           </table>
         )}
       </Card>
+      </Advanced>
     </>
   );
 }

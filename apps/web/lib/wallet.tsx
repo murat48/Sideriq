@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PASSPHRASE } from "./config";
-import { hex, unhex, type SmartSigner, type Signer } from "./stellar";
+import { unhex, type SmartSigner, type Signer } from "./stellar";
 import { useEvmWallet } from "./evm";
 
 /**
@@ -17,10 +17,12 @@ import { useEvmWallet } from "./evm";
  *    ("evm", a SIDERIQ EVM account authorised by EIP-712 signatures). With
  *    only MetaMask connected, the EVM account acts automatically.
  */
-interface StoredSmart {
+export interface StoredSmart {
   account: string;
   publicKey: string;
   secretKey: string;
+  /** false until the user has saved the key file; the account is not used before that. Accounts from older versions have no value. */
+  backedUp?: boolean;
 }
 
 interface WalletCtx {
@@ -34,11 +36,15 @@ interface WalletCtx {
   sign: Signer;
   smart: (SmartSigner & { publicKey: Uint8Array }) | null;
   setSmart(s: StoredSmart | null): void;
+  /** An ML-DSA account was created but its key file is not saved yet. */
+  smartPending: boolean;
+  /** The user saved the key file: start using the ML-DSA account. */
+  confirmBackup(): void;
   actAs: ActAs;
   setActAs(a: ActAs): void;
   /** The address that owns orders/positions in trading flows. */
   actor: string | null;
-  /** True when `actor` can sign actions now (a Stellar wallet, or a created EVM account). */
+  /** True when `actor` can sign actions now (a Stellar wallet, a created EVM account, or a saved ML-DSA account). */
   canAct: boolean;
 }
 
@@ -208,10 +214,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [smartRaw],
   );
   const evmReady = !!ev.address && ev.stellarDeployed && !!ev.stellarAccount;
+  // the ML-DSA key is in this browser, so the account can act without any wallet connected
+  const smartPending = smartRaw?.backedUp === false;
+  const smartReady = !!smart && !smartPending;
   const effectiveActAs: ActAs =
-    actAs === "smart" && smart && address ? "smart" : actAs === "evm" && evmReady ? "evm" : address ? "wallet" : evmReady ? "evm" : "wallet";
+    actAs === "smart" && smartReady ? "smart" : actAs === "evm" && evmReady ? "evm" : address ? "wallet" : evmReady ? "evm" : smartReady ? "smart" : "wallet";
   const actor = effectiveActAs === "smart" ? smart!.account : effectiveActAs === "evm" ? ev.stellarAccount : address;
-  const canAct = effectiveActAs === "evm" ? evmReady : !!address;
+  const canAct = effectiveActAs === "evm" ? evmReady : effectiveActAs === "smart" ? smartReady : !!address;
 
   const value: WalletCtx = {
     address,
@@ -229,6 +238,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     sign,
     smart,
     setSmart,
+    smartPending,
+    confirmBackup: () => {
+      if (!smartRaw) return;
+      setSmart({ ...smartRaw, backedUp: true });
+      setActAs("smart");
+    },
     actAs: effectiveActAs,
     setActAs,
     actor,
@@ -242,9 +257,3 @@ export function useWallet(): WalletCtx {
   if (!c) throw new Error("WalletProvider missing");
   return c;
 }
-
-export const storeSmart = (account: string, publicKey: Uint8Array, secretKey: Uint8Array): StoredSmart => ({
-  account,
-  publicKey: hex(publicKey),
-  secretKey: hex(secretKey),
-});

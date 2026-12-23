@@ -385,5 +385,33 @@
       }
     },
     "swap_fee": "about 6,700 XLM simulated before the TTL top-up, 8-13 XLM after"
+  },
+  {
+    "at": "2026-12-22T19:07:34.387Z",
+    "key": "order_bot_first_run",
+    "summary": "scripts/ts/order-bot.ts executed waiting orders on testnet without the owner. Test orders of 0.05 TGOLD at a real price of 3655.45; the stop's trigger was set above the market on purpose so that it fired at once",
+    "executed": {
+      "#33": "StopLoss, trigger 1% above market -> 182.1981 TESTUSD, tx 6898e67737917011abedbc239a5e9d2f0ea365d9ae72f663e9df3748ae959f78",
+      "#35": "limit Sell 3% below market -> 182.1805 TESTUSD, tx e26fd1abff305dacaa41270f45be5acdc69d5c052fd2bc471603afe4b54437b3"
+    },
+    "left_waiting": "#34 (stop 10% below) and #36 (sell 10% above), later cancelled by the owner",
+    "expired": "#20: 200 TESTUSD escrow returned to its owner, tx 70abb697f33ef2c994148036aeffdceea27cb68b385343415bd443f857572287",
+    "web": "Auto-sell page: account CDIWXIVCATQLFON77GPWFSQ2THGVERPTJAI3AV3JXJCDRDBTBLBWZHW4 (EIP-712 signatures from a throwaway test key standing in for MetaMask) placed #38 and #39 and cancelled one"
+  },
+  {
+    "at": "2026-12-22T20:36:53.664Z",
+    "key": "guaranteed_price_offers",
+    "summary": "Demo writer now quotes three fully collateralized puts per instrument; bought through the redesigned web app (EIP-712 signatures from throwaway test keys standing in for MetaMask)",
+    "offers": "#12-#14 TGOLD 3600/3500/3400 x2.5, #15-#17 TSILVER 40/38/36 x200, #18-#20 TEUR 1.065/1.055/1.04 x9000",
+    "buy": "account CBLXTVQHOL5N36AZFGESRUNBFWGQ2RTX6QCBFSMZQCA6Y24LGWMX4OAD: 1,000 TESTUSD -> 0.2727 TGOLD + put 3500 on 0.2713 for 13.63 TESTUSD in one transaction, plus a sell target at 4,020; worst case shown 63.79",
+    "guarantee_only": "account CBCTTQ7KA6J2C6UNLDNH24F55ZXEIG3T4ANCBVEFIVWONV4OE34ESCTR: spot buy of 0.1363 TGOLD, then put 3500 on all of it for 6.85 TESTUSD, then a sell order for half"
+  },
+  {
+    "at": "2026-12-23T06:29:12.000Z",
+    "key": "mldsa_account_choice",
+    "summary": "Web app: ML-DSA-65 account created without any wallet, key file saved, gold bought with a guaranteed price, account restored from the file in a clean browser, then a withdrawal to a new Stellar wallet (throwaway test keys)",
+    "account": "CAWE4DGOH6BKX6ECQB4YPXTVKDDXH6Q6X5YU3O527Z2QYQDFRYX2VQ6K",
+    "protected_buy_tx": "938afa7e7959c8dcc385b81ca8376a170d602c99e32b39ea8a1a925ae205a782",
+    "withdraw_tx": "37a3f9dedb7962a64e584150da69dcdb80aaf39ef6789f6dcfe1473db3ffd1b1"
   }
 ]

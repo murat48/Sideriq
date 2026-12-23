@@ -17,9 +17,9 @@ const DP: Record<string, number> = { ...Object.fromEntries(PRODUCTS.map((p) => [
 type Tok = string;
 
 /**
- * Moves tokens out of the MetaMask-controlled Stellar account to a Stellar wallet the user owns.
+ * Moves tokens out of the MetaMask-controlled or ML-DSA Stellar account to a Stellar wallet the user owns.
  * The account's policy only pays allow-listed recipients, so the first withdrawal to a new wallet
- * adds it to the policy (`set_policy`, a self-call signed in MetaMask) and then transfers.
+ * adds it to the policy (`set_policy`, a self-call signed with the account's own key) and then transfers.
  */
 export function EvmWithdraw({ account, balances, onDone }: { account: string; balances: Record<string, bigint> | null; onDone: () => void }) {
   const w = useWallet();
@@ -81,8 +81,8 @@ export function EvmWithdraw({ account, balances, onDone }: { account: string; ba
   return (
     <Card title="Withdraw to my Stellar wallet" className="mt-6">
       <p className="mb-4 text-sm text-mute">
-        Move gold or dollars from this MetaMask-controlled account to a Stellar wallet you own. The first time you use a wallet, MetaMask asks once more
-        to add it to the account&apos;s allowed recipients.
+        Move gold or dollars from this account to a Stellar wallet you own. The first time you use a wallet, it is added to the account&apos;s allowed
+        recipients{w.actAs === "evm" ? ", and MetaMask asks once more" : ""}.
       </p>
       <div className="grid gap-4 md:grid-cols-3">
         <Field label="To (Stellar wallet)" hint={!destInput && w.address ? `Your connected ${w.walletName ?? "Stellar wallet"}` : undefined}>
@@ -125,7 +125,7 @@ export function EvmWithdraw({ account, balances, onDone }: { account: string; ba
         <Button onClick={withdraw} disabled={!amt || !!problem || tx.busy || !st.data}>
           {tx.busy ? "Working…" : needPolicy ? (isAllowed ? "Allow token & withdraw" : "Allow wallet & withdraw") : "Withdraw"}
         </Button>
-        {destValid && <span className="text-xs text-mute">{needPolicy ? "Two MetaMask signatures: update the account policy, then withdraw." : "This wallet is already allowed."}</span>}
+        {destValid && <span className="text-xs text-mute">{needPolicy ? `Two ${w.actAs === "evm" ? "MetaMask" : "ML-DSA"} signatures: update the account policy, then withdraw.` : "This wallet is already allowed."}</span>}
       </div>
       <TxStatus s={tx} />
     </Card>

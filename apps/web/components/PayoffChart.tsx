@@ -53,7 +53,7 @@ export function PayoffChart({
   const hi = top + width;
 
   // position of the price marker as a share of the axis, so it survives product and quote changes
-  const rest = Number((low ?? lo) + width / 4n - lo) / Number(hi - lo);
+  const rest = Number((low !== null ? low + width / 4n : high - (width * 3n) / 10n) - lo) / Number(hi - lo);
   const [pos, setPos] = useState<number | null>(null);
   const touched = useRef(false);
   const start = Number((spot ?? high) - lo) / Number(hi - lo);
@@ -98,6 +98,10 @@ export function PayoffChart({
   const gap = line(fine, better) + line(fine.toReversed(), alone).replace("M", "L") + "Z";
 
   const r = result(at), a = alone(at);
+  // lead with what the protection changes when it helps; the full result always stays next to it
+  const saves = mode === "protected" && r > a;
+  // price where the protected buy turns to profit (above the strike the option pays nothing)
+  const even = mode === "protected" && entry && qty > 0n ? entry + (premium * S7 + qty - 1n) / qty : null;
   const tone = (v: bigint) => (v < 0n ? "text-[#ff9d8a]" : "text-guard");
 
   return (
@@ -105,23 +109,24 @@ export function PayoffChart({
       <p className="text-base text-slab-mute">
         If {product.noun} is at <span className="font-semibold tabular-nums" style={{ color: product.glow }}>${fpx(at)}</span> on {when}
       </p>
-      <div className="mt-3 flex flex-wrap gap-x-10 gap-y-3" aria-live="off">
-        <div>
-          <div className={`display text-3xl tabular-nums sm:text-4xl ${tone(r)}`}>{money(r)}</div>
-          <div className="mt-1 text-sm">{mode === "protected" ? "with protection" : "from the protection, after its cost"}</div>
+      <div className="mt-3 min-h-[5.5rem]" aria-live="off">
+        <div className={`display text-3xl tabular-nums sm:text-4xl ${tone(saves ? r - a : r)}`}>{money(saves ? r - a : r)}</div>
+        <div className="mt-1 text-sm">
+          {mode === "option" ? "from the guarantee, after its cost" : saves ? "saved by the guaranteed price, after its cost" : r < 0n ? "your result" : "your profit"}
         </div>
         {mode === "protected" && (
-          <div className="text-slab-mute">
-            <div className="display text-3xl tabular-nums sm:text-4xl">{money(a)}</div>
-            <div className="mt-1 text-sm">without protection</div>
-          </div>
+          <p className="mt-1 text-sm tabular-nums text-slab-mute">
+            {saves
+              ? <>Your result: <span className="font-semibold text-paper">{money(r)}</span> instead of {money(a)}</>
+              : <>Without the guarantee: {money(a)}</>}
+          </p>
         )}
       </div>
 
       <div ref={box} className="mt-4">
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Profit or loss at expiry against the price">
           <line x1={0} x2={W} y1={Y(0n)} y2={Y(0n)} stroke={LINE} />
-          <text x={0} y={Y(0n) - 6} fill={MUTE} fontSize="12">break even</text>
+          <text x={0} y={Y(0n) - 6} fill={MUTE} fontSize="12">no gain, no loss</text>
           {[low, high].map((s) => s !== null && (
             <g key={String(s)}>
               <line x1={X(s)} x2={X(s)} y1={T - 6} y2={H - B} stroke={GUARD} strokeDasharray="2 5" opacity={0.6} />
@@ -150,11 +155,11 @@ export function PayoffChart({
             setPos(Number(e.target.value) / 1000);
           }}
           aria-label={`Price of ${product.noun} at expiry`}
-          aria-valuetext={`$${fpx(at)}: ${money(r)} TESTUSD`}
+          aria-valuetext={`$${fpx(at)}: result ${money(r)} TESTUSD${saves ? `, ${f7(r - a)} better than without protection` : ""}`}
         />
       </div>
       <figcaption className="mt-1 text-sm text-slab-mute">
-        Drag to try a price. Amounts in TESTUSD.{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
+        Drag to try a price. Amounts in TESTUSD.{even !== null && even >= high ? ` Above about $${fpx(even)} you are in profit, with no upper limit.` : ""}{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
         {note && <> {note}</>}
       </figcaption>
     </figure>

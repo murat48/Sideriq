@@ -7,7 +7,7 @@ Everything below runs against the contracts that are already deployed on Stellar
 ```bash
 npm install
 # Stellar CLI identities used by the scripts (testnet, friendbot-funded):
-for k in sideriq-deployer sideriq-keeper sideriq-writer sideriq-user; do
+for k in sideriq-deployer sideriq-keeper sideriq-writer sideriq-user sideriq-orders; do
   stellar keys generate $k --network testnet --fund 2>/dev/null || true
 done
 ```
@@ -28,7 +28,7 @@ npm run keeper:fixture          # posts FIXTURE XAU to oracles A and B every 5 m
 
 ```bash
 npm run ttl                     # "renews itself in N days" must stay above 0 through the demo
-npm run ttl -- --days 2         # top up with throwaway friendbot XLM
+npm run ttl -- --days 2         # top up with throwaway friendbot XLM (npm run demo also does this, every 6 hours)
 ```
 
 If a contract reaches 0 while testnet rent is high, swaps through it fail with a fee error.
@@ -49,14 +49,15 @@ stellar contract invoke --network testnet --source sideriq-user \
 
 ## 3. Demo script (about 6 minutes)
 
-1. **Home → More → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
-2. **Options.** Select the newest gold offer (written by the quote bot, Reflector policy). Show premium, max payout and the payoff curve. Mention that the writer's collateral is locked up front, and that the registry rejects crypto underlyings.
-3. **Security → Create smart account.** The browser generates an ML-DSA-65 key; the connected wallet pays the deployment. Then **Fund** it with 2 500 TESTUSD.
-4. **Buy gold** ("Act as: smart account" is selected automatically). Keep **Gold + protection** selected (**Just buy gold** is the same purchase without protection: escrow, then buy, two signatures). Spend 1 000 TESTUSD and pick a protection level; the best venue (Soroswap or Aquarius) is chosen automatically. The review shows what you receive, the protection cost and the payout, next to the protected vs unprotected chart; **Advanced settings & details** shows venue quotes, slippage, limit price, min out and escrow. Click **Buy & protect**. Status reads "Signing authorization with ML-DSA-65…", then confirmed. The result card shows spent, received, premium and option position, as one transaction.
-5. **Negative case.** On Protected Orders, set spend to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move.
-6. **Portfolio.** The new position appears with status Open and its expiry. Settle and Claim buttons appear once the position is past expiry plus the observation delay. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
-7. **Activity.** Recorded evidence (each row links to stellar.expert) and live contract events.
-8. **Transfer.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With "fund via OFT" checked, the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.
+1. **Home.** "Own gold. Know the most you can lose." Drag the price: the loss stops, the gain does not. Point out LayerZero and ML-DSA-65 right below.
+2. **Buy → "Protect my account with ML-DSA" → Create my ML-DSA account.** Without a wallet connected, the Buy page asks which account to use. The browser generates an ML-DSA-65 key and deploys the account; a local testnet fee key pays, so there is no wallet prompt. **Download key file**, tick the box, **Use my ML-DSA account**, then **Get 5,000 test TESTUSD**. (With a Stellar wallet connected, start from Technology → ML-DSA-65; that wallet pays the fee.)
+3. **Buy gold** (the ML-DSA account is selected automatically). Spend 1 000 TESTUSD, choose "At most $…", optionally a price to sell at, and click **Buy**. One transaction buys the gold and the put; a sell target is a second signature. The status reads "Signing authorization with ML-DSA-65…". **Details & settings** shows the pools, slippage, offer and signature type.
+4. **Sell.** Compare the free **Sell order** ("falls to", "rises to" or both; with both, the amount is split in half) with the **Guaranteed price**, which keeps the gold and pays the difference on the date.
+5. **Negative case.** On Technology → Spot trading, set the amount to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move. (The Buy page warns about the same limit before signing.)
+6. **My gold.** Shows what is owned, what waits to be sold and which prices are guaranteed. After the date, **Get result** settles and pays in one flow. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
+7. **Technology → LayerZero: buy from Ethereum.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With "fund via OFT" checked, the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.
+8. **Technology → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
+9. **Activity.** Recorded evidence (each row links to stellar.expert) and live contract events.
 
 ## 4. Command-line evidence (already recorded)
 
@@ -68,7 +69,7 @@ The evidence is appended to `deployments/testnet-evidence.json`. That file alrea
 
 ## 4b. Other products: silver and a euro fund
 
-The **Buy**, **Options**, **Spot trading** and **Cross-chain** pages have a product picker: **Gold** (TGOLD, Reflector XAU/USD), **Silver** (TSILVER, gold-api.com XAG/USD relayed by the SIDERIQ operator; see README "Silver price") and **Euro fund** (TEUR, a euro money-market fund stand-in priced by Reflector EUR/USD). Pick one, then buy it spot or with protection exactly as for gold. `npm run demo` keeps the TSILVER price fresh by running the relay; **System** shows the relay feed and its age. Stellar-wallet users add the new trustlines with one signature on the home page.
+The **Buy**, **Sell**, **All options**, **Spot trading** and **Buy from Ethereum** pages have a product picker: **Gold** (TGOLD, Reflector XAU/USD), **Silver** (TSILVER, gold-api.com XAG/USD relayed by the SIDERIQ operator; see README "Silver price") and **Euro fund** (TEUR, a euro money-market fund stand-in priced by Reflector EUR/USD). Pick one, then buy it spot or with protection exactly as for gold. `npm run demo` keeps the TSILVER price fresh by running the relay; **System** shows the relay feed and its age. Stellar-wallet users add the new trustlines with one signature on the home page.
 
 ## 5a. Coming from Ethereum (web app)
 
@@ -80,7 +81,7 @@ Click **MetaMask** in the top bar (EIP-6963: MetaMask is used even if Rabby or a
 2. Open **Buy gold**. If the account has no TESTUSD, click **Get 5,000 test TESTUSD** (the Stellar faucet pays C-addresses through the TESTUSD asset contract).
 3. **Buy & protect**: MetaMask shows an EIP-712 "StellarAuthorization" request; sign it and the protected buy executes in one Stellar transaction. **Just buy gold** works the same way (one MetaMask signature for the escrow; the swap step needs none).
 4. Amounts above the account's policy (2,000 TESTUSD per transaction, 5,000 per day) are blocked in the page before MetaMask is asked to sign.
-5. **Portfolio → Withdraw to my Stellar wallet**: pick a Stellar wallet (the connected one, or paste a G-address with a TGOLD trustline), a token and an amount. The first time, MetaMask signs twice (add the wallet to the account's allowed recipients, then the transfer); after that, once.
+5. **My gold → Withdraw to my Stellar wallet**: pick a Stellar wallet (the connected one, or paste a G-address with a TGOLD trustline), a token and an amount. The first time, MetaMask signs twice (add the wallet to the account's allowed recipients, then the transfer); after that, once.
 
 Command-line version of the same flow (an ethers wallet in place of MetaMask): `node --experimental-strip-types scripts/ts/evm-account-demo.ts`.
 

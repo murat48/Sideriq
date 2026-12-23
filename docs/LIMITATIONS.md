@@ -16,7 +16,7 @@ SIDERIQ is a hackathon build on public testnets. Read this before drawing conclu
 - **Reflector keeps 24 hours of history.** An option must be settled within about 24 h of its expiry (expiry + 2 × resolution ≤ settle time ≤ expiry + ~24 h). If nobody settles in that window, the expiry price can no longer be read and the position voids after `void_after` (premium refunded), by design.
 - **Offers #1–#2 keep their FIXTURE policy.** Offers snapshot the oracle policy at creation, so these two still read the deployer-set FIXTURE oracles (`npm run keeper:fixture`). All offers created after the switch use Reflector.
 - **DEX liquidity is ours.** Soroswap and Aquarius are real testnet contracts, but the TESTUSD/TGOLD pools and their liquidity were created by the deployer, and prices in them move only with our own trades. The TEST AMM is still allow-listed.
-- **Testnet rent can block swaps.** Our contracts renew their own storage lifetime (TTL) for about 25 days once it falls below 100,000 ledgers. On 2026-12-22 testnet rent was so high that this renewal was simulated at about 6,700 XLM, above the maximum transaction fee, and every Soroswap and Aquarius swap failed. `npm run ttl -- --days 2` extends the lifetime in small steps ahead of time, paid by a throwaway friendbot account. It must be repeated before the days run out. While rent is high, a swap that happens to renew a DEX pool's own storage also pays for that (8–107 XLM simulated that day); other swaps cost under 0.01 XLM. A redeploy should use a much shorter renewal.
+- **Testnet rent can block swaps.** Our contracts renew their own storage lifetime (TTL) for about 25 days once it falls below 100,000 ledgers. On 2026-12-22 testnet rent was so high that this renewal was simulated at about 6,700 XLM, above the maximum transaction fee, and every Soroswap and Aquarius swap failed. `npm run ttl -- --days 2` extends the lifetime in small steps ahead of time, paid by a throwaway friendbot account. `npm run demo` does this at start and every 6 hours while it runs; otherwise it must be repeated by hand before the days run out. While rent is high, a swap that happens to renew a DEX pool's own storage also pays for that (8–107 XLM simulated that day); other swaps cost under 0.01 XLM. A redeploy should use a much shorter renewal.
 - **SDEX is not integrated, and cannot be inside a Protected Order.** Classic path payments are Stellar operations, not contract calls. A Soroban contract cannot invoke them, so they cannot be an atomic leg next to the option fill.
 - **AXIS** is not integrated.
 
@@ -49,14 +49,17 @@ SIDERIQ is a hackathon build on public testnets. Read this before drawing conclu
 
 ## Post-quantum scope
 
-ML-DSA-65 protects **authorization of smart-account operations** only. Transactions are still submitted and fee-paid by Ed25519 accounts, and Stellar consensus, LayerZero, EVM and oracles are not post-quantum. The browser stores the demo ML-DSA secret key in localStorage. That is acceptable for testnet only.
+ML-DSA-65 protects **authorization of smart-account operations** only. Transactions are still submitted and fee-paid by Ed25519 accounts, and Stellar consensus, LayerZero, EVM and oracles are not post-quantum. The browser stores the ML-DSA secret key in localStorage, and the key file the app asks users to save is **not encrypted**: anyone who has it controls the account, and without it and the browser data the account cannot be opened. That is acceptable for testnet only.
 
 ## Product scope
 
 - Puts and put spreads only. No calls (covered calls are P1), no early exercise, no secondary market for positions.
 - Premiums are writer-quoted firm offers. The demo writer's offers are priced by a simple off-chain model (`scripts/ts/quote-bot.ts`: Black-Scholes, one flat realized volatility from Yahoo Finance, 10% margin; a fixed fallback if that source fails). It is a single writer we run, with no hedging, so it shows a plausible price, not a market.
+- **"The most you can lose" holds on one date.** The guaranteed price is a put settled once, at expiry. Before that the position can be worth less than the limit. If no valid price exists at expiry (for example a feed outage), it is void: the premium is refunded and the loss is not limited.
 - Three RWA test instruments (TGOLD, TSILVER, TEUR), all stand-ins with no value.
-- Orders created directly on Stellar (limit, stop-loss) and expired options have no bot: `execute` and `settle` are permissionless, but someone must call them, for example from the web app. The keeper only drives cross-chain orders.
-- Stop-loss is a trigger, not a guaranteed exit price.
+- **Automatic sales need a running bot.** Stop-loss and limit orders created on Stellar are executed by `scripts/ts/order-bot.ts` (started by `npm run demo`), which checks every 20 seconds. If it is down they wait; `execute` is permissionless, so anyone can call it. Expired options still have no bot: someone must call `settle`, for example from the My gold page.
+- **A stop-loss is a trigger, not a guaranteed exit price.** The web app sets a floor 5% below the trigger (adjustable). In a deeper gap the order waits instead of selling. It cannot trigger without a fresh reference price, so not at weekends.
+- **No "whichever comes first" order.** A stop-loss and a profit target each lock their own tokens, so one token cannot back both. With both prices filled in, the Sell page splits the amount into two halves, and selling one half does not cancel the other.
+- A MetaMask-controlled account can sell at most 1 TGOLD per order and move 2 per day (its default policy), and cannot sell TSILVER or TEUR until a limit is added.
 - RPC event history in the Activity page is limited to the RPC retention window.
 - The web app has no indexer, so lists scale linearly with on-chain counts (fine for a demo).

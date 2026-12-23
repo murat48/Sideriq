@@ -9,7 +9,8 @@ import { feePayer } from "./evmAccount";
  * Returns a function that sends a contract call as the current actor:
  * the connected wallet's account itself, or (when "Act as: ML-DSA smart account" is
  * selected and `actorAuth` is true) with the smart account's authorization
- * entries signed by ML-DSA-65 in the browser; the connected wallet pays the fee.
+ * entries signed by ML-DSA-65 in the browser; the connected wallet pays the fee,
+ * or the local testnet fee key when no Stellar wallet is connected.
  * When the MetaMask user's Stellar account acts ("evm"), MetaMask signs the
  * authorization (EIP-712) and a local testnet fee key pays.
  */
@@ -29,10 +30,9 @@ export function useAct() {
         onStatus,
       });
     }
-    if (!w.address) throw new Error("Connect a wallet first (it pays the network fee).");
+    if (!w.address && w.actAs !== "smart") throw new Error("Connect a wallet first (it pays the network fee).");
     return invoke({
-      source: w.address,
-      sign: w.sign,
+      ...(w.address ? { source: w.address, sign: w.sign } : await feePayer()),
       contract,
       method,
       args,

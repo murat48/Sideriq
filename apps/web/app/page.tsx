@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { AccountChoice } from "@/components/AccountChoice";
 import { formatEther } from "ethers";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, TxLink, useAsync } from "@/components/ui";
@@ -9,6 +10,9 @@ import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd }
 import { allOffers, spotPrice } from "@/lib/protocol";
 import { PayoffChart } from "@/components/PayoffChart";
 import { useWallet } from "@/lib/wallet";
+import { VENUES } from "@/lib/config";
+import { Chip } from "@/components/Choices";
+import { DEFAULT_LEVEL, lossText, lossWith, planSwap, premiumOf, putLevels } from "@/lib/guarantee";
 import { FixtureBadge, Ingot, PRODUCTS, useProduct } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
@@ -38,25 +42,28 @@ export default function Home() {
   const { product: P, setProduct } = useProduct();
   const offers = useAsync(allOffers, [], 60_000);
   const spot = prices.data?.find((x) => x.p.id === P.id)?.d?.price ?? null;
-  // The example reads the newest live offer, so it shows a price someone can actually pay now.
-  const offer =
-    (offers.data ?? [])
-      .toReversed()
-      .find((o) => o.instrument === P.id && o.status[0] === "Open" && Number(o.valid_until) > Date.now() / 1000 && o.qty_filled < o.qty_total && !o.designated_buyer) ?? null;
-  const qty = spot ? (EXAMPLE * S7) / spot : 0n;
+  const [level, setLevel] = useState<number>(DEFAULT_LEVEL);
+  // The example uses live pool quotes and live offers, the same way the Buy page does.
+  const plan = useAsync(
+    async () => ({ id: P.id, ...(await planSwap(P, VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm"), EXAMPLE, 50n)) }),
+    [P.id],
+    60_000,
+  );
+  const minOut = plan.data?.id === P.id ? plan.data.minOut : 0n;
+  const levels = putLevels(offers.data, P.id, spot, minOut);
+  const offer = minOut > 0n ? (levels[level] ?? levels.find(Boolean) ?? null) : null;
 
   return (
     <div className="space-y-14 sm:space-y-20">
       <section className="grid items-center gap-9 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
         <div>
-          <h1 className="display text-[2.7rem] leading-[1.02] text-fg sm:text-7xl">Own gold. Soften the fall.</h1>
+          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">Own gold. Know the most you can lose.</h1>
           <p className="mt-5 max-w-md text-lg text-mute">
-            Buy gold, silver or a euro fund and, in the same transaction, protection that pays you if the price drops. Either both go through or
-            nothing does.
+            Buy gold, silver or a euro fund with a guaranteed price on a set date. The purchase and the guarantee go through together, or not at all.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/protected" className={`${primary} border border-accent !px-5 !py-3 !text-base`}>
-              Buy with protection
+              Buy {P.noun}
             </Link>
             <a href="#start" className={`${secondary} !px-5 !py-3 !text-base`}>
               Set up a wallet
@@ -86,25 +93,60 @@ export default function Home() {
               </button>
             ))}
           </div>
-          {spot && offer ? (
-            <PayoffChart
-              key={P.id}
-              demo
-              mode="protected"
-              product={P}
-              payoff={offer.payoff}
-              qty={qty}
-              premium={(qty * offer.premium_per_unit + S7 - 1n) / S7}
-              entry={spot}
-              spot={spot}
-              when={day(offer.expiry)}
-              note="Example: 1,000 TESTUSD at today's price and the current offer, before swap fees."
-            />
+          {offer ? (
+            <>
+              <div className="mb-3 rounded-xl bg-panel p-4 sm:p-5">
+                <p className="text-lg text-fg">
+                  Spend $1,000 on {P.noun} and lose <strong className="tabular-nums">at most ${lossText(lossWith(offer, EXAMPLE, minOut))}</strong>, wherever the price is on {day(offer.expiry)}.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {levels.map((o, i) => o && (
+                    <Chip key={i} onClick={() => setLevel(i)} active={o === offer}>at most ${lossText(lossWith(o, EXAMPLE, minOut))}</Chip>
+                  ))}
+                  <span className="text-sm tabular-nums text-mute">The guarantee costs ${f7(premiumOf(offer, minOut))}</span>
+                </div>
+              </div>
+              <PayoffChart
+                key={P.id + String(offer.id)}
+                mode="protected"
+                product={P}
+                payoff={offer.payoff}
+                qty={minOut}
+                premium={premiumOf(offer, minOut)}
+                entry={(EXAMPLE * S7 + minOut - 1n) / minOut}
+                spot={spot}
+                when={day(offer.expiry)}
+                note="Live prices, with pool fees and 0.5% slippage included."
+              />
+            </>
           ) : (
             <div className="grid h-[27rem] place-items-center rounded-xl bg-slab p-6 text-center text-slab-mute">
-              {prices.loading || offers.loading ? "Reading live prices from Stellar…" : `No live ${P.noun} price or protection offer right now. Try another asset.`}
+              {prices.loading || offers.loading || plan.loading ? "Reading live prices from Stellar…" : `No guaranteed ${P.noun} price is on sale right now. Try another asset.`}
             </div>
           )}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="display text-2xl text-fg sm:text-3xl">The technology behind it</h2>
+        <div className="mt-5 grid gap-3 lg:grid-cols-2">
+          <Tech
+            href="/transfer"
+            name="LayerZero"
+            title="Pay from Ethereum, own on Stellar"
+            text="One MetaMask order on Arbitrum moves the money and the instructions together. Stellar buys, then reports back."
+            path={["Arbitrum", "LayerZero", "Stellar"]}
+            action="Buy from Ethereum"
+          />
+          <Tech
+            href="/security"
+            name="ML-DSA-65"
+            title="Post-quantum signatures on your account"
+            text="A Stellar smart account that accepts only ML-DSA-65 signatures, checked on chain by Protocol 30, with spending limits you set."
+            path={["Your browser signs", "Contract verifies", "Order runs"]}
+            action="Protect an account with ML-DSA"
+            foot="It protects this account's authorization, not the whole network."
+          />
         </div>
       </section>
 
@@ -119,9 +161,9 @@ export default function Home() {
       </section>
 
       <section className="grid gap-8 sm:grid-cols-3 sm:gap-10">
-        <Fact title="Who pays you?" text="The seller of the protection. They lock the full maximum payout before you buy, so it is there at expiry." />
-        <Fact title="What does it cost?" text="One premium, paid when you buy. If the price rises you keep the gain and lose only the premium." />
-        <Fact title="Where does it stop?" text="Each offer covers a range. Below its lower price, losses grow again. The chart shows exactly where." />
+        <Fact title="Who pays you?" text="The seller of the guarantee. They lock the full amount before you buy, so it is there on the date." />
+        <Fact title="What does it cost?" text="One payment when you buy. If the price rises you keep the gain and lose only that payment." />
+        <Fact title="When does it count?" text="On its date, once. Before that your gold can be worth less than the limit, and you can sell it at any time." />
       </section>
 
       <p className="text-sm text-mute">
@@ -145,6 +187,27 @@ function Fact({ title, text }: { title: string; text: string }) {
       <h2 className="display text-lg text-fg">{title}</h2>
       <p className="mt-1.5 text-base text-mute">{text}</p>
     </div>
+  );
+}
+
+/** One of the two technologies the product is built on, with the path a user's action takes through it. */
+function Tech({ href, name, title, text, path, action, foot }: { href: string; name: string; title: string; text: string; path: string[]; action: string; foot?: string }) {
+  return (
+    <Link href={href} className="group flex flex-col rounded-xl bg-slab p-6 text-paper sm:p-7">
+      <span className="display text-3xl text-guard sm:text-4xl">{name}</span>
+      <span className="mt-4 text-lg font-semibold">{title}</span>
+      <span className="mt-1.5 text-base text-slab-mute">{text}</span>
+      <span className="mb-5 mt-6 flex items-center gap-2 text-sm">
+        {path.map((s, i) => (
+          <span key={s} className={`flex items-center gap-2 ${i ? "flex-1" : ""}`}>
+            {i > 0 && <span aria-hidden className="h-px min-w-3 flex-1 bg-guard/60" />}
+            <span>{s}</span>
+          </span>
+        ))}
+      </span>
+      {foot && <span className="mb-4 text-sm text-slab-mute">{foot}</span>}
+      <span className="mt-auto font-semibold text-guard group-hover:underline">{action} →</span>
+    </Link>
   );
 }
 
@@ -297,10 +360,10 @@ function StellarGuide() {
           <>
             <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
-              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose an amount and a protection level.
+              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose an amount and the most you want to lose.
             </p>
             <Link href="/protected" className={`mt-4 inline-block ${primary}`}>
-              Buy with protection →
+              Buy {"→"}
             </Link>
           </>
         }
@@ -330,21 +393,31 @@ function EthereumGuide() {
   let stellarAction: ReactNode = null;
   let stellarText = "What you buy and its protection are kept on Stellar. Connect any Stellar wallet set to Testnet.";
   const evmAcct = EVM_ACCOUNTS_ENABLED && !w.address;
-  if (evmAcct && ev.stellarDeployed) {
+  const mldsa = w.actAs === "smart";
+  if (mldsa) {
+    stellarText = "Your ML-DSA account is ready. Only your key file's key can authorize it.";
+  } else if (evmAcct && ev.stellarDeployed) {
     stellarText = "Your Stellar account is ready. Only your MetaMask key can authorize it.";
   } else if (evmAcct) {
     stellarText = ev.creatingAccount
       ? ev.creatingAccount
-      : "We create a Stellar account controlled by your MetaMask key. No Stellar wallet or seed phrase needed, and no MetaMask prompt for this step.";
+      : "We create a Stellar account for you. No Stellar wallet or seed phrase needed. How should it be protected?";
     stellarAction = (
-      <>
-        <Button onClick={() => run("acct", () => ev.createStellarAccount())} disabled={!!busy || !ev.address}>
-          {busy === "acct" ? "Creating…" : "Create my Stellar account"}
-        </Button>
-        <button onClick={w.connect} disabled={w.connecting} className={secondary}>
-          {w.connecting ? "Connecting…" : "I have a Stellar wallet"}
-        </button>
-      </>
+      <div className="w-full max-w-lg text-left">
+        <AccountChoice
+          normalSub="Your MetaMask key controls it. Nothing extra to keep."
+          normalAction={
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => run("acct", () => ev.createStellarAccount())} disabled={!!busy || !ev.address}>
+                {busy === "acct" ? "Creating…" : "Create my Stellar account"}
+              </Button>
+              <button onClick={w.connect} disabled={w.connecting} className={secondary}>
+                {w.connecting ? "Connecting…" : "I have a Stellar wallet"}
+              </button>
+            </div>
+          }
+        />
+      </div>
     );
   } else if (!w.address)
     stellarAction = (
@@ -425,7 +498,7 @@ function EthereumGuide() {
     {
       title: "Choose where your purchase arrives",
       text: stellarText,
-      done: w.address ? !!s?.exists && missing.length === 0 : ev.stellarDeployed,
+      done: mldsa || (w.address ? !!s?.exists && missing.length === 0 : ev.stellarDeployed),
       action: stellarAction,
     },
   ];
