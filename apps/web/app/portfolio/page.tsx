@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
-import { allOffers, allOrders, allPositions, credit, spotPrice, type Position } from "@/lib/protocol";
+import { PlanCard } from "@/components/PlanCard";
+import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, type Position } from "@/lib/protocol";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
@@ -17,7 +18,7 @@ export default function Portfolio() {
   const who = w.actor;
   const data = useAsync(async () => {
     if (!who) return null;
-    const [usd, held, cr, positions, offers, prices, orders] = await Promise.all([
+    const [usd, held, cr, positions, offers, prices, orders, plans] = await Promise.all([
       balance(D.testusd, who),
       Promise.all(PRODUCTS.map(async (p) => [p.id, await balance(p.token, who)] as const)),
       credit(who),
@@ -25,13 +26,14 @@ export default function Portfolio() {
       allOffers(),
       Promise.all(PRODUCTS.map(async (p) => [p.id, await spotPrice(p.id).then((x) => x.price).catch(() => null)] as const)),
       allOrders(),
+      plansOf(who),
     ]);
     const bal: Record<string, bigint> = Object.fromEntries(held);
     const mine = positions.filter((p) => p.owner === who || p.writer === who).reverse();
     const settleAfter = await Promise.all(
       mine.filter((p) => p.status[0] === "Open").map(async (p) => [String(p.id), await tryRead<bigint>(D.options_market, "settle_after", [u64(p.id)])] as const),
     );
-    return { usd, bal, waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
+    return { usd, bal, plans, waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
   }, [who], 30_000);
 
   // one button: settle first if nobody has, then pay out everything this account is owed
@@ -58,6 +60,9 @@ export default function Portfolio() {
     );
   const d = data.data;
   const nowS = Math.floor(Date.now() / 1000);
+  // running plans first, then every plan that bought something, newest first
+  const plans = (d?.plans ?? []).filter((p) => p.status[0] === "Active" || p.buys.length > 0).sort((a, b) => Number(b.status[0] === "Active") - Number(a.status[0] === "Active"));
+  const card = (p: (typeof plans)[number]) => <PlanCard key={String(p.id)} plan={p} onChange={() => data.refresh()} />;
   const bought = d?.mine.filter((p) => p.owner === who) ?? [];
   const held = PRODUCTS.filter((p) => (d?.bal[p.id] ?? 0n) > 0n);
 
@@ -72,6 +77,15 @@ export default function Portfolio() {
           </div>
           <Button onClick={() => collect()} disabled={tx.busy}>Get paid</Button>
         </div>
+      )}
+      {plans.length > 0 && (
+        <div className="mb-4 grid gap-4 lg:grid-cols-2 lg:items-start">{plans.slice(0, 4).map(card)}</div>
+      )}
+      {plans.length > 4 && (
+        <details className="mb-4">
+          <summary className="cursor-pointer text-sm font-medium text-accent">{plans.length - 4} earlier plan{plans.length === 5 ? "" : "s"}</summary>
+          <div className="mt-3 grid gap-4 lg:grid-cols-2 lg:items-start">{plans.slice(4).map(card)}</div>
+        </details>
       )}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <Card title="You own">
@@ -116,11 +130,11 @@ export default function Portfolio() {
           )}
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
             <Link href="/protected" className="text-accent hover:underline">Buy</Link>
-            <Link href="/sell" className="text-accent hover:underline">Sell or guarantee a price</Link>
+            <Link href="/sell" className="text-accent hover:underline">Sell</Link>
           </div>
         </Card>
         <Card title="Guaranteed prices">
-          {!d ? <p className="text-sm text-mute">Loading…</p> : bought.length === 0 ? <Empty>None yet. You can add one on the Buy or Sell page.</Empty> : (
+          {!d ? <p className="text-sm text-mute">Loading…</p> : bought.length === 0 ? <Empty>None yet. Every purchase on the Buy page comes with one.</Empty> : (
             <ul className="divide-y divide-line">
               {bought.map((p) => {
                 const pr = PRODUCTS.find((x) => x.id === p.instrument);

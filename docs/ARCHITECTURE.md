@@ -44,6 +44,7 @@ LayerZero's Stellar OApp libraries pin `soroban-sdk` 25.1.1. The ML-DSA host fun
 | `registry` | Instruments (token, decimals, class, issuer identity, restrictions), oracle policy, risk caps; `spot_price` runs the oracle guard | list/disable instruments, two-step admin transfer, upgrade |
 | `options_market` | Offers, fills, positions, settlement, void fallback, credits, claims; solvency asserted after each funds-moving call | pause, fee ≤ 500 bps, withdraw **accrued fees only**; not upgradeable |
 | `order_engine` | Escrowed orders; atomic Protected Orders; adapter allow-list; gateway-only `create_remote_order` | pause, adapter allow-list, set gateway |
+| `auto_buy` | Prepaid buy plans: at most one run per interval buys spot, a put for the same quantity and an optional take-profit order in the engine, all owned by the plan owner | pause (never blocks `stop`), adapter allow-list |
 | `smart_account` | ML-DSA-65 custom account; per-context policy; timelocked recovery | none (self-administered by the owner key) |
 | `evm_account` | Custom account owned by a 20-byte Ethereum address; EIP-712 signatures checked with `secp256k1_recover`; same per-context policy as `smart_account` | none (self-administered by the Ethereum key) |
 | `evm_account_factory` | Deploys one `evm_account` per Ethereum address at a deterministic address (salt = the address); `deploy` is permissionless and idempotent | none (wasm hash and default policy fixed at construction) |

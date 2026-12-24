@@ -108,6 +108,21 @@ export async function feedPrices(inst: Instrument) {
   );
 }
 
+const feeds = new Map<string, Promise<Feed>>();
+/** What the instrument's first oracle recorded at a past time (rounded down to its interval), 7 decimals. Null when it has no record. */
+export async function priceAt(id: string, t: number): Promise<{ t: number; price: bigint } | null> {
+  if (!feeds.has(id)) {
+    const f = read<Instrument>(D.registry, "instrument", [sym(id)]).then((i) => i.oracle.feeds[0]);
+    feeds.set(id, f);
+    f.catch(() => feeds.delete(id));
+  }
+  const f = await feeds.get(id)!;
+  const at = t - (t % f.resolution);
+  const r = await tryRead<PriceData | null>(f.oracle, "price", [assetScVal(f.asset), u64(at)]);
+  if (!r) return null;
+  return { t: at, price: f.decimals >= 7 ? r.price / 10n ** BigInt(f.decimals - 7) : r.price * 10n ** BigInt(7 - f.decimals) };
+}
+
 function assetScVal(a: unknown) {
   // Sep40Asset::Other(Symbol) / ::Stellar(Address), decoded as ["Other","XAU"]
   const [k, v] = a as [string, string];
@@ -153,6 +168,49 @@ export async function allOrders(): Promise<(Order & { result: ExecResult | null 
     })),
   );
 }
+
+export interface Plan {
+  id: bigint;
+  owner: string;
+  instrument: string;
+  terms: { daily: bigint; runs: number; interval: bigint; min_strike_bps: number; max_premium_bps: number; max_dev_bps: number; max_price: bigint; take_profit_bps: number; [k: string]: unknown };
+  remaining: bigint;
+  runs_done: number;
+  next_run: bigint;
+  status: [string];
+  created_at: bigint;
+}
+export interface PlanBuy {
+  at: bigint;
+  spent: bigint;
+  received: bigint;
+  premium: bigint;
+  position: bigint;
+  strike: bigint;
+  expiry: bigint;
+  order: bigint;
+}
+/** A plan's purchase and what became of it: dollars from its take-profit sale, and what its guarantee paid. */
+export type PlanBuyNow = PlanBuy & { sold: bigint; paid: bigint };
+async function outcomeOf(b: PlanBuy): Promise<PlanBuyNow> {
+  const [sale, guarantee] = await Promise.all([
+    b.order > 0n ? tryRead<ExecResult>(D.order_engine, "order_result", [u64(b.order)]) : null,
+    Date.now() / 1000 > Number(b.expiry) ? tryRead<Position>(D.options_market, "position", [u64(b.position)]) : null,
+  ]);
+  return { ...b, sold: sale?.received ?? 0n, paid: guarantee?.buyer_payout ?? 0n };
+}
+/** An account's auto-buy plans, newest first, each with the buys made so far. */
+export async function plansOf(owner: string): Promise<(Plan & { buys: PlanBuyNow[] })[]> {
+  const n = Number(await read<bigint>(D.auto_buy, "plan_count"));
+  const all = await Promise.all(Array.from({ length: n }, (_, i) => read<Plan>(D.auto_buy, "plan", [u64(i + 1)])));
+  return Promise.all(
+    all.filter((p) => p.owner === owner).reverse().map(async (p) => {
+      const pages = await Promise.all(Array.from({ length: Math.ceil(p.runs_done / 50) }, (_, i) => read<PlanBuy[]>(D.auto_buy, "runs", [u64(p.id), u32(i * 50), u32(50)])));
+      return { ...p, buys: await Promise.all(pages.flat().map(outcomeOf)) };
+    }),
+  );
+}
+export const planSolvency = () => read<[bigint, bigint]>(D.auto_buy, "solvency");
 
 export const engineSolvency = (token: string) => read<[bigint, bigint]>(D.order_engine, "solvency", [addr(token)]);
 

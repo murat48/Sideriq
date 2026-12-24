@@ -31,7 +31,7 @@
 import { createServer } from "node:http";
 import { StrKey, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { LEVELS, TERMS, expiryOn, levelOf, nextExpiry, quotePremium, realizedVol, requoteReason, termOf } from "../../packages/sdk/src/pricing.ts";
-import { addr, buildTx, cliKeypair, deployments, enumVal, explorer, i128, invokeOp, sendAndWait, server, sym, u64 } from "./lib.ts";
+import { addr, buildTx, cliKeypair, deployments, enumVal, explorer, i128, invokeOp, retryRead, sendAndWait, server, sym, u64 } from "./lib.ts";
 
 const d = deployments();
 const once = process.argv.includes("--once");
@@ -59,7 +59,7 @@ const log = (m: string) => console.log(`[quotes ${new Date().toISOString().slice
 
 async function call(contract: string, fn: string, args: xdr.ScVal[], submit = false) {
   const tx = await buildTx(writer, invokeOp(contract, fn, args));
-  const s = await server.simulateTransaction(tx);
+  const s = await retryRead(() => server.simulateTransaction(tx));
   if (!rpc.Api.isSimulationSuccess(s)) throw new Error(`${fn}: ${(s as rpc.Api.SimulateTransactionErrorResponse).error.split("\n")[0]}`);
   const value = s.result?.retval ? scValToNative(s.result.retval) : undefined;
   if (!submit) return { value, hash: "" };
@@ -157,6 +157,8 @@ async function round() {
           const fair = quotePremium({ spot, high, low, secs: Number(cur.expiry) - now, vol, marginBps: MARGIN_BPS });
           why = requoteReason({
             premium: BigInt(cur.premium_per_unit), fair, target, movePct: term === 0 ? 50n : 25n,
+            // the weekly offers also serve the auto-buy plans, whose guarantees run about a week
+            minValid: (term === 0 ? 4 : 2) * 86400,
             remaining: BigInt(cur.qty_total) - BigInt(cur.qty_filled), validSecs: Number(cur.valid_until) - now,
           });
           if (!why) continue;

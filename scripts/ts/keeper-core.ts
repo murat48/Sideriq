@@ -14,7 +14,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keypair, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { ROOT, addr, buildTx, deployments, explorer, invokeOp, sendAndWait, server, struct, u64 } from "./lib.ts";
+import { ROOT, addr, buildTx, deployments, explorer, invokeOp, retryRead, sendAndWait, server, struct, u64 } from "./lib.ts";
 
 const d = deployments();
 const OUT = join(ROOT, "deployments", "crosschain-evidence.json");
@@ -43,7 +43,7 @@ export class Keeper {
 
   async sim(contract: string, fn: string, args: xdr.ScVal[]) {
     const tx = await buildTx(this.kp, invokeOp(contract, fn, args));
-    const s = await server.simulateTransaction(tx);
+    const s = await retryRead(() => server.simulateTransaction(tx));
     if (!rpc.Api.isSimulationSuccess(s)) throw new Error(`${fn}: ${(s as rpc.Api.SimulateTransactionErrorResponse).error.split("\n")[0]}`);
     return { tx, s, value: s.result?.retval ? scValToNative(s.result.retval) : undefined };
   }

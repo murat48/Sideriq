@@ -181,6 +181,9 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
   [D.order_engine]: names(
     "Paused NotFound NotOwner NotOpen DeadlinePassed DeadlineNotPassed InvalidTerms SpotDisabled AdapterNotAllowed LimitNotMet MinOutNotMet TriggerNotMet OfferMismatch PremiumAboveMax DeliveryMismatch NotRwa MathError NotGateway EscrowMismatch",
   ),
+  [D.auto_buy]: names(
+    "Paused NotFound NotActive TooEarly InvalidTerms NotRwa Disabled AdapterNotAllowed PriceTooHigh PremiumTooHigh OfferMismatch BadSplit DeliveryMismatch MathError Insolvent",
+  ),
   [D.registry]: {
     ...names("NotFound CryptoOptionsForbidden BadOraclePolicy FeedMetadataMismatch TokenDecimalsMismatch BadRiskSettings SettlementDecimals NoPendingAdmin"),
     10: "InsufficientQuorum (oracle guard)", 11: "Disagreement (oracle deviation guard)", 12: "InvalidPrice", 13: "Overflow", 14: "Disabled",

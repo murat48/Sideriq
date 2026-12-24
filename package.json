@@ -26,6 +26,8 @@
     "keeper:fixture": "node --experimental-strip-types scripts/ts/fixture-keeper.ts",
     "quotes": "node --experimental-strip-types scripts/ts/quote-bot.ts",
     "orders": "node --experimental-strip-types scripts/ts/order-bot.ts",
+    "pools": "node --experimental-strip-types scripts/ts/rebalance-pool.ts",
+    "plan:test": "node --experimental-strip-types scripts/ts/plan-demo.ts",
     "short": "node --experimental-strip-types scripts/ts/short-guarantee.ts",
     "ttl": "node --experimental-strip-types scripts/ts/contract-ttl.ts",
     "relay:silver": "node --experimental-strip-types scripts/ts/price-relay.ts",

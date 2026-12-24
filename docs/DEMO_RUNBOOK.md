@@ -7,7 +7,7 @@ Everything below runs against the contracts that are already deployed on Stellar
 ```bash
 npm install
 # Stellar CLI identities used by the scripts (testnet, friendbot-funded):
-for k in sideriq-deployer sideriq-keeper sideriq-writer sideriq-user sideriq-orders; do
+for k in sideriq-deployer sideriq-keeper sideriq-writer sideriq-user sideriq-orders; do   # sideriq-pools: ./scripts/deploy-auto-buy.sh
   stellar keys generate $k --network testnet --fund 2>/dev/null || true
 done
 ```
@@ -58,15 +58,18 @@ stellar contract invoke --network testnet --source sideriq-user \
 
 ## 3. Demo script (about 6 minutes)
 
-1. **Home.** "Own gold at a guaranteed price." The panel shows what $1,000 of gold is worth after a 10% fall (the guarantee pays the green part), with no change, and after a 10% rise. Point out LayerZero and ML-DSA-65 right below.
+1. **Home.** "Own gold at a guaranteed price." Three products with their live prices; each opens the Buy page. Point out LayerZero and ML-DSA-65 right below.
 2. **Buy → "Protect my account with ML-DSA" → Create my ML-DSA account.** Without a wallet connected, the Buy page asks which account to use. The browser generates an ML-DSA-65 key and deploys the account; a local testnet fee key pays, so there is no wallet prompt. **Download key file**, tick the box, **Use my ML-DSA account**, then **Get 5,000 test TESTUSD**. (With a Stellar wallet connected, start from Technology → ML-DSA-65; that wallet pays the fee.)
-3. **Buy gold** (the ML-DSA account is selected automatically). Spend 1 000 TESTUSD, choose "At least $…" and pick a day under **Until when?** (it starts a week ahead; a nearer date costs less), optionally a price to sell at, and click **Buy**. One transaction buys the gold and the put; a sell target is a second signature. The status reads "Signing authorization with ML-DSA-65…". **Details & settings** shows the pools, slippage, offer and signature type.
-4. **Sell.** Compare the free **Sell order** ("falls to", "rises to" or both; with both, the amount is split in half) with the **Guaranteed price**, which keeps the gold and pays the difference on the date.
+3. **Buy gold** (the ML-DSA account is selected automatically). Three questions: $50 a day, 7 days, sell at +5%. The box shows "at least $47" if it falls and "about $52" if it rises 5%. Say it in one sentence: "It buys $50 of gold every day with its guarantee, and sells it if it rises 5%." For the demo open **Details & settings → How often → Every 5 minutes (test setting)** and say so. Click **Start**: the first purchase appears within a minute in the plan card, with what was paid, what it is worth now and the profit or loss (the live gold price is above it). Open **Each purchase and its guarantee**, then **Stop and get the rest back**.
+   For a single purchase, set the number of days to 1.
+4. **Sell.** Set a price it "falls to", "rises to" or both (with both, the amount is split in half). It is free, and the order bot sells when the price is reached.
 5. **Negative case.** On Technology → Spot trading, set the amount to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move. (The Buy page warns about the same limit before signing.)
 6. **My gold.** Shows what is owned, what waits to be sold and which prices are guaranteed. About 10 minutes after the date the order bot settles the position and pays; **Get result** does the same by hand. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
-7. **Technology → LayerZero: buy from Ethereum.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With "fund via OFT" checked, the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.
+7. **Technology → LayerZero: buy from Ethereum.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With **Details & settings → Send the funds with the order** checked (the default), the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.
 8. **Technology → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
 9. **Activity.** Recorded evidence (each row links to stellar.expert) and live contract events.
+
+**When:** live gold and euro prices exist on weekdays only. On 25 to 27 December 2026 (Christmas and a weekend) expect no live price: plans wait and guarantees are not quoted. Record the video on 24 or 28 December.
 
 ## 4. Command-line evidence (already recorded)
 
@@ -88,7 +91,7 @@ Click **MetaMask** in the top bar (EIP-6963: MetaMask is used even if Rabby or a
 
 1. With MetaMask connected and no Stellar wallet, the home page (From Ethereum, last step) or the Cross-chain page shows **Create my Stellar account**. The factory deploys a Stellar account owned by the MetaMask address (no MetaMask prompt; a throwaway testnet fee key funded by friendbot pays). The top bar then shows `Stellar · C…` (or an **Act as: MetaMask account** option when a Stellar wallet is also connected).
 2. Open **Buy gold**. If the account has no TESTUSD, click **Get 5,000 test TESTUSD** (the Stellar faucet pays C-addresses through the TESTUSD asset contract).
-3. **Buy & protect**: MetaMask shows an EIP-712 "StellarAuthorization" request; sign it and the protected buy executes in one Stellar transaction. **Just buy gold** works the same way (one MetaMask signature for the escrow; the swap step needs none).
+3. Click **Start**: MetaMask shows EIP-712 "StellarAuthorization" requests. Accounts made before plans existed first sign a policy update that allows the auto-buy contract, then the plan itself. The purchases need no further signature.
 4. Amounts above the account's policy (2,000 TESTUSD per transaction, 5,000 per day) are blocked in the page before MetaMask is asked to sign.
 5. **My gold → Withdraw to my Stellar wallet**: pick a Stellar wallet (the connected one, or paste a G-address with a TGOLD trustline), a token and an amount. The first time, MetaMask signs twice (add the wallet to the account's allowed recipients, then the transfer); after that, once.
 

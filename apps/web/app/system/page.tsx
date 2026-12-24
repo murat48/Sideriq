@@ -115,6 +115,7 @@ export default function SystemPage() {
                 ["Registry", D.registry],
                 ["Options market", D.options_market],
                 ["Order engine", D.order_engine],
+                ["Auto-buy plans", D.auto_buy],
                 ["TEST AMM", D.test_amm],
                 ["Soroswap adapter", D.soroswap_adapter],
                 ["Aquarius adapter", D.aquarius_adapter],

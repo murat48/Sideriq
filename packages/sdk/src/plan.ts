@@ -1,0 +1,103 @@
+/**
+ * Auto-buy plans ("$50 of gold every day, with its guarantee"): the terms an owner signs,
+ * what they add up to in the worst case, and how a run picks its offer and splits the money.
+ * The contract (contracts/stellar/contracts/auto_buy) enforces every number here itself.
+ */
+import { levelOf } from "./pricing.ts";
+
+const S7 = 10_000_000n;
+const BPS = 10_000n;
+const DAY = 86_400;
+const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
+
+export interface PlanTerms {
+  daily: bigint;
+  runs: number;
+  interval: number;
+  min_strike_bps: number;
+  max_premium_bps: number;
+  term_min: number;
+  term_max: number;
+  max_dev_bps: number;
+  max_price: bigint;
+  take_profit_bps: number;
+}
+
+/**
+ * Per level (tight, balanced, light): the least strike and the most premium, in bps. The strike sits
+ * a little below the writer's own level, so a price move between two quotes does not stop the plan.
+ */
+export const PLAN_LEVELS: Record<string, readonly (readonly [number, number])[]> = {
+  TGOLD: [[9_700, 200], [9_420, 100], [9_150, 50]],
+  TSILVER: [[9_400, 400], [8_950, 200], [8_450, 100]],
+  TEUR: [[9_930, 100], [9_800, 50], [9_650, 30]],
+};
+/** Each guarantee runs about a week from its own purchase. */
+const TERM_MIN = 4 * DAY, TERM_MAX = 11 * DAY;
+export const PLAN_MAX_DEV_BPS = 100;
+
+export function planTerms(p: { instrument: string; level: number; daily: bigint; runs: number; interval?: number; takeProfitBps?: number; maxPrice?: bigint }): PlanTerms {
+  const [strike, premium] = (PLAN_LEVELS[p.instrument] ?? PLAN_LEVELS.TGOLD)[p.level];
+  return {
+    daily: p.daily, runs: p.runs, interval: p.interval ?? DAY, min_strike_bps: strike, max_premium_bps: premium,
+    term_min: TERM_MIN, term_max: TERM_MAX, max_dev_bps: PLAN_MAX_DEV_BPS, max_price: p.maxPrice ?? 0n, take_profit_bps: p.takeProfitBps ?? 0,
+  };
+}
+
+/**
+ * The least one day's purchase is worth on its guarantee's date, whatever happens: highest premium,
+ * highest price above the market and lowest strike the contract accepts. Rounded down.
+ */
+export function planFloor(t: Pick<PlanTerms, "daily" | "min_strike_bps" | "max_premium_bps" | "max_dev_bps">): bigint {
+  const spot = t.daily - (t.daily * BigInt(t.max_premium_bps)) / BPS;
+  return (spot * BigInt(t.min_strike_bps)) / (BPS + BigInt(t.max_dev_bps));
+}
+
+export interface PlanOffer {
+  id: bigint;
+  instrument: string;
+  payoff: readonly unknown[];
+  qty_total: bigint;
+  qty_filled: bigint;
+  premium_per_unit: bigint;
+  expiry: bigint;
+  valid_until: bigint;
+  designated_buyer?: string | null;
+  status: readonly [string] | string[];
+}
+
+/**
+ * Offers a run may use, best first: the level the owner asked for before a tighter (dearer) one,
+ * then the longest guarantee, then the cheapest. `need` is the quantity to cover.
+ */
+export function planOffers<O extends PlanOffer>(offers: O[], instrument: string, t: PlanTerms, spot: bigint, need: bigint, now: number): O[] {
+  const strike = (o: O) => BigInt(o.payoff[1] as bigint);
+  const least = ceilDiv(spot * BigInt(t.min_strike_bps), BPS);
+  return offers
+    .filter((o) =>
+      o.instrument === instrument && o.status[0] === "Open" && o.payoff[0] === "Put" && !o.designated_buyer
+      && Number(o.valid_until) > now + 60 && BigInt(o.qty_total) - BigInt(o.qty_filled) >= need && strike(o) >= least
+      // a minute inside the window: the ledger clock and ours differ
+      && Number(o.expiry) >= now + t.term_min + 60 && Number(o.expiry) <= now + t.term_max - 60)
+    .sort((a, b) =>
+      levelOf(instrument, strike(b), spot) - levelOf(instrument, strike(a), spot)
+      || Number(BigInt(b.expiry) - BigInt(a.expiry))
+      || Number(BigInt(a.premium_per_unit) - BigInt(b.premium_per_unit)));
+}
+
+/**
+ * How much of the daily amount goes to the swap, so that the rest covers the premium for everything
+ * received. `out` is a venue's quote for the whole daily amount. Null: the premium is above the
+ * owner's cap. Leaves 0.05% of the day's money as room for the quote to move; it stays in the plan.
+ */
+export function planSplit(t: Pick<PlanTerms, "daily" | "max_premium_bps">, out: bigint, premiumPerUnit: bigint): bigint | null {
+  if (out <= 0n) return null;
+  // spot + out * spot / daily * premium <= daily
+  const all = t.daily * S7 + out * premiumPerUnit;
+  const spot = (t.daily * t.daily * S7) / all - t.daily / 2_000n;
+  const cap = (t.daily * BigInt(t.max_premium_bps)) / BPS;
+  if (spot <= 0n || ceilDiv(out * spot * premiumPerUnit, t.daily * S7) > cap) return null;
+  const least = t.daily - cap;
+  return spot < least ? least : spot;
+}
+

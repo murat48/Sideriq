@@ -436,5 +436,58 @@
     "key": "guarantee_any_date",
     "summary": "Web app: buyer picked 29 Dec 2026 in the calendar; the writer's bot opened offer #40 for exactly that quantity and protected_buy filled it (0.0681 TGOLD, most it can lose 7.95 TESTUSD of 250). A guarantee-only purchase used offer #41",
     "account": "CAWE4DGOH6BKX6ECQB4YPXTVKDDXH6Q6X5YU3O527Z2QYQDFRYX2VQ6K"
+  },
+  {
+    "at": "2026-12-23T21:14:05.924Z",
+    "key": "auto_buy_plan",
+    "summary": "Auto-buy plan #2: one signature, then the order bot bought TSILVER 2 times for at most 50 TESTUSD each, every purchase with its own put and take-profit order owned by the user. A second plan was stopped and returned its whole deposit",
+    "plan": "2",
+    "product": "TSILVER",
+    "create_tx": "4894cda4a19023b7cb294ca59d5c1566cdd96b196cf191f4cc7263f6eaec386a",
+    "buys": [
+      {
+        "spent": "49.9749",
+        "premium": "0.1624",
+        "received": "1.1808",
+        "strike": "38.5000",
+        "position": "33",
+        "sell_order": "54"
+      },
+      {
+        "spent": "49.9749",
+        "premium": "0.1624",
+        "received": "1.1808",
+        "strike": "38.5000",
+        "position": "34",
+        "sell_order": "55"
+      }
+    ],
+    "stop_tx": "f29ce3716a32bfeab25c3be1de665bc8d1dc3934ee7e235dff3e1e98bc515bad",
+    "books": [
+      "0.0000",
+      "0.0000"
+    ]
+  },
+  {
+    "at": "2026-12-23T21:14:50.000Z",
+    "key": "auto_buy_web",
+    "summary": "Web app: an ML-DSA account started plan #4 (its older policy was extended to allow the auto-buy contract first), the bot bought 0.0139 TGOLD guaranteed at 3500 to 2026-12-30 for 49.97 TESTUSD, then the owner stopped the plan and got the rest back",
+    "tx": "5b16f8b84f85441f1194204376491e88893e0aad88984c340209edc72bf31d72"
+  },
+  {
+    "at": "2026-12-23T22:16:25.292Z",
+    "kind": "stellar_lz_compose_manual",
+    "src_tx": "0x19cf9fb96c278c9a248ba7ea84921a1254b172d08f1d99af92e02a1ed00c53c9",
+    "guid": "0xcbe5f620ee575589cfb072f715d4057cb08b031d21bdb5e6c886bd729828fd1c",
+    "tx": "064ac47e40fc6214cc61911f282a4d1d023de806cc5559714adffc70550b8bdd",
+    "amount_ld": "1006707800"
+  },
+  {
+    "at": "2026-12-23T22:18:09.465Z",
+    "kind": "stellar_lz_compose_manual",
+    "src_tx": "0x6f6740ea4e056349fbe245cfe19fe29f6c4d9da2a8ded28ba83d5a234015557c",
+    "guid": "0x8c47327a8fc941215b5435ed0892207546e4246d9d82cce9e17ed3315f70bca4",
+    "tx": "c202e0ed0826f47fae798329bf6296f2e577b805374652accecca2753f727753",
+    "amount_ld": "1006706460"
   }
 ]

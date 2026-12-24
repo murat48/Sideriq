@@ -1,0 +1,422 @@
+extern crate std;
+
+use super::*;
+use sideriq_options_market::{OptionsMarket, OptionsMarketClient};
+use sideriq_order_engine::{OrderEngine, OrderEngineClient, OrderKind, OrderStatus};
+use sideriq_registry::{Registry, RegistryClient as RegClient};
+use sideriq_test_amm::{TestAmm, TestAmmClient};
+use sideriq_testkit::*;
+use soroban_sdk::testutils::Address as _;
+use soroban_sdk::{contract, contractimpl};
+
+const DAY: u64 = 86_400;
+const WEEK: u64 = 7 * DAY;
+
+/// Takes the input and delivers half of what the test pool would.
+#[contract]
+pub struct ShortAdapter;
+
+#[contractimpl]
+impl ShortAdapter {
+    pub fn swap_exact_in(env: Env, from: Address, token_in: Address, token_out: Address, amount_in: i128, _min_out: i128, to: Address) -> i128 {
+        from.require_auth();
+        let me = env.current_contract_address();
+        token::Client::new(&env, &token_in).transfer(&from, &me, &amount_in);
+        let out = amount_in / 3_900 / 2;
+        token::Client::new(&env, &token_out).transfer(&me, &to, &out);
+        out * 2
+    }
+}
+
+struct Ctx<'a> {
+    env: Env,
+    auto: AutoBuyClient<'a>,
+    eng: OrderEngineClient<'a>,
+    mkt: OptionsMarketClient<'a>,
+    amm: TestAmmClient<'a>,
+    reg: RegClient<'a>,
+    usd: Token<'a>,
+    gold: Token<'a>,
+    o1: Oracle<'a>,
+    o2: Oracle<'a>,
+    user: Address,
+    writer: Address,
+    admin: Address,
+}
+
+fn sym(env: &Env) -> Symbol {
+    Symbol::new(env, "TGOLD")
+}
+
+/// Registry, options market, engine and a pool at 3,900; reference price 3,900.
+fn setup<'a>() -> Ctx<'a> {
+    let env = env();
+    // The host's diagnostic ("shadow") memory budget fills up in native debug runs of this many
+    // nested calls. It does not exist on the network; the metered use is asserted in the
+    // take-profit test and was checked by simulation on testnet.
+    env.cost_estimate().budget().reset_unlimited();
+    let usd = Token::new(&env);
+    let gold = Token::new(&env);
+    let admin = Address::generate(&env);
+    let reg_id = env.register(Registry, (admin.clone(), usd.id.clone()));
+    let reg = RegClient::new(&env, &reg_id);
+    let (o1, o2) = (Oracle::new(&env), Oracle::new(&env));
+    reg.set_instrument(&gold_instrument(&env, &gold.id, policy(&env, &o1, &o2, &gold_asset())));
+    let mkt_id = env.register(OptionsMarket, (admin.clone(), reg_id.clone(), 100u32, WEEK));
+    let amm_id = env.register(TestAmm, (admin.clone(), usd.id.clone(), gold.id.clone(), 30u32));
+    let amm = TestAmmClient::new(&env, &amm_id);
+    usd.mint(&admin, u(39_000_000));
+    gold.mint(&admin, u(10_000));
+    amm.add_liquidity(&u(39_000_000), &u(10_000));
+    let eng_id = env.register(OrderEngine, (admin.clone(), reg_id.clone(), mkt_id.clone(), vec![&env, amm_id.clone()]));
+    let auto_id = env.register(AutoBuy, (admin.clone(), reg_id, mkt_id.clone(), eng_id.clone(), vec![&env, amm_id]));
+    let (user, writer) = (Address::generate(&env), Address::generate(&env));
+    usd.mint(&user, u(1_000));
+    usd.mint(&writer, u(100_000));
+    let c = Ctx {
+        auto: AutoBuyClient::new(&env, &auto_id),
+        eng: OrderEngineClient::new(&env, &eng_id),
+        mkt: OptionsMarketClient::new(&env, &mkt_id),
+        env, amm, reg, usd, gold, o1, o2, user, writer, admin,
+    };
+    price(&c, 3_900);
+    c
+}
+
+fn price(c: &Ctx, whole: i128) {
+    let t = c.env.ledger().timestamp() / 300 * 300;
+    c.o1.set(&gold_asset(), whole, t);
+    c.o2.set(&gold_asset(), whole, t);
+}
+
+/// 50 a day for 7 days, at least 95% guaranteed, premium at most 4%.
+fn terms() -> Terms {
+    Terms {
+        daily: u(50),
+        runs: 7,
+        interval: DAY,
+        min_strike_bps: 9_500,
+        max_premium_bps: 400,
+        term_min: 5 * DAY,
+        term_max: 9 * DAY,
+        max_dev_bps: 100,
+        max_price: 0,
+        take_profit_bps: 0,
+    }
+}
+
+fn put(c: &Ctx, strike: i128, premium: i128, days: u64) -> u64 {
+    let now = c.env.ledger().timestamp();
+    c.mkt.create_offer(
+        &c.writer, &sym(&c.env), &PayoffKind::Put(strike), &S7, &premium, &(now + days * DAY), &(now + (days - 1) * DAY), &None,
+    )
+}
+
+fn plan(c: &Ctx, t: &Terms) -> u64 {
+    c.auto.create(&c.user, &sym(&c.env), t)
+}
+
+/// `run` with no signatures at all: anyone can call it.
+fn run(c: &Ctx, id: u64, offer: u64, spot_in: i128) -> Result<Run, Error> {
+    c.env.set_auths(&[]);
+    let r = c.auto.try_run(&id, &c.amm.address, &offer, &spot_in);
+    c.env.mock_all_auths();
+    match r {
+        Ok(v) => Ok(v.unwrap()),
+        Err(e) => Err(e.unwrap()),
+    }
+}
+
+fn fails_untouched(c: &Ctx, id: u64, offer: u64, spot_in: i128, want: Error) {
+    let state = |c: &Ctx| (c.auto.plan(&id), c.auto.solvency(), c.usd.balance(&c.user), c.gold.balance(&c.user), c.amm.reserves(), c.mkt.counts());
+    let before = state(c);
+    assert_eq!(run(c, id, offer, spot_in), Err(want));
+    assert_eq!(state(c), before);
+}
+
+#[test]
+fn one_signature_then_anyone_buys_gold_with_its_guarantee() {
+    let c = setup();
+    let offer = put(&c, u(3_800), u(39), 7);
+    let id = plan(&c, &terms());
+    assert_eq!(c.usd.balance(&c.user), u(650));
+    assert_eq!(c.auto.solvency(), (u(350), u(350)));
+
+    let r = run(&c, id, offer, u(49)).unwrap();
+    // the asset and an equal guarantee, both the user's
+    assert_eq!(c.gold.balance(&c.user), r.received);
+    let pos = c.mkt.position(&r.position);
+    assert_eq!((pos.owner, pos.qty, pos.payoff), (c.user.clone(), r.received, PayoffKind::Put(u(3_800))));
+    assert_eq!(r.spent, u(49) + r.premium);
+    assert!(r.spent <= u(50));
+    // worth at least ~47 whatever happens
+    assert!(r.received * 3_800 / S7 >= 47);
+    let p = c.auto.plan(&id);
+    assert_eq!((p.remaining, p.runs_done, p.next_run), (u(350) - r.spent, 1, T0 + DAY));
+    assert_eq!(c.auto.solvency(), (p.remaining, p.remaining));
+    assert_eq!(c.gold.balance(&c.auto.address), 0);
+    assert_eq!(c.auto.runs(&id, &0, &10), vec![&c.env, r]);
+}
+
+#[test]
+fn buys_once_per_interval_and_returns_what_is_left_at_the_end() {
+    let c = setup();
+    let id = plan(&c, &Terms { runs: 3, ..terms() });
+    let mut spent = 0;
+    for day in 0..3u64 {
+        set_time(&c.env, T0 + day * DAY);
+        price(&c, 3_900);
+        let offer = put(&c, u(3_800), u(39), 7);
+        spent += run(&c, id, offer, u(49)).unwrap().spent;
+        if day < 2 {
+            set_time(&c.env, T0 + (day + 1) * DAY - 1);
+            fails_untouched(&c, id, offer, u(49), Error::TooEarly);
+        } else {
+            fails_untouched(&c, id, offer, u(49), Error::NotActive);
+        }
+    }
+    let p = c.auto.plan(&id);
+    assert_eq!((p.status, p.remaining, p.runs_done), (PlanStatus::Done, 0, 3));
+    assert_eq!(c.usd.balance(&c.user), u(1_000) - spent);
+    assert_eq!(c.auto.solvency(), (0, 0));
+    assert_eq!(c.auto.runs(&id, &1, &10).len(), 2);
+    assert_eq!(c.auto.try_stop(&id), Err(Ok(Error::NotActive)));
+}
+
+#[test]
+fn a_missed_day_is_not_made_up_for() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    set_time(&c.env, T0 + 3 * DAY);
+    price(&c, 3_900);
+    let offer = put(&c, u(3_800), u(39), 7);
+    run(&c, id, offer, u(49)).unwrap();
+    fails_untouched(&c, id, offer, u(49), Error::TooEarly);
+    assert_eq!(c.auto.plan(&id).next_run, T0 + 4 * DAY);
+}
+
+#[test]
+fn does_not_buy_when_the_price_is_wrong() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    let offer = put(&c, u(3_800), u(39), 7);
+    // the pool asks 3,900 plus its fee; the market says 3,800
+    price(&c, 3_800);
+    fails_untouched(&c, id, offer, u(49), Error::PriceTooHigh);
+    price(&c, 3_900);
+    // stale reference: the registry refuses, so the whole call fails
+    set_time(&c.env, T0 + 1_000);
+    c.env.set_auths(&[]);
+    assert!(c.auto.try_run(&id, &c.amm.address, &offer, &u(49)).is_err());
+    c.env.mock_all_auths();
+    assert_eq!(c.auto.plan(&id).runs_done, 0);
+    price(&c, 3_900);
+    run(&c, id, offer, u(49)).unwrap();
+}
+
+#[test]
+fn respects_the_owners_price_limit() {
+    let c = setup();
+    let offer = put(&c, u(3_800), u(39), 7);
+    let id = plan(&c, &Terms { max_price: u(3_900), ..terms() });
+    fails_untouched(&c, id, offer, u(49), Error::PriceTooHigh); // 3,900 plus the pool fee
+    let id = plan(&c, &Terms { max_price: u(3_920), ..terms() });
+    run(&c, id, offer, u(49)).unwrap();
+}
+
+#[test]
+fn only_a_guarantee_the_owner_signed_for() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    fails_untouched(&c, id, put(&c, u(3_704), u(10), 7), u(49), Error::OfferMismatch); // below 95%
+    fails_untouched(&c, id, put(&c, u(3_800), u(10), 3), u(49), Error::OfferMismatch); // too short
+    fails_untouched(&c, id, put(&c, u(3_800), u(10), 10), u(49), Error::OfferMismatch); // too long
+    fails_untouched(&c, id, put(&c, u(3_800), u(170), 7), u(48), Error::PremiumTooHigh); // above 4%
+    fails_untouched(&c, id, put(&c, u(3_800), u(120), 7), u(49), Error::PremiumTooHigh); // above the day's money
+    let now = c.env.ledger().timestamp();
+    let spread = c.mkt.create_offer(
+        &c.writer, &sym(&c.env), &PayoffKind::PutSpread(u(3_800), u(3_000)), &S7, &u(10), &(now + 7 * DAY), &(now + 6 * DAY), &None,
+    );
+    fails_untouched(&c, id, spread, u(49), Error::OfferMismatch); // a limited guarantee
+    run(&c, id, put(&c, u(3_705), u(10), 7), u(49)).unwrap();
+}
+
+#[test]
+fn the_caller_cannot_shift_money_away_from_the_asset() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    let offer = put(&c, u(3_800), u(39), 7);
+    fails_untouched(&c, id, offer, u(48) - 1, Error::BadSplit);
+    fails_untouched(&c, id, offer, u(50), Error::BadSplit);
+    fails_untouched(&c, id, offer, -1, Error::BadSplit);
+    run(&c, id, offer, u(48)).unwrap();
+}
+
+#[test]
+fn unlisted_and_dishonest_venues_are_refused() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    let offer = put(&c, u(3_800), u(39), 7);
+    let bad = c.env.register(ShortAdapter, ());
+    c.gold.mint(&bad, u(1));
+    assert_eq!(c.auto.try_run(&id, &bad, &offer, &u(49)), Err(Ok(Error::AdapterNotAllowed)));
+    // even allowlisted, a venue that delivers half cannot be used
+    c.auto.set_adapter(&bad, &true);
+    assert_eq!(c.auto.try_run(&id, &bad, &offer, &u(49)), Err(Ok(Error::PriceTooHigh)));
+    assert_eq!(c.auto.solvency(), (u(350), u(350)));
+}
+
+#[test]
+fn take_profit_order_belongs_to_the_owner_and_sells_at_the_target() {
+    let c = setup();
+    let id = plan(&c, &Terms { take_profit_bps: 500, ..terms() });
+    let offer = put(&c, u(3_800), u(39), 7);
+    c.env.set_auths(&[]);
+    let r = c.auto.run(&id, &c.amm.address, &offer, &u(49));
+    let used = c.env.cost_estimate().resources();
+    assert!(used.instructions < 10_000_000 && used.mem_bytes < 5_000_000 && used.write_entries < 30);
+    c.env.mock_all_auths();
+    let o = c.eng.order(&r.order);
+    assert_eq!((o.owner.clone(), o.escrow_amount, o.deadline, o.status), (c.user.clone(), r.received, r.expiry, OrderStatus::Open));
+    let OrderKind::Sell(qty, limit, _) = o.kind else { panic!("not a sell order") };
+    assert_eq!(qty, r.received);
+    assert!(limit > u(4_100) && limit < u(4_120)); // 3,911.7 plus 5%
+    assert_eq!((c.gold.balance(&c.user), c.gold.balance(&c.auto.address)), (0, 0));
+    assert!(c.eng.try_execute(&r.order, &c.amm.address, &None).is_err());
+
+    // gold rises about 6%: the sale pays the user, the guarantee stays
+    c.usd.mint(&c.admin, u(2_500_000));
+    c.amm.swap_exact_in(&c.admin, &c.usd.id, &c.gold.id, &u(1_200_000), &1, &c.admin);
+    let before = c.usd.balance(&c.user);
+    c.eng.execute(&r.order, &c.amm.address, &None);
+    let got = c.usd.balance(&c.user) - before;
+    assert!(got > u(51), "{got}");
+    assert_eq!(c.mkt.position(&r.position).owner, c.user);
+}
+
+#[test]
+fn the_owner_can_take_the_asset_out_of_the_sell_order() {
+    let c = setup();
+    let id = plan(&c, &Terms { take_profit_bps: 1_000, ..terms() });
+    let r = run(&c, id, put(&c, u(3_800), u(39), 7), u(49)).unwrap();
+    c.eng.cancel(&c.user, &r.order);
+    assert_eq!(c.gold.balance(&c.user), r.received);
+}
+
+#[test]
+fn stop_returns_the_rest_even_while_paused_and_only_to_the_owner() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    let offer = put(&c, u(3_800), u(39), 7);
+    let r = run(&c, id, offer, u(49)).unwrap();
+    c.auto.set_paused(&true);
+    set_time(&c.env, T0 + DAY);
+    price(&c, 3_900);
+    fails_untouched(&c, id, offer, u(49), Error::Paused);
+    assert_eq!(c.auto.try_create(&c.user, &sym(&c.env), &terms()), Err(Ok(Error::Paused)));
+    c.env.set_auths(&[]);
+    assert!(c.auto.try_stop(&id).is_err()); // nobody but the owner
+    c.env.mock_all_auths();
+    assert_eq!(c.auto.stop(&id), u(350) - r.spent);
+    assert_eq!(c.env.auths()[0].0, c.user);
+    assert_eq!(c.usd.balance(&c.user), u(1_000) - r.spent);
+    assert_eq!(c.auto.solvency(), (0, 0));
+    c.auto.set_paused(&false);
+    fails_untouched(&c, id, offer, u(49), Error::NotActive);
+}
+
+#[test]
+fn plans_do_not_share_money() {
+    let c = setup();
+    let other = Address::generate(&c.env);
+    c.usd.mint(&other, u(100));
+    let a = plan(&c, &terms());
+    let b = c.auto.create(&other, &sym(&c.env), &Terms { runs: 1, ..terms() });
+    let offer = put(&c, u(3_800), u(39), 7);
+    run(&c, b, offer, u(49)).unwrap();
+    fails_untouched(&c, b, offer, u(49), Error::NotActive);
+    assert_eq!(c.auto.plan(&a).remaining, u(350));
+    assert_eq!(c.auto.stop(&a), u(350));
+    assert_eq!(c.usd.balance(&c.user), u(1_000));
+}
+
+#[test]
+fn bad_terms_and_other_asset_classes_are_refused() {
+    let c = setup();
+    let t = terms();
+    for bad in [
+        Terms { daily: 0, ..t.clone() },
+        Terms { runs: 0, ..t.clone() },
+        Terms { runs: MAX_RUNS + 1, ..t.clone() },
+        Terms { interval: MIN_INTERVAL - 1, ..t.clone() },
+        Terms { min_strike_bps: 4_999, ..t.clone() },
+        Terms { min_strike_bps: 10_001, ..t.clone() },
+        Terms { max_premium_bps: 0, ..t.clone() },
+        Terms { max_premium_bps: 1_001, ..t.clone() },
+        Terms { term_min: 0, ..t.clone() },
+        Terms { term_min: 10 * DAY, ..t.clone() },
+        Terms { max_dev_bps: 301, ..t.clone() },
+        Terms { max_price: -1, ..t.clone() },
+        Terms { take_profit_bps: 10_001, ..t.clone() },
+    ] {
+        assert_eq!(c.auto.try_create(&c.user, &sym(&c.env), &bad), Err(Ok(Error::InvalidTerms)));
+    }
+    let mut inst = c.reg.instrument(&sym(&c.env));
+    inst.id = Symbol::new(&c.env, "XLM");
+    inst.token = Token::new(&c.env).id;
+    inst.class = AssetClass::Crypto;
+    inst.options_enabled = false;
+    c.reg.set_instrument(&inst);
+    assert_eq!(c.auto.try_create(&c.user, &inst.id, &t), Err(Ok(Error::NotRwa)));
+    assert_eq!(c.usd.balance(&c.user), u(1_000));
+}
+
+/// Pseudo-random plans, splits and premiums: nothing is lost, nothing is
+/// overspent, and the contract always holds exactly what it owes.
+#[test]
+fn money_is_conserved_over_many_random_plans() {
+    let c = setup();
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut rnd = |n: u64| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x % n
+    };
+    c.usd.mint(&c.user, u(100_000));
+    let (mut bought, mut now) = (0, T0);
+    for _ in 0..60 {
+        let t = Terms {
+            daily: 1 + rnd(150 * S7 as u64) as i128,
+            runs: 1 + rnd(3) as u32,
+            take_profit_bps: rnd(2) as u32 * 500,
+            ..terms()
+        };
+        let start = c.usd.balance(&c.user);
+        let id = plan(&c, &t);
+        let mut spent = 0;
+        for _ in 0..t.runs {
+            let offer = put(&c, u(3_720), 1 + rnd(150 * S7 as u64) as i128, 7);
+            let spot_in = t.daily - rnd((t.daily / 25 + 2) as u64) as i128;
+            if let Ok(r) = run(&c, id, offer, spot_in) {
+                assert!(r.spent <= t.daily && r.premium <= t.daily / 25);
+                assert_eq!(c.mkt.position(&r.position).qty, r.received);
+                spent += r.spent;
+                bought += 1;
+            }
+            let (have, owed) = c.auto.solvency();
+            assert_eq!(have, owed);
+            c.mkt.cancel_offer(&c.writer, &offer);
+            now += DAY;
+            set_time(&c.env, now);
+            price(&c, 3_900);
+        }
+        if c.auto.plan(&id).status == PlanStatus::Active {
+            c.auto.stop(&id);
+        }
+        assert_eq!(c.usd.balance(&c.user), start - spent);
+        assert_eq!(c.auto.solvency(), (0, 0));
+        assert_eq!(c.gold.balance(&c.auto.address), 0);
+    }
+    assert!(bought > 20, "only {bought} buys");
+}

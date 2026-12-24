@@ -1,0 +1,98 @@
+/**
+ * The auto-buy part of the order bot: makes the next buy of every plan that is due.
+ *
+ * For each due plan it picks an offer and a money split within the owner's terms
+ * (packages/sdk/src/plan.ts), simulates `run` on every venue and sends the one that buys the
+ * most. The contract checks everything again. If the market is closed, a pool is too expensive or
+ * no guarantee fits, nothing is sent and the plan simply waits.
+ */
+import { rpc, xdr } from "@stellar/stellar-sdk";
+
+import { planOffers, planSplit, type PlanOffer, type PlanTerms } from "../../packages/sdk/src/plan.ts";
+import { addr, deployments, explorer, i128, sym, u64 } from "./lib.ts";
+import type { Keeper } from "./keeper-core.ts";
+
+const d = deployments();
+const REASONS: Record<string, string> = {
+  "1": "plans are paused", "3": "the plan has ended", "4": "not due yet", "9": "the pool is more expensive than the plan allows",
+  "10": "the guarantee costs more than the plan allows", "11": "the guarantee does not fit the plan",
+};
+
+interface Plan {
+  id: bigint; owner: string; instrument: string; remaining: bigint; runs_done: number; next_run: bigint; status: [string];
+  terms: { [K in keyof PlanTerms]: bigint | number };
+}
+type Sim = Awaited<ReturnType<Keeper["sim"]>>;
+interface Ctx {
+  k: Keeper;
+  log: (m: string) => void;
+  send: (s: Sim) => Promise<string>;
+  venuesFor: (instrument: string) => string[];
+  maxFee: number;
+}
+const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
+const ended = new Set<number>();
+const token = (instrument: string) => d[instrument.toLowerCase()];
+
+async function openOffers(k: Keeper): Promise<PlanOffer[]> {
+  const [n] = (await k.sim(d.options_market, "counts", [])).value as [bigint, bigint];
+  const starts = Array.from({ length: Math.ceil(Number(n) / 50) }, (_, i) => i * 50 + 1);
+  const pages = await Promise.all(starts.map((s) => k.sim(d.options_market, "offers", [u64(s), xdr.ScVal.scvU32(50)])));
+  return pages.flatMap((p) => p.value as PlanOffer[]).filter((o) => o.status[0] === "Open");
+}
+
+export async function planRound({ k, log, send, venuesFor, maxFee }: Ctx) {
+  if (!d.auto_buy) return;
+  const count = Number((await k.sim(d.auto_buy, "plan_count", [])).value);
+  const ids = Array.from({ length: count }, (_, i) => i + 1).filter((id) => !ended.has(id));
+  const due: Plan[] = [];
+  const now = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < ids.length; i += 8)
+    await Promise.all(ids.slice(i, i + 8).map(async (id) => {
+      const p = (await k.sim(d.auto_buy, "plan", [u64(id)])).value as Plan;
+      if (p.status[0] !== "Active") ended.add(id);
+      else if (now >= Number(p.next_run) + 6) due.push(p); // the ledger clock trails wall time
+    }));
+  if (!due.length) return;
+  const offers = await openOffers(k);
+  // one at a time: every transaction uses this key's next sequence number
+  for (const p of due.sort((a, b) => Number(a.id - b.id))) await buy(p, offers).catch((e) => log(`plan #${p.id}: ${(e as Error).message.slice(0, 160)}; retrying`));
+
+  async function buy(p: Plan, offers: PlanOffer[]) {
+    const t = Object.fromEntries(Object.entries(p.terms).map(([key, v]) => [key, key === "daily" || key === "max_price" ? BigInt(v) : Number(v)])) as unknown as PlanTerms;
+    const wait = (why: string) => log(`plan #${p.id} (${n4(t.daily)} TESTUSD of ${p.instrument}): waiting, ${why}`);
+    const ref = await k.sim(d.registry, "spot_price", [sym(p.instrument)]).catch(() => null);
+    if (!ref) return wait("no live market price");
+    const spot = BigInt((ref.value as { price: bigint }).price);
+    let why = "no guarantee on sale fits the plan";
+    const tries = await Promise.all(venuesFor(p.instrument).map(async (venue) => {
+      try {
+        const out = BigInt((await k.sim(d[venue], "quote_exact_in", [addr(d.testusd), addr(token(p.instrument)), i128(t.daily)])).value as bigint);
+        const offer = planOffers(offers, p.instrument, t, spot, out + out / 100n, now)[0];
+        if (!offer) return null;
+        const spotIn = planSplit(t, out, BigInt(offer.premium_per_unit));
+        if (spotIn === null) {
+          why = REASONS["10"];
+          return null;
+        }
+        const args: xdr.ScVal[] = [u64(p.id), addr(d[venue]), u64(offer.id), i128(spotIn)];
+        const s = await k.sim(d.auto_buy, "run", args);
+        const fee = Number((s.s as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee) / 1e7;
+        if (fee > maxFee) {
+          why = `network fee ${fee.toFixed(0)} XLM is too high`;
+          return null;
+        }
+        return { venue, s, r: s.value as Record<string, bigint> };
+      } catch (e) {
+        const code = (e as Error).message.match(/Error\(Contract, #(\d+)\)/)?.[1];
+        why = (code && REASONS[code]) ?? (e as Error).message.slice(0, 120);
+        return null;
+      }
+    }));
+    const best = tries.filter((x) => x !== null).sort((a, b) => (b.r.received > a.r.received ? 1 : -1))[0];
+    if (!best) return wait(why);
+    const hash = await send(best.s);
+    const r = best.r;
+    log(`plan #${p.id}: buy ${Number(p.runs_done) + 1}/${t.runs} on ${best.venue}: ${n4(r.spent)} TESTUSD -> ${n4(r.received)} ${p.instrument}, guaranteed at ${n4(r.strike)} until ${new Date(Number(r.expiry) * 1000).toISOString().slice(0, 10)}${r.order ? `, sell order #${r.order}` : ""} -> ${explorer(hash)}`);
+  }
+}

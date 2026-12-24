@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import { Contract } from "ethers";
 import { encodeOrder } from "@sideriq/sdk";
-import { Addr, Advanced, Badge, Button, Card, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Advanced, Badge, Button, Card, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D, LZ } from "@/lib/config";
-import { f7, fpx, safeP7, ts } from "@/lib/format";
+import { f7, fpx, safeP7 } from "@/lib/format";
 import { allOffers, spotPrice } from "@/lib/protocol";
 import { hex, read, tryRead, unhex } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
@@ -16,7 +16,7 @@ import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 import { ProductPicker, useProduct } from "@/lib/products";
 import { AccountChoice } from "@/components/AccountChoice";
 import { DatePicker } from "@/components/DatePicker";
-import { Choice } from "@/components/Choices";
+import { Chip, Outcome, Question } from "@/components/Choices";
 import { DEFAULT_LEVEL, LEVEL_NAMES, atLeast, premiumOf, worthText } from "@/lib/guarantee";
 import { secureOffer, useGuaranteeDate, useQuotes } from "@/lib/quotes";
 
@@ -60,7 +60,7 @@ export default function Transfer() {
   // "spot": just buy gold now; "protected": gold + protection until a set date
   const [limit, setLimit] = useState("");
   const { product: P } = useProduct();
-  // max price defaults to 7% above the product's reference price; reset when the product changes
+  // max price defaults to 3% above the product's reference price; reset when the product changes
   const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 60_000);
   const [limitFor, setLimitFor] = useState("");
   useEffect(() => {
@@ -259,21 +259,91 @@ export default function Transfer() {
   }, [lookup, evm.data?.intent_gateway], 15_000);
 
   const deployed = !!evm.data?.intent_gateway;
+  const at = offer && needQty > 0n ? atLeast(offer, needQty) : null;
+  // the same amount MetaMask asks to approve: the guarantee's cost has 2% of room, and what is left of it comes back
+  const pays = o ? escrowNeed : amt ? up10(amt) + (offer ? up10((premiumOf(offer, needQty) * 51n) / 50n + 1n) : 0n) : null;
+  const cancelled = status.data?.ack?.[0] === 4;
 
   return (
     <>
-      <PageHeader
-        title={`Buy ${P.noun} from Ethereum`}
-        sub="Pay with MetaMask on Arbitrum Sepolia. LayerZero carries your order and its funds to Stellar, where it is bought for you. The result comes back the same way."
-      />
+      <PageHeader title={`Buy ${P.noun} from Ethereum`} sub="Pay with MetaMask on Arbitrum. LayerZero carries your money and your order to Stellar, where it is bought for you." />
 
-      <Card title="Connect your wallets" className="mb-4">
-        <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr] lg:items-start">
+        <Card>
+          <div className="space-y-7">
+            <ProductPicker />
+            <Question label="How much do you want to spend?" note={bal.data ? `You have ${f7(bal.data.usd)} TESTUSD on Arbitrum` : undefined}>
+              <div className="relative">
+                <Input aria-label="Spend" value={spend} onChange={(e) => setSpend(e.target.value)} placeholder="Amount, e.g. 500" inputMode="decimal" className="pr-24 !text-2xl font-semibold placeholder:font-normal placeholder:text-mute/70" />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">TESTUSD</span>
+              </div>
+              <div className="mt-2 flex gap-2">
+                {["100", "250", "500"].map((v) => <Chip key={v} onClick={() => setSpend(v)} active={spend === v}>{v}</Chip>)}
+              </div>
+            </Question>
+          </div>
+          <Advanced title="Details & settings">
+            <Field label="Guarantee" hint="The least your purchase is worth on the date below. A lower one costs less.">
+              <Select value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
+                {LEVEL_NAMES.map((name, i) => {
+                  const x = levels[i];
+                  return (
+                    <option key={name} value={i} disabled={!x}>
+                      {!x ? `${name}: not on sale now` : needQty > 0n ? `At least $${worthText(atLeast(x, needQty))}, costs $${f7(premiumOf(x, needQty))}` : `$${fpx(x.payoff[1])} per ${P.unit}`}
+                    </option>
+                  );
+                })}
+                <option value={-1}>No guarantee</option>
+              </Select>
+            </Field>
+            {level >= 0 && <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />}
+            <Field label={`Max price per ${P.id}`} hint={ref.data ? `Now $${fpx(ref.data.price)} (${P.source}). A lower limit guarantees more, but the order may not fill.` : undefined}>
+              <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={funded} onChange={(e) => setFunded(e.target.checked)} disabled={!evm.data?.testusd_oft} />
+              Send the funds with the order (recommended)
+              {!funded && <span className="text-xs text-mute">(off: no TESTUSD leaves your wallet; a SIDERIQ test escrow on Stellar pays instead)</span>}
+              {!evm.data?.testusd_oft && <Badge tone="warn">OFT not deployed</Badge>}
+            </label>
+          </Advanced>
+        </Card>
+
+        <div className="min-w-0 space-y-4">
+          <section className="rounded-xl bg-slab p-5 text-paper sm:p-7" aria-label="What this order does">
+            <h2 className="display text-2xl sm:text-3xl">{amt ? <>${f7(amt, 0)} of {P.noun}</> : <>Your {P.noun}, paid from Ethereum</>}</h2>
+            <p className="mt-4 flex items-center gap-2 text-sm" aria-label="Arbitrum, then LayerZero, then Stellar">
+              {["Arbitrum", "LayerZero", "Stellar"].map((s, i) => (
+                <span key={s} className={`flex items-center gap-2 ${i ? "flex-1" : ""}`}>
+                  {i > 0 && <span aria-hidden className="h-px min-w-3 flex-1 bg-guard/60" />}
+                  <span>{s}</span>
+                </span>
+              ))}
+            </p>
+            {amt && needQty > 0n && (
+              <ul className="mt-5 divide-y divide-slab-line">
+                {mode === "protected" && at !== null && <Outcome when="If it falls" what={<>at least ${worthText(at)}</>} note={`on ${new Date(Number(offer!.expiry) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`} />}
+                <Outcome when="If it rises" what="all yours" note="no upper limit" />
+                {(mode === "spot" || offer) && <Outcome when="You pay" what={`$${f7(pays)}`} note={mode === "spot" ? "without a guarantee" : "guarantee included"} />}
+              </ul>
+            )}
+            <p className="mt-4 text-sm text-slab-mute">It usually takes a few minutes. Anything not used is returned to your Stellar account.</p>
+          </section>
+
+          <Card>
+            <div className="space-y-4">
+              {!ref.loading && !ref.data && <p className="text-sm text-warn">There is no live {P.noun} price right now (markets close on weekends and holidays).</p>}
+              {mode === "protected" && !offer && amt && needQty > 0n && !quotes.loading && !offers.loading && (
+                <p className="text-sm text-warn">
+                  No guarantee is on sale for this amount right now. Try a smaller amount, or{" "}
+                  <button className="font-medium underline" onClick={() => setLevel(-1)}>buy without one</button>.
+                </p>
+              )}
           <div className={`rounded-lg bg-field p-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-medium text-fg">Pay from: {ev.address && ev.name ? ev.name : "MetaMask"} (Arbitrum Sepolia)</div>
-                <div className="text-xs text-mute">Signs the order and pays TESTUSD + the LayerZero fee in ETH.</div>
+                <div className="text-xs text-mute">Pays the TESTUSD, and the LayerZero fee in ETH.</div>
               </div>
               {ev.address ? (
                 <button onClick={ev.disconnect} title="Disconnect" className="rounded-md border border-line px-2 py-1 font-mono text-xs text-accent hover:border-accent">
@@ -351,8 +421,8 @@ export default function Transfer() {
               </div>
             )}
           </div>
-
-          {((usingMm && !ev.stellarDeployed) || w.smartPending) && !editOwner ? (
+              {ev.address && (
+((usingMm && !ev.stellarDeployed) || w.smartPending) && !editOwner ? (
             <div>
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-sm font-medium text-fg">Your purchase arrives in a new Stellar account. How should it be protected?</span>
@@ -391,10 +461,10 @@ export default function Transfer() {
             </div>
           ) : (
             <div className="rounded-lg bg-field p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-sm font-medium text-fg">Receive on: a Stellar account</div>
-                  <div className="text-xs text-mute">Gets what you buy and the protection. Connect a Stellar wallet or paste an address.</div>
+                  <div className="text-xs text-mute">What you buy arrives here.</div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {!w.address && (
@@ -425,67 +495,19 @@ export default function Transfer() {
                 )}
               </div>
             </div>
-          )}
-        </div>
-      </Card>
-
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-start">
-        <Card title="1. Send your order">
-          <div className="space-y-3">
-            <ProductPicker />
-            <Field label="How much do you want to spend? (TESTUSD on Arbitrum)" hint={bal.data ? `You have ${f7(bal.data.usd)} TESTUSD on Arbitrum` : undefined}>
-              <Input value={spend} onChange={(e) => setSpend(e.target.value)} placeholder="Amount, e.g. 500" inputMode="decimal" />
-            </Field>
-            <div>
-              <div className="mb-2 text-sm font-medium text-fg">How much should be guaranteed?</div>
-              <div className="space-y-2" role="radiogroup" aria-label="Guaranteed worth">
-                {levels.map((x, i) =>
-                  x ? (
-                    <Choice
-                      key={LEVEL_NAMES[i]}
-                      selected={level === i}
-                      onSelect={() => setLevel(i)}
-                      title={needQty > 0n && amt ? `At least $${worthText(atLeast(x, needQty))}` : `$${fpx(x.payoff[1])} per ${P.unit} guaranteed`}
-                      sub={`${needQty > 0n && amt ? `$${fpx(x.payoff[1])} per ${P.unit} guaranteed on` : "On"} ${ts(x.expiry).slice(0, 10)}`}
-                      side={<>costs<br /><strong>{needQty > 0n ? `$${f7(premiumOf(x, needQty))}` : `$${fpx(x.premium_per_unit)} per ${P.unit}`}</strong></>}
-                    />
-                  ) : null,
-                )}
-                <Choice selected={level < 0} onSelect={() => setLevel(-1)} title="No guarantee" sub={`Just buy ${P.noun}.`} side="free" />
-              </div>
-            </div>
-            {level >= 0 && <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />}
-            {!amt ? (
-              <p className="text-sm text-mute">Enter an amount to see what you get. Unused funds are refunded to your Stellar account.</p>
-            ) : (
-            <div className="rounded-lg bg-field p-4 text-sm">
-              <div className="flex justify-between gap-2">
-                <span className="text-mute">You get</span>
-                <span className="text-fg">at least {f7(needQty, P.qtyDp)} {P.id}</span>
-              </div>
-              {mode === "protected" && !offer && (
-                <p className="mt-1 text-warn">This guarantee is not on sale for this amount right now. Choose another one or a smaller amount.</p>
+          )
               )}
-              <p className="mt-2 text-xs text-mute">Unused funds are refunded to your Stellar account.</p>
-            </div>
-            )}
-          </div>
-          <div className="mt-4 flex items-center gap-3">
-            {ev.address ? (
-              <Button onClick={submit} disabled={!deployed || !o || w.smartPending || !!ownerProblem || tx.busy || shortFunds || (funded && !evm.data?.testusd_oft)}>
-                {funded ? "Send order + funds" : "Send order (test escrow funding)"}
-              </Button>
-            ) : (
-              <Button onClick={() => ev.connect()} disabled={ev.connecting}>
-                Connect MetaMask to send
-              </Button>
-            )}
-            {!deployed && <Badge tone="warn">EVM side not deployed yet</Badge>}
-          </div>
+              {ev.address && (
+                <Button onClick={submit} disabled={!deployed || !o || w.smartPending || !!ownerProblem || tx.busy || shortFunds || (funded && !evm.data?.testusd_oft)}>
+                  {tx.busy ? "Working…" : amt ? `Send $${f7(pays)} and buy` : "Enter an amount"}
+                </Button>
+              )}
+              {ev.address && !funded && <p className="text-sm text-mute">Test escrow funding is on: no TESTUSD leaves your wallet.</p>}
+              {evm.data && !deployed && <Badge tone="warn">EVM side not deployed yet</Badge>}
           {shortFunds && o && bal.data && (
             <div className="mt-2 text-sm text-warn">
               {sent ? "Order sent. For another order: " : ""}
-              {o.maxPremium > 0n ? `${f7(o.amountIn)} TESTUSD plus up to ${f7(o.maxPremium)} protection premium needs ${f7(o.amountIn + o.maxPremium)}` : `This order needs ${f7(o.amountIn)} TESTUSD`}, and you have{" "}
+              {o.maxPremium > 0n ? `${f7(o.amountIn)} TESTUSD plus up to ${f7(o.maxPremium)} for the guarantee needs ${f7(o.amountIn + o.maxPremium)}` : `This order needs ${f7(o.amountIn)} TESTUSD`}, and you have{" "}
               {f7(bal.data.usd)} on Arbitrum Sepolia.
               {(() => {
                 // The premium scales with the amount, so the affordable spend is balance × amountIn / (amountIn + premium), rounded down to whole TESTUSD.
@@ -501,42 +523,31 @@ export default function Transfer() {
             </div>
           )}
           <TxStatus s={tx} />
-          <Advanced title="Settings">
-            <Field label={`Max price per ${P.id}`} hint={ref.data ? `Now $${fpx(ref.data.price)} (${P.source}). A lower limit guarantees more, but the order may not fill.` : undefined}>
-              <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
-            </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={funded} onChange={(e) => setFunded(e.target.checked)} disabled={!evm.data?.testusd_oft} />
-              Send the funds with the order (recommended)
-              {!funded && <span className="text-xs text-mute">(off: no TESTUSD leaves your wallet; a SIDERIQ test escrow on Stellar pays instead)</span>}
-              {!evm.data?.testusd_oft && <Badge tone="warn">OFT not deployed</Badge>}
-            </label>
-          </Advanced>
-          {preview && (
-            <Advanced title={`Message payload (${preview.length} bytes)`}>
-              <p className="text-xs text-mute">Payload v1; the order id is assigned on-chain.</p>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-field p-2 font-mono text-[10px] text-accent/80">{hex(preview)}</pre>
-            </Advanced>
-          )}
-        </Card>
+            </div>
+          </Card>
 
-        <Card title="2. Track it">
-          {!lookup && <p className="mb-4 text-sm text-mute">After you send, the order appears here and moves through five steps: sent, delivered, funded, bought, confirmed back on Arbitrum. You can also paste an earlier order ID.</p>}
-          <Field label="Order ID">
-            <Input value={lookup} onChange={(e) => setLookup(e.target.value.trim())} placeholder="0x…" />
-          </Field>
-          {sent && <p className="mt-2 text-xs text-mute">Sent {sent.slice(0, 18)}…. LayerZero delivery to Stellar typically takes minutes on testnet.</p>}
+          {lookup && (
+            <Card title="Your order">
+              {sent && <p className="mb-3 text-sm text-mute">Sent. You can close this page; it completes on its own.</p>}
+              {!status.data && <p className="text-sm text-mute">{status.loading ? "Looking it up…" : "Not a valid order ID (0x and 64 characters)."}</p>}
           {status.data && (
             <div className="mt-4 space-y-2 text-sm">
-              <Step done={!!status.data.evmState && status.data.evmState.status >= 1n} label="Sent on Arbitrum Sepolia" />
-              <Step done={!!status.data.stellar} label={`Delivered to Stellar gateway${status.data.stellar ? ` (status ${String((status.data.stellar as { status: string[] }).status[0])})` : ""}`} />
-              <Step done={!!status.data.ack && status.data.ack[0] >= 2} label={`Funded on Stellar (${fundedViaOft(status.data.stellar) ? "LayerZero OFT credit" : "test escrow"})`} />
-              <Step done={!!status.data.ack && status.data.ack[0] === 3} label={`Executed by order engine${status.data.ack?.[3] ? `, option #${status.data.ack[3]}` : ""}`} />
-              <Step done={!!status.data.evmState && status.data.evmState.status >= 4n} label={`ACK received on Arbitrum (${status.data.evmState ? EVM_STATUS[Number(status.data.evmState.status)] : "unknown"})`} />
+              <Step done={!!status.data.evmState && status.data.evmState.status >= 1n} label="Sent from Arbitrum" />
+              <Step done={!!status.data.stellar} label={`Arrived on Stellar${status.data.stellar ? ` (status ${String((status.data.stellar as { status: string[] }).status[0])})` : ""}`} />
+              <Step done={!!status.data.ack && status.data.ack[0] >= 2} label={`Money arrived (${fundedViaOft(status.data.stellar) ? "LayerZero OFT credit" : "test escrow"})`} />
+              <Step done={!!status.data.ack && status.data.ack[0] === 3} label={`Bought${status.data.ack?.[3] ? `, option #${status.data.ack[3]}` : ""}`} />
+              <Step done={!!status.data.evmState && status.data.evmState.status >= 4n} label={`Confirmed back on Arbitrum (${status.data.evmState ? EVM_STATUS[Number(status.data.evmState.status)] : "unknown"})`} />
               {status.data.ack && <p className="text-xs text-mute">Stellar ACK status {status.data.ack[0]}, engine order #{String(status.data.ack[1])}, amount {f7(status.data.ack[2])}</p>}
             </div>
           )}
-        </Card>
+              {cancelled && <p className="mt-3 text-sm text-warn">This order was not filled in time. The money was returned to the Stellar account it was for.</p>}
+            </Card>
+          )}
+          <details className="px-1 text-sm">
+            <summary className="cursor-pointer text-mute hover:text-accent">Look up an earlier order</summary>
+            <div className="mt-2"><Input aria-label="Order ID" value={lookup} onChange={(e) => setLookup(e.target.value.trim())} placeholder="Order ID, 0x…" /></div>
+          </details>
+        </div>
       </div>
 
       <Advanced title="Technical details (LayerZero)">
@@ -561,10 +572,17 @@ export default function Transfer() {
           by GUID and records malformed payloads as rejected instead of panicking. Source-chain users cannot move Stellar funds they do not own:
           execution outputs and refunds go only to the Stellar owner named in the order.
         </p>
+          {preview && (
+            <Advanced title={`Message payload (${preview.length} bytes)`}>
+              <p className="text-xs text-mute">Payload v1; the order id is assigned on-chain.</p>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-field p-2 font-mono text-[10px] text-accent/80">{hex(preview)}</pre>
+            </Advanced>
+          )}
       </Advanced>
     </>
   );
 }
+
 
 /** OFT-funded intents carry the OFT address as fundingRef; message-only ones carry zero. */
 function fundedViaOft(i: Record<string, unknown> | null | undefined): boolean {

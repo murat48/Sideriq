@@ -7,6 +7,9 @@
  * best venue, expire past the deadline, send the ACK back over LayerZero.
  * Nobody has to run anything per order.
  *
+ * Orders whose LayerZero message was verified but not executed on Stellar (the default executor's
+ * budget was too small) are delivered by this keeper too: lz-executor.ts, checked every minute.
+ *
  * Restart-safe: on start it rescans the RPC's event window (about 7 days),
  * and ACKs already sent are read back from ack_sent events, so an ACK is
  * never sent twice for the same final status.
@@ -14,9 +17,12 @@
  *   npm run keeper:watch        (also started by `npm run demo`)
  *   KEEPER=<cli identity>  POLL_MS=<ms, default 10000>
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { scValToNative } from "@stellar/stellar-sdk";
-import { cliKeypair, deployments, server } from "./lib.ts";
+import { ROOT, cliKeypair, deployments, retryRead, server } from "./lib.ts";
 import { ACK, Keeper, VENUES } from "./keeper-core.ts";
+import { rescueRound } from "./lz-executor.ts";
 
 const d = deployments();
 const POLL_MS = Number(process.env.POLL_MS ?? 10_000);
@@ -47,7 +53,7 @@ async function readEvents() {
     ? { cursor, filters, limit: 200 }
     : { startLedger: (await server.getHealth()).oldestLedger, filters, limit: 200 };
   for (let page = 0; page < 200; page++) {
-    const r = await server.getEvents(req);
+    const r = await retryRead(() => server.getEvents(req));
     for (const e of r.events) {
       const name = scValToNative(e.topic[0]) as string;
       const id = e.topic[1] ? Buffer.from(scValToNative(e.topic[1]) as Uint8Array).toString("hex") : "";
@@ -98,6 +104,8 @@ await readEvents();
 started = true;
 log(`${done.size} intents already finished, ${pending.size} to check`);
 
+const oft = (JSON.parse(readFileSync(join(ROOT, "deployments", "arbitrum-sepolia.json"), "utf8")) as { testusd_oft?: string }).testusd_oft;
+let nextRescue = 0;
 let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => ((stopping = true), process.exit(0)));
 while (!stopping) {
@@ -105,6 +113,10 @@ while (!stopping) {
     await tick();
   } catch (e) {
     log(`RPC error: ${(e as Error).message}; retrying`);
+  }
+  if (oft && Date.now() > nextRescue) {
+    nextRescue = Date.now() + 60_000;
+    await rescueRound(k, oft, log).catch((e) => log(`delivery check failed: ${(e as Error).message}; retrying`));
   }
   await new Promise((r) => setTimeout(r, POLL_MS));
 }

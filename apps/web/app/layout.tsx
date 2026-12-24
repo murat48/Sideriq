@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Nav />
           <main className="mx-auto max-w-6xl px-4 py-9 sm:px-6 sm:py-12">{children}</main>
           <footer className="mx-auto max-w-6xl px-4 pb-10 text-xs leading-5 text-mute sm:px-6">
-            SIDERIQ is unaudited hackathon software on Stellar testnet. Gold and euro prices come from the Reflector testnet oracle, silver from gold-api.com. ML-DSA-65
+            SIDERIQ is unaudited hackathon software on Stellar testnet. The contracts use gold and euro prices from the Reflector testnet oracle and silver from gold-api.com; the Buy page shows gold and euro prices from Reflector on mainnet. ML-DSA-65
             protects smart-account authorization only; it does not make the whole system post-quantum secure. See docs/LIMITATIONS.md.
           </footer>
           </ProductProvider>

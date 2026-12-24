@@ -13,6 +13,7 @@ User escrow in the order engine, writer collateral and credits in the options ma
 | Registry admin | Listing instruments and oracle policies, upgrading the registry | Moving any user funds. Changing terms of existing offers, which snapshot their oracle policy |
 | Options market admin | Pause (new offers and fills only), fee ≤ 5%, withdrawing accrued fees | Collateral, credits, filled terms. The contract is not upgradeable |
 | Order engine admin | Adapter allow-list, gateway address, pause | Escrow. Outputs always go to the order owner; adapters are balance-checked |
+| Auto-buy admin | Adapter allow-list, pause | Deposits. `stop` works while paused; each run is bounded by the owner's signed terms and checked against the reference price and balances |
 | Oracle feeds | Expiry and reference prices within the guard's quorum and deviation bounds | With `min_sources ≥ 2`, a single feed cannot set the price |
 | Reflector FX (testnet, current TGOLD policy) | **The XAU price**: the policy has one source (`min_sources = 1`), so the guard checks freshness, identity, decimals and resolution, but cannot cross-check it | — |
 | FIXTURE oracle admin (testnet, offers #1–#2 only) | **Everything about the price**: it is a fixture | — |
@@ -53,6 +54,6 @@ Stellar consensus, Ed25519 transaction source and fee-payer accounts, EVM accoun
 ## Known gaps
 
 - No external audit, and no formal verification.
-- Under-provisioned executor gas leaves verified messages undelivered (observed once at 200 000). Liveness can be restored by anyone calling `lz_receive`; safety is unaffected.
+- Under-provisioned executor gas leaves verified messages undelivered (observed once at 200 000). Liveness can be restored by anyone calling `lz_receive`, and the keeper does so for funded orders; safety is unaffected.
 - Executor budgets (400 000 for gateway messages, 3 000 000 / 4 000 000 for OFT `lz_receive` / `lz_compose`) come from measurement, not from LayerZero documentation. Heavier messages may need more.
 - The live XAU price has a single source. FIXTURE oracles (old offers) and the TEST AMM are single-operator test infrastructure, and the Soroswap/Aquarius TESTUSD/TGOLD pools hold only our own liquidity.

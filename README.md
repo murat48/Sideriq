@@ -14,6 +14,7 @@ Three RWA test instruments are listed: **TGOLD** (gold, Reflector XAU/USD), **TE
 
 | Feature | Status | Evidence |
 |---|---|---|
+| **Auto-buy plans**: "every day, $50 of gold with its guaranteed price; sell it if it rises 5%". One signature and one deposit; each purchase, its put and its sell order are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); no plan has run over several real days yet | `auto_buy_plan`, `auto_buy_web` evidence; buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
 | Atomic Protected Order: escrow, AMM spot buy and put-spread fill in one tx | ✅ testnet (TEST AMM) | tx `ad89dc93…f442` |
 | Same Protected Order routed through live testnet DEXes | ✅ testnet: **Soroswap** router (tx `d7c9390f…fa49`) and **Aquarius** pool (tx `7049debf…8d16`) | `deployments/testnet-evidence.json` |
 | Reflector oracle: TGOLD policy reads XAU/USD from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
@@ -54,6 +55,7 @@ contracts/stellar/        Soroban workspace (soroban-sdk 30.0.0)
   contracts/registry      instrument registry + oracle policies (rejects crypto options)
   contracts/options_market fully collateralized puts / put spreads
   contracts/order_engine  spot/limit/stop + atomic Protected Orders, adapter allow-list
+  contracts/auto_buy      daily buy plans: spot + put + optional take-profit order per run, oracle guard, refund on stop
   contracts/smart_account ML-DSA-65 custom account with trading policy and timelocked recovery
   contracts/evm_account   custom account owned by an Ethereum address (EIP-712 / secp256k1), same trading policy
   contracts/evm_account_factory  permissionless, deterministic deployer: one evm_account per Ethereum address
@@ -116,15 +118,17 @@ node --experimental-strip-types scripts/ts/deploy-evm-account.ts   # upload evm_
 node --experimental-strip-types scripts/ts/evm-account-demo.ts     # on-chain demo: Ethereum key -> Stellar account -> protected buy
 
 npm run quotes              # quote bot only: -- --dry-run shows what it would do
-npm run orders              # order bot only: executes stop-loss and limit orders, returns expired escrow, settles and pays expired options
+npm run orders              # order bot only: makes due auto-buy purchases, executes stop-loss and limit orders, returns expired escrow, settles and pays expired options
+npm run pools               # pool keeper only: moves the TEST pools to the market price (operator's own TEST tokens; not trading volume)
+npm run plan:test           # end-to-end check of auto-buy plans (needs the order bot running)
 npm run short               # opens one real guaranteed-price position with a chosen date (6 minutes by default), to show a settlement
 npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
-npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD) + the quote bot + the order bot + the contract lifetime top-up
+npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
 ```
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 140 passing:
+Test totals at the time of writing are 155 passing:
 
 | Suite | Tests |
 |---|---|
@@ -132,13 +136,14 @@ Test totals at the time of writing are 140 passing:
 | registry | 9 |
 | options_market | 21 (includes a randomized conservation property) |
 | order_engine | 14 |
+| auto_buy | 14 (includes a randomized conservation property) |
 | smart_account | 13 |
 | evm_account / evm_account_factory | 12 / 1 |
 | relay_oracle | 5 |
 | soroswap_adapter | 6 |
 | aquarius_adapter | 6 |
 | gateway | 19 |
-| SDK | 10 |
+| SDK | 11 |
 | EVM | 10 |
 
 ## Testnet deployment (Stellar testnet, protocol 30)
@@ -147,6 +152,7 @@ Test totals at the time of writing are 140 passing:
 |---|---|
 | Registry | `CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ` |
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
+| Auto-buy plans | `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY` |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
 | Soroswap adapter / Aquarius adapter | `CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN` / `CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5` |
@@ -175,6 +181,12 @@ Anyone can write an offer (**Technology → All options**); the full maximum pay
 - **Collateral:** a put locks its full strike, about ten times more than the put spreads offered before. The registry caps one offer at 10,000 TESTUSD, so a single gold offer covers 2.5 oz.
 - **Replacing offers:** an offer is replaced when its fair premium moves over 25%, under a quarter of its capacity is left, or it is close to expiry. The old one is cancelled 30 minutes later; sold positions are not affected.
 - **Not covered:** one flat volatility, no skew, no hedging, no jump risk. The contracts never read this model.
+
+## Not built yet
+
+- Locking a buy or sell price ahead of time (calls), and getting paid to wait: selling a guarantee, or being paid to buy lower.
+- A cheaper guarantee that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
+- A second gold price source, so that one feed cannot stop or mislead the market.
 
 ## Silver price (TSILVER)
 

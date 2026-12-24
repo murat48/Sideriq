@@ -4,15 +4,11 @@ import { AccountChoice } from "@/components/AccountChoice";
 import { formatEther } from "ethers";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, TxLink, useAsync } from "@/components/ui";
-import { f7, fpx, rel } from "@/lib/format";
+import { f7, fpx } from "@/lib/format";
 import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
 import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd } from "@/lib/onboard";
-import { allOffers, spotPrice } from "@/lib/protocol";
-import { ValuePanel } from "@/components/ValuePanel";
+import { spotPrice } from "@/lib/protocol";
 import { useWallet } from "@/lib/wallet";
-import { VENUES } from "@/lib/config";
-import { Chip } from "@/components/Choices";
-import { DEFAULT_LEVEL, atLeast, planSwap, premiumOf, putLevels, worthText } from "@/lib/guarantee";
 import { FixtureBadge, Ingot, PRODUCTS, useProduct } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
@@ -40,18 +36,6 @@ export default function Home() {
   }
 
   const { product: P, setProduct } = useProduct();
-  const offers = useAsync(allOffers, [], 60_000);
-  const spot = prices.data?.find((x) => x.p.id === P.id)?.d?.price ?? null;
-  const [level, setLevel] = useState<number>(DEFAULT_LEVEL);
-  // The example uses live pool quotes and live offers, the same way the Buy page does.
-  const plan = useAsync(
-    async () => ({ id: P.id, ...(await planSwap(P, VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm"), EXAMPLE, 50n)) }),
-    [P.id],
-    60_000,
-  );
-  const minOut = plan.data?.id === P.id ? plan.data.minOut : 0n;
-  const levels = putLevels(offers.data, P.id, spot, minOut);
-  const offer = minOut > 0n ? (levels[level] ?? levels.find(Boolean) ?? null) : null;
 
   return (
     <div className="space-y-14 sm:space-y-20">
@@ -59,7 +43,7 @@ export default function Home() {
         <div>
           <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">Own gold at a guaranteed price.</h1>
           <p className="mt-5 max-w-md text-lg text-mute">
-            Buy gold, silver or a euro fund with a guaranteed price on a set date. The purchase and the guarantee go through together, or not at all.
+            Buy a little gold every day. Each purchase comes with a guaranteed price on a set date, in the same transaction. Set a rise at which it is sold for you.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/protected" className={`${primary} border border-accent !px-5 !py-3 !text-base`}>
@@ -71,59 +55,28 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="min-w-0">
-          <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-well p-1" role="radiogroup" aria-label="Example asset">
-            {(prices.data ?? PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
-              <button
-                key={p.id}
-                role="radio"
-                aria-checked={p.id === P.id}
+        <ul className="min-w-0 space-y-3" aria-label="Live prices">
+          {(prices.data ?? PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
+            <li key={p.id}>
+              <Link
+                href="/protected"
                 onClick={() => setProduct(p.id)}
                 title={`${p.source}${p.fixture ? " (FIXTURE: set by the deployer, not market data)" : ""}`}
-                className={`rounded-md px-2 py-2 text-left sm:px-3 ${p.id === P.id ? "bg-field" : "hover:bg-panel"}`}
+                className="flex items-center justify-between gap-4 rounded-xl bg-panel p-5 hover:bg-well"
               >
-                <span className="flex items-center text-sm font-medium text-fg">
-                  <Ingot color={p.tint} className="mr-1.5 h-2.5 w-4" />
+                <span className="flex items-center text-lg font-semibold text-fg">
+                  <Ingot color={p.tint} className="mr-3 h-3.5 w-6" />
                   {p.name}
-                </span>
-                <span className="mt-0.5 block text-sm tabular-nums text-mute">
-                  {d ? `$${fpx(d.price)}` : prices.loading ? "…" : "no live price"}
                   {p.fixture && <FixtureBadge />}
                 </span>
-              </button>
-            ))}
-          </div>
-          {offer ? (
-            <>
-              <div className="mb-3 rounded-xl bg-panel p-4 sm:p-5">
-                <p className="text-lg text-fg">
-                  Buy $1,000 of {P.noun}. On {day(offer.expiry)} it is worth <strong className="tabular-nums">at least ${worthText(atLeast({ payoff: ["Put", offer.payoff[1]] }, minOut))}</strong>, wherever the price is.
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {levels.map((o, i) => o && (
-                    <Chip key={i} onClick={() => setLevel(i)} active={o === offer}>at least ${worthText(atLeast({ payoff: ["Put", o.payoff[1]] }, minOut))}</Chip>
-                  ))}
-                  <span className="text-sm tabular-nums text-mute">The guarantee costs ${f7(premiumOf(offer, minOut))}</span>
-                </div>
-              </div>
-              <ValuePanel
-                key={P.id}
-                product={P}
-                terms={{ payoff: ["Put", offer.payoff[1]] }}
-                qty={minOut}
-                own={plan.data!.out}
-                paid={EXAMPLE + premiumOf(offer, minOut)}
-                spot={spot}
-                when={day(offer.expiry)}
-                note="Live prices, with pool fees included."
-              />
-            </>
-          ) : (
-            <div className="grid h-[27rem] place-items-center rounded-xl bg-slab p-6 text-center text-slab-mute">
-              {prices.loading || offers.loading || plan.loading ? "Reading live prices from Stellar…" : `No guaranteed ${P.noun} price is on sale right now. Try another asset.`}
-            </div>
-          )}
-        </div>
+                <span className="flex items-center gap-4 text-lg tabular-nums text-fg">
+                  {d ? `$${fpx(d.price)}` : <span className="text-base text-mute">{prices.loading ? "…" : "no live price"}</span>}
+                  <span aria-hidden className="text-accent">→</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section>
@@ -175,10 +128,6 @@ export default function Home() {
     </div>
   );
 }
-
-const S7 = 10_000_000n;
-const EXAMPLE = 1000n * S7; // TESTUSD spent in the hero example
-const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 function Fact({ title, text }: { title: string; text: string }) {
   return (
@@ -359,7 +308,7 @@ function StellarGuide() {
           <>
             <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
-              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose an amount and how much should be guaranteed.
+              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose how much to buy every day and how much of it should be guaranteed.
             </p>
             <Link href="/protected" className={`mt-4 inline-block ${primary}`}>
               Buy {"→"}

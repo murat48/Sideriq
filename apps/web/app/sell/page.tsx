@@ -1,21 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
 import { limitMinOut, stopMinOut } from "@/lib/autosell";
 import { D, VENUES } from "@/lib/config";
 import { f7, fpx, rel, safeP7, S7 } from "@/lib/format";
-import { allOffers, allOrders, ammQuote, spotPrice } from "@/lib/protocol";
+import { allOrders, ammQuote, spotPrice } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
 import { useEvmWallet } from "@/lib/evm";
 import { evmSpendLimit } from "@/lib/evmAccount";
 import { ProductPicker, productById, useProduct } from "@/lib/products";
-import { Chip, Choice, Line, Question } from "@/components/Choices";
-import { DatePicker } from "@/components/DatePicker";
-import { DEFAULT_LEVEL, LEVEL_NAMES, premiumOf } from "@/lib/guarantee";
-import { secureOffer, useGuaranteeDate, useQuotes } from "@/lib/quotes";
+import { Chip, Line } from "@/components/Choices";
 
 type Dir = "falls" | "rises";
 const CHIPS: Record<Dir, bigint[]> = { falls: [3n, 5n, 10n], rises: [5n, 10n, 20n] };
@@ -32,28 +29,11 @@ const day = (secs: number) => new Date(secs * 1000).toLocaleDateString("en-US", 
  */
 export default function Sell() {
   const { product: P } = useProduct();
-  const [way, setWay] = useState<"order" | "guarantee">("order");
   return (
     <>
       <PageHeader title={`Sell ${P.noun}`} sub="Set your price now. You do not have to watch the market." />
       <div className="mb-4 flex flex-wrap items-center gap-3"><ProductPicker /></div>
-      <div className="mb-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How to set the price">
-        <Choice
-          selected={way === "order"}
-          onSelect={() => setWay("order")}
-          title="Sell order"
-          sub="Sold when your price is reached. In a sudden drop it can sell lower, or wait."
-          side="free"
-        />
-        <Choice
-          selected={way === "guarantee"}
-          onSelect={() => setWay("guarantee")}
-          title="Guaranteed price"
-          sub={`Keep your ${P.noun}. If it is worth less on the date, you are paid the difference.`}
-          side="has a cost"
-        />
-      </div>
-      {way === "order" ? <SellOrders /> : <Guarantee key={P.id} />}
+      <SellOrders />
     </>
   );
 }
@@ -284,7 +264,7 @@ function SellOrders() {
                   <Line k="If the price is not reached" v={`Your ${P.id} comes back`} />
                 </div>
                 <p className="mt-3 text-sm text-mute">
-                  There is no premium, but after a sale you no longer own that {P.noun}. To keep it and still be paid for a drop, choose the guaranteed price above.
+                  This is free. After a sale you no longer own that {P.noun}.
                 </p>
               </>
             )}
@@ -348,132 +328,5 @@ function SellOrders() {
         </div>
       </div>
     </>
-  );
-}
-
-/** Buys a put for tokens the user already holds: they stay in the wallet, the difference is paid at expiry. */
-function Guarantee() {
-  const w = useWallet();
-  const act = useAct();
-  const tx = useTx();
-  const { product: P } = useProduct();
-  const [amount, setAmount] = useState("");
-  const [level, setLevel] = useState(DEFAULT_LEVEL);
-  const until = useGuaranteeDate();
-  const [done, setDone] = useState<{ hash: string; text: string } | null>(null);
-  const offers = useAsync(allOffers, [], 30_000);
-  const ref = useAsync(() => spotPrice(P.id).then((r) => r.price).catch(() => null), [], 30_000);
-  const bal = useAsync(async () => (w.actor ? { have: await balance(P.token, w.actor), usd: await balance(D.testusd, w.actor) } : null), [w.actor], 30_000);
-  const qty = safeP7(amount);
-  const ok = !!qty && qty > 0n;
-  const quotes = useQuotes({ product: P.id, expiry: until.expiry, offers: offers.data, spot: ref.data, need: qty ?? 0n });
-  const { levels } = quotes;
-  const offer = levels[level];
-  const cost = offer && ok ? premiumOf(offer, qty) : null;
-  // one guarantee locks at most 10,000 TESTUSD; a standing offer has what is left of it
-  const most = levels.reduce((a, o) => {
-    const q = !o ? 0n : o.offer ? o.offer.qty_total - o.offer.qty_filled : (10_000n * S7 * S7) / o.payoff[1];
-    return q > a ? q : a;
-  }, 0n);
-
-  async function buy() {
-    if (!offer || !ok || !w.actor || cost === null) return;
-    const text = `On ${day(Number(offer.expiry))} your ${f7(qty, P.qtyDp)} ${P.id} is worth at least $${f7((qty * offer.payoff[1]) / S7)}.`;
-    const r = await tx.run(async (st) => {
-      const id = await secureOffer(P.id, offer, qty, w.actor, st);
-      return act(D.options_market, "fill_offer", [addr(w.actor!), addr(w.actor!), u64(id), i128(qty), i128(cost)], st);
-    });
-    if (!r) return;
-    setDone({ hash: r.hash, text });
-    setAmount("");
-    offers.refresh();
-    bal.refresh();
-  }
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] lg:items-start">
-      <Card>
-        <div className="space-y-7">
-          <Question label="How much?" note={bal.data ? `You have ${f7(bal.data.have, P.qtyDp)} ${P.id}` : undefined}>
-            <div className="relative">
-              <Input aria-label="Amount" value={amount} placeholder="0" onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">{P.id}</span>
-            </div>
-            <div className="mt-2 flex gap-2">
-              <Chip onClick={() => bal.data && setAmount(exact(bal.data.have / 2n))} disabled={!bal.data?.have}>Half</Chip>
-              <Chip onClick={() => bal.data && setAmount(exact(bal.data.have))} disabled={!bal.data?.have}>All</Chip>
-            </div>
-          </Question>
-          <Question label="At least how much should it be worth?" note={ref.data ? `Now $${fpx(ref.data)}` : undefined}>
-            <div className="space-y-2" role="radiogroup" aria-label="Guaranteed price">
-              {levels.some(Boolean) ? (
-                levels.map((o, i) =>
-                  o ? (
-                    <Choice
-                      key={LEVEL_NAMES[i]}
-                      selected={level === i}
-                      onSelect={() => setLevel(i)}
-                      title={`$${fpx(o.payoff[1])} per ${P.unit}`}
-                      sub={`Guaranteed on ${day(Number(o.expiry))}`}
-                      side={<>costs<br /><strong>${ok ? f7(premiumOf(o, qty)) : `${fpx(o.premium_per_unit)} per ${P.unit}`}</strong></>}
-                    />
-                  ) : null,
-                )
-              ) : (
-                <Empty>{offers.loading || quotes.loading ? "Loading…" : ok ? "No single offer covers this amount. Try a smaller one." : "No guaranteed price is on sale right now."}</Empty>
-              )}
-            </div>
-          </Question>
-          <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />
-        </div>
-        <Advanced title="Details">
-          {offer && (
-            <div className="text-sm">
-              <Line k="Offer" v={offer.offer ? <>#{String(offer.offer.id)} · <Addr a={offer.offer.writer} /></> : "opened by the SIDERIQ demo writer when you buy"} />
-              <Line k="Type" v={`Put ${fpx(offer.payoff[1])}, cash-settled`} />
-              <Line k="Left on sale" v={`up to ${f7(most, P.qtyDp)} ${P.id}`} />
-              <Line k="Price source" v={P.source} />
-            </div>
-          )}
-          <p className="text-xs text-mute">
-            The seller locked the full payout before you buy. The price is checked once, on the date. If no valid price exists then, the guarantee is cancelled and its cost is refunded.
-          </p>
-        </Advanced>
-      </Card>
-      <Card title="What happens">
-        {offer && ok && cost !== null ? (
-          <>
-            <p className="text-lg text-fg">
-              On {day(Number(offer.expiry))}, your {f7(qty, P.qtyDp)} {P.id} is worth <strong>at least ${f7((qty * offer.payoff[1]) / S7)}</strong>.
-            </p>
-            <div className="mt-4">
-              <Line k="Cost, once" v={`${f7(cost)} TESTUSD`} />
-              <Line k={`If ${P.noun} is at $${fpx((offer.payoff[1] * 9n) / 10n)}`} v={`you are paid ${f7((qty * (offer.payoff[1] / 10n)) / S7)}`} />
-              <Line k={`If ${P.noun} is above $${fpx(offer.payoff[1])}`} v="no payment, the gain is yours" />
-            </div>
-            <p className="mt-3 text-sm text-mute">Your {P.id} is not locked and is not sold: you can still sell it whenever you want.</p>
-            {bal.data && bal.data.have < qty && (
-              <p className="mt-4 rounded-md bg-warn/10 px-3 py-2.5 text-sm text-warn">You have {f7(bal.data.have, P.qtyDp)} {P.id}. The guarantee only makes sense for {P.noun} you own.</p>
-            )}
-            {bal.data && bal.data.usd < cost && <p className="mt-4 text-sm text-warn">You have {f7(bal.data.usd)} TESTUSD, not enough for the cost.</p>}
-          </>
-        ) : (
-          <p className="text-base text-mute">Enter an amount to see the price{most > 0n ? ` (up to ${f7(most, P.qtyDp)} ${P.id} per purchase)` : ""}.</p>
-        )}
-        <div className="mt-5">
-          {w.canAct ? (
-            <Button onClick={buy} disabled={!offer || !ok || cost === null || tx.busy || !bal.data || bal.data.usd < cost || bal.data.have < qty}>
-              {tx.busy ? "Working…" : cost !== null ? `Guarantee it for $${f7(cost)}` : "Guarantee the price"}
-            </Button>
-          ) : (
-            <Button onClick={w.connect} disabled={w.connecting}>{w.connecting ? "Connecting…" : "Connect wallet to continue"}</Button>
-          )}
-        </div>
-        <TxStatus s={tx} />
-        {done && !tx.busy && !tx.error && (
-          <p className="mt-2 text-sm text-ok">{done.text} <Link href="/portfolio" className="font-medium underline">See my gold</Link></p>
-        )}
-      </Card>
-    </div>
   );
 }

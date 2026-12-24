@@ -88,8 +88,8 @@ export function maxLoss(q: { paid: bigint; premium: bigint; qty: bigint; strike:
 }
 
 /** Why a live offer should be replaced, or null to keep it. `fair` is quotePremium for the offer's own terms now. */
-export function requoteReason(o: { premium: bigint; fair: bigint; remaining: bigint; target: bigint; validSecs: number; movePct?: bigint }): string | null {
-  if (o.validSecs < 2 * 86400) return "expires soon";
+export function requoteReason(o: { premium: bigint; fair: bigint; remaining: bigint; target: bigint; validSecs: number; movePct?: bigint; minValid?: number }): string | null {
+  if (o.validSecs < (o.minValid ?? 2 * 86400)) return "expires soon";
   if (o.remaining * 4n < o.target) return "less than a quarter of the capacity is left";
   const diff = o.fair > o.premium ? o.fair - o.premium : o.premium - o.fair;
   const pct = o.movePct ?? 15n;
