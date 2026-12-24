@@ -199,7 +199,7 @@ export default function Trade() {
             </table>
           )}
           <p className="mt-4 text-xs text-mute">
-            Execution goes through allow-listed swap adapters only: Soroswap and Aquarius (their public testnet routers, with TESTUSD/TGOLD, TESTUSD/TSILVER and TESTUSD/TEUR pools
+            Execution goes through allow-listed swap adapters only: Soroswap and Aquarius (their public testnet routers, with TESTUSD/TGOLD, TESTUSD/TSILVER, TESTUSD/TEUR and TESTUSD/TBOND pools
             seeded by the deployer) and the SIDERIQ TEST AMM (<Addr a={D.test_amm} />, TGOLD only). The engine checks balance deltas, so an adapter that lies about its output reverts the whole order.
           </p>
         </Card>

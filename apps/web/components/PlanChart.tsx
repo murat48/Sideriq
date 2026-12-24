@@ -25,7 +25,7 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
     return () => ro.disconnect();
   }, []);
 
-  const dp = P.id === "TEUR" ? 4 : 2;
+  const dp = P.priceDp;
   const H = 210, T = 26, B = 26, R = 56, L = 8;
   const end = Math.max(...prices.map((p) => p.t), ...buys.map((b) => b.t));
   const start = Math.min(end - 22 * HOUR, ...buys.map((b) => b.t - 2 * HOUR));

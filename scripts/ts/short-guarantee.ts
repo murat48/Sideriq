@@ -24,7 +24,7 @@ const writer = cliKeypair(process.env.WRITER ?? "sideriq-writer");
 const payer = cliKeypair(process.env.BUYER ?? "sideriq-user");
 const owner = opt("for", payer.publicKey());
 const product = opt("product", "TGOLD");
-const VOL: Record<string, number> = { TGOLD: 0.25, TSILVER: 0.5, TEUR: 0.08 };
+const VOL: Record<string, number> = { TGOLD: 0.25, TSILVER: 0.5, TEUR: 0.08, TBOND: 0.02 };
 const n = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const qty = BigInt(Math.round(Number(opt("qty", "0.2")) * 1e7));
 const pct = Number(opt("strike-pct", "102"));

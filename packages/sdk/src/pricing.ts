@@ -54,12 +54,13 @@ export const nextExpiry = (now: number, days: number): number => expiryOn(now + 
 
 /**
  * Guaranteed-price levels a writer keeps open per instrument, as strike / price:
- * tight, balanced, light. Silver moves more than gold and the euro less, so their steps differ.
+ * tight, balanced, light. Silver moves more than gold, the euro less and the bond token hardly, so their steps differ.
  */
 export const LEVELS: Record<string, readonly [number, number, number]> = {
   TGOLD: [0.985, 0.957, 0.93],
   TSILVER: [0.97, 0.92, 0.87],
   TEUR: [0.995, 0.985, 0.97],
+  TBOND: [0.998, 0.995, 0.99],
 };
 
 /** How long a guarantee runs, in days: about a week, a month and three months (the registry allows 90 days). */

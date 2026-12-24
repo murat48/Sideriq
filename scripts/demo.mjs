@@ -1,9 +1,9 @@
 // `npm run demo`: the web app plus the always-on cross-chain keeper, so an
 // order sent from MetaMask is executed and ACKed with nobody running anything,
-// and the price relay for TSILVER (gold-api.com XAG/USD posted on chain by the
-// SIDERIQ operator key: market data, single operator; see README).
+// and the price relay for gold, silver and the bond token (public market prices posted on
+// chain by the SIDERIQ operator key: market data, single operator; see README "Prices").
 // Also runs the quote bot that keeps the demo writer's offers priced, and the order bot
-// that executes stop-loss and limit orders, makes the buys of auto-buy plans, and settles and
+// that executes stop-loss and limit orders, makes the buys of auto-buy plans, executes switch orders, and settles and
 // pays expired options. The pool keeper moves the test pools to the market price, as arbitrage
 // does on a live market; without it the price guards would refuse to buy.
 // It also keeps the contracts' storage lifetime (TTL) two days above the point where they
@@ -27,10 +27,10 @@ function run(name, cmd, args, { essential }) {
           : name === "quote bot"
             ? `\n[demo] quote bot stopped (exit ${code}). Existing offers stay open but are not repriced (npm run quotes).\n`
           : name === "order bot"
-            ? `\n[demo] order bot stopped (exit ${code}). Auto-buy plans, stop-loss and limit orders, and the results of expired options, wait until it runs again (npm run orders; needs the sideriq-orders identity, see docs/DEMO_RUNBOOK.md).\n`
+            ? `\n[demo] order bot stopped (exit ${code}). Auto-buy plans, switch orders, stop-loss and limit orders, and the results of expired options, wait until it runs again (npm run orders; needs the sideriq-orders identity, see docs/DEMO_RUNBOOK.md).\n`
           : name === "pool keeper"
             ? `\n[demo] pool keeper stopped (exit ${code}). When the market moves away from the test pools, purchases are refused until it runs again (npm run pools; needs the sideriq-pools identity, see scripts/deploy-auto-buy.sh).\n`
-          : `\n[demo] ${name} stopped (exit ${code}). TSILVER prices go stale after 15 minutes until it runs again (npm run relay:silver).\n`,
+          : `\n[demo] ${name} stopped (exit ${code}). Gold, silver and bond prices go stale after 15 minutes, and trading and guarantees wait, until it runs again (npm run relay).\n`,
       );
     }
   });
@@ -44,8 +44,8 @@ process.on("SIGINT", () => (stop(), process.exit(0)));
 process.on("SIGTERM", () => (stop(), process.exit(0)));
 
 run("keeper", process.execPath, ["--experimental-strip-types", "scripts/ts/crosschain-watch.ts"], { essential: false });
-// TSILVER has no on-chain testnet feed: the relay posts gold-api.com XAG/USD every 5 minutes.
-run("silver price relay", process.execPath, ["--experimental-strip-types", "scripts/ts/price-relay.ts"], { essential: false });
+// Testnet contracts cannot read mainnet prices: the relay posts them every 5 minutes.
+run("price relay", process.execPath, ["--experimental-strip-types", "scripts/ts/price-relay.ts"], { essential: false });
 // The demo writer's offers: priced from volatility, replaced when they go stale or sell out.
 run("quote bot", process.execPath, ["--experimental-strip-types", "scripts/ts/quote-bot.ts"], { essential: false });
 // Stop-loss and limit orders created on Stellar: executed when their price is reached.

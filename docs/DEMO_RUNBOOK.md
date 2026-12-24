@@ -16,7 +16,7 @@ To redeploy your own instance instead of using ours, run `npm run build:contract
 
 ## 1. Oracle prices
 
-The TGOLD policy reads XAU/USD from the **Reflector FX testnet oracle**, so no keeper is needed for fresh quotes on weekdays. Reflector publishes no XAU prices on weekends; then the guard visibly rejects the stale price, which is itself a demo of the freshness check.
+`npm run demo` runs the price relay, which posts gold (Reflector mainnet and gold-api.com), silver and bond prices every 5 minutes; TEUR reads Reflector's testnet oracle directly. Without the relay there is no gold price after 15 minutes. At weekends and on holidays metals and FX have no prices and the guard rejects the old one, which is itself a demo of the freshness check.
 
 Offers #1–#2 were created under the earlier FIXTURE policy and keep it. Only to settle those, run:
 
@@ -63,10 +63,11 @@ stellar contract invoke --network testnet --source sideriq-user \
 3. **Buy gold** (the ML-DSA account is selected automatically). Three questions: $50 a day, 7 days, sell at +5%. The box shows "at least $47" if it falls and "about $52" if it rises 5%. Say it in one sentence: "It buys $50 of gold every day with its guarantee, and sells it if it rises 5%." For the demo open **Details & settings → How often → Every 5 minutes (test setting)** and say so. Click **Start**: the first purchase appears within a minute in the plan card, with what was paid, what it is worth now and the profit or loss (the live gold price is above it). Open **Each purchase and its guarantee**, then **Stop and get the rest back**.
    For a single purchase, set the number of days to 1.
 4. **Sell.** Set a price it "falls to", "rises to" or both (with both, the amount is split in half). It is free, and the order bot sells when the price is reached.
+   Then the switch: "rises to" **+5%**, a small amount, and under *What should happen with the money?* choose **Buy the US bond token**. Say it in one sentence: "When gold is up 5%, it sells the gold and buys the bond token, in one transaction." Place it and show it waiting. To show one being executed, run `npm run switch:test` beside it (its trigger is already reached; say so).
 5. **Negative case.** On Technology → Spot trading, set the amount to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move. (The Buy page warns about the same limit before signing.)
 6. **My gold.** Shows what is owned, what waits to be sold and which prices are guaranteed. About 10 minutes after the date the order bot settles the position and pays; **Get result** does the same by hand. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
 7. **Technology → LayerZero: buy from Ethereum.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With **Details & settings → Send the funds with the order** checked (the default), the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.
-8. **Technology → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the live Reflector XAU feed, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
+8. **Technology → System & evidence.** Show live solvency (balance ≥ liabilities) and the oracle guard: the two gold sources that must agree, 15 min freshness, decimals and resolution checks. Point out the live/FIXTURE badges and testnet labels.
 9. **Activity.** Recorded evidence (each row links to stellar.expert) and live contract events.
 
 **When:** live gold and euro prices exist on weekdays only. On 25 to 27 December 2026 (Christmas and a weekend) expect no live price: plans wait and guarantees are not quoted. Record the video on 24 or 28 December.
@@ -79,9 +80,9 @@ npm run demo:mldsa              # ML-DSA protected_buy + tampered / wrong-key / 
 
 The evidence is appended to `deployments/testnet-evidence.json`. That file already contains the atomic Protected Order, the ML-DSA run, and the full option lifecycle for position 2: FIXTURE expiry observation, settle (3 750.50), buyer claim 37.375, writer claim 62.625.
 
-## 4b. Other products: silver and a euro fund
+## 4b. Other products: silver, a euro fund and a bond token
 
-The **Buy**, **Sell**, **All options**, **Spot trading** and **Buy from Ethereum** pages have a product picker: **Gold** (TGOLD, Reflector XAU/USD), **Silver** (TSILVER, gold-api.com XAG/USD relayed by the SIDERIQ operator; see README "Silver price") and **Euro fund** (TEUR, a euro money-market fund stand-in priced by Reflector EUR/USD). Pick one, then buy it spot or with protection exactly as for gold. `npm run demo` keeps the TSILVER price fresh by running the relay; **System** shows the relay feed and its age. Stellar-wallet users add the new trustlines with one signature on the home page.
+The **Buy**, **Sell**, **All options**, **Spot trading** and **Buy from Ethereum** pages have a product picker: **Gold** (TGOLD), **Silver** (TSILVER), **Euro fund** (TEUR, a euro money-market fund stand-in) and **US bond token** (TBOND, follows USTRY; a test token, not a bond). Sources: README "Prices". Pick one, then buy it spot or with protection exactly as for gold. `npm run demo` keeps the prices fresh by running the relay; **System** shows the feeds and their age. Stellar-wallet users add the new trustlines with one signature on the home page.
 
 ## 5a. Coming from Ethereum (web app)
 

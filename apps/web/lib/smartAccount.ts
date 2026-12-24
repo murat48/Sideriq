@@ -30,20 +30,22 @@ function addrMap(entries: [string, xdr.ScVal][]): xdr.ScVal {
 const symVec = (...s: string[]) => xdr.ScVal.scvVec(s.map(sym));
 const limit = (perTx: bigint, perDay: bigint) => struct({ per_tx: i128(perTx * S7), per_day: i128(perDay * S7) });
 
-/** Default trading policy: only the order engine, the options market and the auto-buy contract, with spending limits. */
+/** Default trading policy: only the order engine, the options market, auto-buy plans and switch orders, with spending limits. */
 function defaultPolicy(): xdr.ScVal {
   return struct({
     calls: addrMap([
       [D.auto_buy, symVec("create", "stop")],
+      [D.auto_switch, symVec("cancel", "create")],
       [D.order_engine, symVec("cancel", "create_order", "protected_buy")],
       [D.options_market, symVec("cancel_offer", "claim_to", "create_offer", "fill_offer")],
     ]),
-    recipients: xdr.ScVal.scvVec([D.order_engine, D.options_market, D.auto_buy].filter(Boolean).map(addr)),
+    recipients: xdr.ScVal.scvVec([D.order_engine, D.options_market, D.auto_buy, D.auto_switch].filter(Boolean).map(addr)),
     spend: addrMap([
       [D.testusd, limit(2_000n, 5_000n)],
       [D.tgold, limit(1n, 2n)],
       [D.tsilver, limit(50n, 100n)],
       [D.teur, limit(2_000n, 5_000n)],
+      [D.tbond, limit(2_000n, 5_000n)],
     ]),
   });
 }

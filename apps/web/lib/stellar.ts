@@ -184,6 +184,9 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
   [D.auto_buy]: names(
     "Paused NotFound NotActive TooEarly InvalidTerms NotRwa Disabled AdapterNotAllowed PriceTooHigh PremiumTooHigh OfferMismatch BadSplit DeliveryMismatch MathError Insolvent",
   ),
+  [D.auto_switch]: names(
+    "Paused NotFound NotOpen InvalidTerms NotRwa Disabled AdapterNotAllowed TriggerNotMet DeadlinePassed DeadlineNotPassed PriceTooFar DeliveryMismatch MathError Insolvent",
+  ),
   [D.registry]: {
     ...names("NotFound CryptoOptionsForbidden BadOraclePolicy FeedMetadataMismatch TokenDecimalsMismatch BadRiskSettings SettlementDecimals NoPendingAdmin"),
     10: "InsufficientQuorum (oracle guard)", 11: "Disagreement (oracle deviation guard)", 12: "InvalidPrice", 13: "Overflow", 14: "Disabled",
@@ -201,7 +204,7 @@ const SAC_ERRORS = {
   12: "overflow",
   13: "missing trustline (add the asset to the account first)",
 };
-for (const k of ["testusd", "tgold", "tsilver", "teur"]) if (D[k]) CONTRACT_ERRORS[D[k]] = SAC_ERRORS;
+for (const k of ["testusd", "tgold", "tsilver", "teur", "tbond"]) if (D[k]) CONTRACT_ERRORS[D[k]] = SAC_ERRORS;
 if (D.test_amm) CONTRACT_ERRORS[D.test_amm] = { ...names("BadToken BadAmount Slippage NoLiquidity Overflow"), 3: "Slippage (the price moved; try again)" };
 
 /** The contract that first raised the error, from the simulation's diagnostic events (oldest first). */

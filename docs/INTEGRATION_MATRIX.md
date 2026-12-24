@@ -52,16 +52,19 @@ Verification date: **2026-12-21** (UTC). "Probe" means a call we actually made, 
 | Matrixdock XAUm | **Not verified** | Issuer identity, flags (auth required, clawback), precision, eligible holders, liquidity and testnet availability were not confirmed. The asset code alone is not identity, so it is not used |
 | TGOLD | Used (stand-in) | Classic asset `TGOLD:GAKPX7ZGHUFTKKZTJG2XBK34T6ETVPH727JTJHFJF63PC7QG6Q2ARE2S`, SAC `CCMP2RXF…4IBM`, 7 dp. Registry metadata: "testnet stand-in, not Matrixdock XAUm" |
 | TSILVER | Used (stand-in) | Classic asset `TSILVER:GDQSAXFZNDFKIPVD5LDRXQCWIYECV7JRKQOXQZ7F3JBLIDA4LZVKTI3D`, SAC `CALWPNDI…IJIX`, 7 dp. Priced by the SIDERIQ price relay `CD325S55WOZUGVIIFN7UTRIQMKA7CABEEWV2WSY7ED62W66KSZJ5J3AQ` (`min_sources = 1`, label "SIDERIQ relay: gold-api.com XAG/USD (single operator)"): Reflector testnet `assets()` lists no XAG, XPT or XPD and DIA's testnet oracle only BTC/USDC/DIA (probed 2026-12-22). `registry.spot_price(TSILVER)` = 41.19 on 2026-12-22 ✅. Until then it used FIXTURE-A/B |
-| gold-api.com | Used (off-chain source) | `GET https://api.gold-api.com/price/XAG`, no API key. Read by `scripts/ts/price-relay.ts` only; the web app never calls it. Pyth Hermes needs an API key (HTTP 401) so it was not used |
+| gold-api.com | Used (off-chain source) | `GET https://api.gold-api.com/price/XAG` and `/XAU`, no API key. Read by `scripts/ts/price-relay.ts` only; the web app never calls it. Pyth Hermes needs an API key (HTTP 401) so it was not used |
 | TEUR | Used (stand-in) | Classic asset `TEUR:GDTZCYRATR5Y4DAO44PZJA3ZF74YB5ZIEGOTCIQRM7CAG7BPB77AYZCA`, SAC `CBR6ITZQ…A5EY`, 7 dp. Euro money-market fund stand-in, priced by Reflector EUR/USD (`registry.spot_price(TEUR)` = 1.0692901 on 2026-12-22 ✅). Not a fund share |
+| TBOND | Used (stand-in) | Classic asset `TBOND:GBGWIULOR35BNPZ4GEKWZXDSOPYTJKQZNVGH3BRMUDRYHGHN65ETPATA`, SAC `CBOCSNRNNK6Q3UJRN4ANPHARGQ7AUWITCODBQBBAG3WXCRXIN2XNFRVP`, 7 dp. Follows Etherfuse USTRY's mainnet price through relay `CBDVLNCFGEQVZCHMHV6ASCJQKDE32AYZEMSQBXYSZOQQ5SQITQO7TANG`. Not a bond, not USTRY |
 
 ## Oracles
 
 | Feed | Status | Notes |
 |---|---|---|
 | Reflector FX (testnet) | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` | SEP-40, base USD, **14 dp**, resolution **300 s**, lists `Other(XAU)` and FX (EUR, GBP, CHF, CAD, MXN, ARS, BRL, THB); no XAG/XPT/XPD. Probes: `decimals`, `resolution`, `assets`, `lastprice(XAU)` ✅. **No XAU prices on weekends**; history retention **86 400 s** |
-| Guard policy (TGOLD, current) | Reflector only: `min_sources = 1`, `max_dev_bps = 100`, `max_age = 900 s`, `obs_window = 3600 s`, label "Reflector FX (testnet) XAU/USD" | `registry.spot_price(TGOLD)` = 3652.7716687 on 2026-12-21 ✅ |
-| Second independent XAU feed on Stellar testnet | **Not verified** | No Chainlink or Band XAU feed could be confirmed on Stellar testnet, and no feed ID was invented. Hence `min_sources = 1` |
+| Reflector FX and DEX (**mainnet**, read-only) | `CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC` / `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M` | Unsigned simulations only, by the price relay and the web app's price display. FX: XAU, EUR in USD. DEX: USTRY (`CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR`) in USDC. 14 dp, 300 s, about a day of history |
+| Guard policy (TGOLD, since 2026-12-24) | Relays of Reflector mainnet and gold-api.com XAU/USD: `min_sources = 2`, `max_dev_bps = 50` | `registry.spot_price(TGOLD)` = 3634.70 from 3632.41 and 3636.99 ✅ |
+| Guard policy (TGOLD, until 2026-12-24) | Reflector only: `min_sources = 1`, `max_dev_bps = 100`, `max_age = 900 s`, `obs_window = 3600 s`, label "Reflector FX (testnet) XAU/USD" | `registry.spot_price(TGOLD)` = 3652.7716687 on 2026-12-21 ✅ |
+| Second independent XAU feed on Stellar testnet | **Not verified** | No Chainlink or Band XAU feed could be confirmed on Stellar testnet, and no feed ID was invented. The second source is therefore relayed from gold-api.com |
 | FIXTURE oracle A / B | `CDJSVVHEXGN6PZ5UEN5DR77SSLOHNR3SXDYUBN7UWPBMWBTQDCAZNWM5` / `CDAVEYN67YMISWN4YEPU4EVAQPYZ44D22CDSWOF7B5ISWWBTNBQ5XGKR` | SEP-40, 14 dp, 300 s, deployer-set prices. Used only by offers #1–#2, which snapshotted the earlier two-feed FIXTURE policy (`min_sources = 2`; live probe rejected stale feeds with `InsufficientQuorum` #10) |
 
 ## Venues

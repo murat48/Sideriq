@@ -93,8 +93,10 @@ export async function evmRecipients(account: string): Promise<string[]> {
  * (products listed after the factory's default policy). The owner signs this in MetaMask.
  */
 export const DEFAULT_WITHDRAW_LIMITS: Record<string, { perTx: bigint; perDay: bigint }> = {
+  TGOLD: { perTx: 10_000_000n, perDay: 2n * 10_000_000n },
   TSILVER: { perTx: 50n * 10_000_000n, perDay: 100n * 10_000_000n },
   TEUR: { perTx: 2_000n * 10_000_000n, perDay: 5_000n * 10_000_000n },
+  TBOND: { perTx: 2_000n * 10_000_000n, perDay: 5_000n * 10_000_000n },
 };
 
 export async function policyWithRecipient(

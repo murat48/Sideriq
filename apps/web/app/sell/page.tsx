@@ -1,17 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { nativeToScVal } from "@stellar/stellar-sdk";
 import { Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
 import { limitMinOut, stopMinOut } from "@/lib/autosell";
 import { D, VENUES } from "@/lib/config";
 import { f7, fpx, rel, safeP7, S7 } from "@/lib/format";
-import { allOrders, ammQuote, spotPrice } from "@/lib/protocol";
-import { addr, balance, enumVal, i128, sym, u64 } from "@/lib/stellar";
+import { allOrders, ammQuote, spotPrice, switchesOf } from "@/lib/protocol";
+import { addr, balance, enumVal, i128, struct, sym, u32, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
 import { useEvmWallet } from "@/lib/evm";
-import { evmSpendLimit } from "@/lib/evmAccount";
-import { ProductPicker, productById, useProduct } from "@/lib/products";
+import { DEFAULT_WITHDRAW_LIMITS, evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
+import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
+import { PRODUCTS, ProductPicker, productById, useProduct } from "@/lib/products";
 import { Chip, Line } from "@/components/Choices";
 
 type Dir = "falls" | "rises";
@@ -20,12 +22,17 @@ const plain = (v: bigint) => fpx(v).replace(/,/g, "");
 const exact = (v: bigint) => f7(v, 7).replace(/,/g, "").replace(/\.?0+$/, "");
 const day = (secs: number) => new Date(secs * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
+/** A switch order may trade at most this far below the market price, on the sale and on the purchase. */
+const SWITCH_SLIP_BPS = 150;
+
 /**
  * Automatic sale: the tokens wait in the order engine's escrow and are sold when
  * the price is reached. "Falls to" is the engine's StopLoss (triggered by the
  * oracle reference price), "rises to" is a limit Sell (triggered by what a pool
  * really pays). An empty price is not used. With both prices the amount is split into
  * two orders, because each order locks its own tokens. scripts/ts/order-bot.ts executes them; `execute` is permissionless.
+ * With another product chosen for the money, the order goes to the auto-switch contract instead, which sells and
+ * buys in one transaction; there both prices follow the oracle reference price.
  */
 export default function Sell() {
   const { product: P } = useProduct();
@@ -50,6 +57,8 @@ function SellOrders() {
   const [days, setDays] = useState(30);
   const [floor, setFloor] = useState("5");
   const [placed, setPlaced] = useState(0);
+  const [intoId, setInto] = useState(""); // "" keeps the dollars
+  const T = intoId && intoId !== P.id ? productById(intoId) : undefined;
 
   const venues = VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm");
   const ref = useAsync(() => spotPrice(P.id).then((r) => ({ id: P.id, price: r.price })).catch(() => null), [P.id], 30_000);
@@ -57,6 +66,9 @@ function SellOrders() {
   const bal = useAsync(async () => (w.actor ? { id: P.id, v: await balance(P.token, w.actor) } : null), [w.actor, P.id], 30_000);
   const have = bal.data?.id === P.id ? bal.data.v : null;
   const orders = useAsync(allOrders, [], 30_000);
+  const switches = useAsync(async () => (w.actor && D.auto_switch ? switchesOf(w.actor) : []), [w.actor], 30_000);
+  const toRef = useAsync(async () => (T ? { id: T.id, price: (await spotPrice(T.id)).price } : null), [T?.id], 30_000);
+  const toSpot = T && toRef.data?.id === T.id ? toRef.data.price : null;
 
   const setPrice = (d: Dir, v: string) => setPrices((p) => ({ ...p, [d]: v }));
   const at = (pct: bigint, d: Dir) => (spot ? plain((spot * (d === "falls" ? 100n - pct : 100n + pct)) / 100n) : "");
@@ -89,7 +101,9 @@ function SellOrders() {
 
   const ok = !!qty && qty > 0n && legs.length > 0 && legs.every((l) => l.qty > 0n);
   const now = Math.floor(Date.now() / 1000);
-  const lim = cap.data?.lim;
+  // an account made before this product was listed has no limit for it yet; it is added with the order
+  const base = DEFAULT_WITHDRAW_LIMITS[P.id];
+  const lim = cap.data ? (cap.data.lim ?? (base && { ...base, spentToday: 0n })) : undefined;
   const biggest = legs.reduce((a, l) => (l.qty > a ? l.qty : a), 0n);
 
   const problem = badPrice
@@ -98,14 +112,14 @@ function SellOrders() {
       ? `${P.name} is at $${fpx(spot)} now, so "falls to $${fpx(fall.price)}" would sell right away. Choose a lower price.`
       : rise && spot && rise.price <= spot
         ? `${P.name} is at $${fpx(spot)} now, so "rises to $${fpx(rise.price)}" would sell right away. Choose a higher price.`
-        : rise && pool.data?.qty === rise.qty && rise.qty > 0n && pool.data.out >= rise.minOut
+        : !T && rise && pool.data?.qty === rise.qty && rise.qty > 0n && pool.data.out >= rise.minOut
           ? `The pools already pay $${fpx((pool.data.out * S7) / rise.qty)} now, so "rises to" would sell right away. Choose a higher price.`
           : !ok
             ? null
             : have !== null && qty > have
               ? `You have ${f7(have, P.qtyDp)} ${P.id} on this account.`
               : cap.data && !lim
-                ? `Your account has no selling limit for ${P.id} yet, so it cannot sell it. Gold works.`
+                ? `Your account has no selling limit for ${P.id} yet, so it cannot sell it.`
                 : lim && biggest > lim.perTx
                   ? `Your account can sell at most ${f7(lim.perTx, P.qtyDp)} ${P.id} per order.`
                   : lim && lim.spentToday + qty > lim.perDay
@@ -117,13 +131,33 @@ function SellOrders() {
     const todo = legs;
     let sent = 0;
     setPlaced(0);
+    const who = w.actor;
+    const target = T;
     const r = await tx.run(async (st) => {
       let last;
+      if (target && w.actAs === "wallet" && w.address) {
+        const need = missingTrust(await accountStatus(w.address)).filter((a) => a.getCode() === target.id);
+        if (need.length) await addTrustlines(w.address, w.sign, need, (m) => st(`Allow ${target.id} on your account: ` + m));
+      }
+      if (w.actAs !== "wallet") {
+        const add = !cap.data?.lim && base ? { token: P.token, ...base } : undefined;
+        const calls = target && !(await policyAllows(who, D.auto_switch, ["create", "cancel"])) ? ["create", "cancel"] : undefined;
+        if (add || calls)
+          await act(who, "set_policy", [await policyWithRecipient(who, target ? D.auto_switch : D.order_engine, add, calls)], (m) => st("Allow this order on your account: " + m));
+      }
       for (const [i, l] of todo.entries()) {
-        const kind = enumVal(l.dir === "falls" ? "StopLoss" : "Sell", i128(l.qty), i128(l.price), i128(l.minOut));
-        const deadline = u64(Math.floor(Date.now() / 1000) + days * 86400);
         const step = todo.length > 1 ? `${i + 1}/${todo.length} ` : "";
-        last = await act(D.order_engine, "create_order", [addr(w.actor!), addr(w.actor!), sym(P.id), kind, deadline], (m) => st(step + m));
+        const ends = u64(Math.floor(Date.now() / 1000) + days * 86400);
+        if (target) {
+          last = await act(D.auto_switch, "create", [addr(who), struct({
+            from: sym(P.id), to: sym(target.id), amount: i128(l.qty), trigger: i128(l.price), above: nativeToScVal(l.dir === "rises"),
+            max_slip_bps: u32(SWITCH_SLIP_BPS), deadline: ends,
+          })], (m) => st(step + m));
+          sent++;
+          continue;
+        }
+        const kind = enumVal(l.dir === "falls" ? "StopLoss" : "Sell", i128(l.qty), i128(l.price), i128(l.minOut));
+        last = await act(D.order_engine, "create_order", [addr(who), addr(who), sym(P.id), kind, ends], (m) => st(step + m));
         sent++;
       }
       return last!;
@@ -138,8 +172,14 @@ function SellOrders() {
       setAmount(exact(todo[1].qty));
     }
     orders.refresh();
+    switches.refresh();
     bal.refresh();
   }
+  const cancelSwitch = (id: bigint) =>
+    cancelTx.run((st) => act(D.auto_switch, "cancel", [u64(id)], st)).then(() => {
+      switches.refresh();
+      bal.refresh();
+    });
   const cancel = (id: bigint) =>
     cancelTx.run((st) => act(D.order_engine, "cancel", [addr(w.actor!), u64(id)], st)).then(() => {
       orders.refresh();
@@ -215,6 +255,19 @@ function SellOrders() {
               </div>
             </div>
 
+            {D.auto_switch && (
+              <div>
+                <div className="mb-2 text-base font-semibold text-fg">What should happen with the money?</div>
+                <div className="flex flex-wrap gap-2">
+                  <Chip onClick={() => setInto("")} active={!T}>Keep test dollars</Chip>
+                  {PRODUCTS.filter((x) => x.id !== P.id).map((x) => (
+                    <Chip key={x.id} onClick={() => setInto(x.id)} active={T?.id === x.id}>Buy {x.noun}</Chip>
+                  ))}
+                </div>
+                {T && <p className="mt-2 text-xs text-mute">{T.blurb}</p>}
+              </div>
+            )}
+
             <div>
               <div className="mb-2 text-base font-semibold text-fg">For how long?</div>
               <div className="flex gap-2">
@@ -225,17 +278,21 @@ function SellOrders() {
             </div>
           </div>
           <Advanced title="Advanced settings & details">
-            {used.includes("falls") && (
+            {!T && used.includes("falls") && (
               <Field label={`Sell at most this far below the "falls to" price (%)`} hint="In a sudden drop the pools can pay less than your price. Below this floor the order waits instead of selling.">
                 <Input value={floor} onChange={(e) => setFloor(e.target.value)} inputMode="decimal" />
               </Field>
             )}
-            <p className="text-xs text-mute">
+            {T ? <p className="text-xs text-mute">
+              Your price is compared with the {P.source} reference price. The sale and the purchase happen in one transaction: both or neither. Each may be at
+              most {SWITCH_SLIP_BPS / 100}% worse than the market price, pool fee included; otherwise the order waits. Both markets need a live price, so nothing happens while
+              one of them is closed. The SIDERIQ order bot checks every 20 seconds. If the bot is down, anyone can execute the order; what is bought can only go to you.
+            </p> : <p className="text-xs text-mute">
               &quot;Falls to&quot; follows the {P.source} reference price. That market is closed at weekends, so there is no sale then. &quot;Rises to&quot; follows
               what a pool really pays for your amount, so the pool fee is already covered.{" "}
               The SIDERIQ order bot checks every 20 seconds and sells on the pool that pays the most. If the bot is down, anyone can execute the order; the money can
               only go to you.
-            </p>
+            </p>}
           </Advanced>
         </Card>
 
@@ -246,7 +303,13 @@ function SellOrders() {
             ) : (
               <>
                 <div className="space-y-3">
-                  {legs.map((l) => (
+                  {legs.map((l) => T ? (
+                    <p key={l.dir} className="text-lg text-fg">
+                      If {P.noun} {l.dir === "falls" ? "falls to" : "rises to"} <strong className="tabular-nums">${fpx(l.price)}</strong>, {f7(l.qty, P.qtyDp)} {P.id} is sold and{" "}
+                      {T.noun} is bought with the money
+                      {toSpot ? <>: about <strong className="tabular-nums">{f7((l.worth * S7) / toSpot, T.qtyDp)} {T.id}</strong> at today&apos;s price of ${fpx(toSpot)}</> : null}.
+                    </p>
+                  ) : (
                     <p key={l.dir} className="text-lg text-fg">
                       If {P.noun} {l.dir === "falls" ? "falls to" : "rises to"} <strong className="tabular-nums">${fpx(l.price)}</strong>, {f7(l.qty, P.qtyDp)} {P.id} is sold for{" "}
                       {l.dir === "falls" ? "about" : "at least"} <strong className="tabular-nums">{f7(l.dir === "falls" ? l.worth : l.minOut)} TESTUSD</strong>
@@ -264,14 +327,14 @@ function SellOrders() {
                   <Line k="If the price is not reached" v={`Your ${P.id} comes back`} />
                 </div>
                 <p className="mt-3 text-sm text-mute">
-                  This is free. After a sale you no longer own that {P.noun}.
+                  {T ? `One signature${legs.length > 1 ? " per order" : ""}. The sale and the purchase happen together or not at all.` : `This is free. After a sale you no longer own that ${P.noun}.`}
                 </p>
               </>
             )}
             {problem && <p className="mt-4 rounded-md bg-warn/10 px-3 py-2.5 text-sm text-warn">{problem}</p>}
             <div className="mt-5">
               {w.canAct ? (
-                <Button onClick={place} disabled={!ok || !w.actor || !!problem || tx.busy || !spot}>
+                <Button onClick={place} disabled={!ok || !w.actor || !!problem || tx.busy || !spot || (w.actAs !== "wallet" && !cap.data) || (!!T && !toSpot)}>
                   {tx.busy ? "Working…" : legs.length > 1 ? "Place both orders" : "Place order"}
                 </Button>
               ) : ev.address && !ev.stellarDeployed ? (
@@ -296,10 +359,31 @@ function SellOrders() {
               <Empty>Connect a wallet to see your orders.</Empty>
             ) : !orders.data ? (
               <p className="text-sm text-mute">{orders.error ?? "Loading…"}</p>
-            ) : mine.length === 0 ? (
+            ) : mine.length === 0 && !switches.data?.length ? (
               <Empty>None yet.</Empty>
             ) : (
               <ul className="divide-y divide-line">
+                {switches.data?.map((o) => {
+                  const [f, t] = [productById(o.terms.from), productById(o.terms.to)];
+                  const open = o.status[0] === "Open";
+                  return (
+                    <li key={`s${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <div className="font-medium text-fg">
+                          {f7(o.terms.amount, f?.qtyDp ?? 4)} {o.terms.from} into {o.terms.to} if it {o.terms.above ? "rises" : "falls"} to ${fpx(o.terms.trigger)}
+                        </div>
+                        <div className="mt-0.5 text-sm text-mute">
+                          {o.status[0] === "Done" ? `Sold for ${f7(o.usd)} TESTUSD, bought ${f7(o.received, t?.qtyDp ?? 4)} ${o.terms.to}` : open ? `Waiting · ends ${rel(o.terms.deadline)}` : `${o.status[0]} · ${o.terms.from} returned`}
+                        </div>
+                      </div>
+                      {open ? (
+                        <Button kind="ghost" onClick={() => cancelSwitch(o.id)} disabled={cancelTx.busy}>Cancel</Button>
+                      ) : (
+                        <Badge tone={o.status[0] === "Done" ? "ok" : "mute"}>{o.status[0] === "Done" ? "Switched" : o.status[0]}</Badge>
+                      )}
+                    </li>
+                  );
+                })}
                 {mine.map((o) => {
                   const p = productById(o.instrument);
                   const open = o.status[0] === "Open";

@@ -1824,6 +1824,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sideriq-auto-switch"
+version = "0.1.0"
+dependencies = [
+ "sideriq-fixture-oracle",
+ "sideriq-math",
+ "sideriq-registry",
+ "sideriq-test-amm",
+ "sideriq-testkit",
+ "sideriq-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "sideriq-evm-account"
 version = "0.1.0"
 dependencies = [

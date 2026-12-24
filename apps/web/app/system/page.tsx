@@ -84,7 +84,7 @@ export default function SystemPage() {
                   {feeds.map(({ feed, last }) => (
                     <tr key={feed.oracle}>
                       <td>
-                        {feed.label} {isFixtureFeed(feed.label) ? <Badge tone="fixture">fixture</Badge> : isRelayFeed(feed.label) ? <Badge tone="testnet">gold-api.com</Badge> : <Badge tone="ok">live oracle</Badge>}
+                        {feed.label} {isFixtureFeed(feed.label) ? <Badge tone="fixture">fixture</Badge> : isRelayFeed(feed.label) ? <Badge tone="testnet">relayed</Badge> : <Badge tone="ok">live oracle</Badge>}
                       </td>
                       <td>
                         <Addr a={feed.oracle} />
@@ -100,7 +100,7 @@ export default function SystemPage() {
                 {feeds.some(({ feed }) => isFixtureFeed(feed.label))
                   ? "FIXTURE feeds are run by the deployer key: their prices are demo inputs, not market data."
                   : feeds.some(({ feed }) => isRelayFeed(feed.label))
-                    ? "Silver price from gold-api.com XAG/USD, updated every 5 minutes. How it gets on chain: see README."
+                    ? "A public market price, posted on this testnet every 5 minutes by one SIDERIQ key. Sources and limits: see README, Prices."
                   : "This price comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
                 The guard logic (freshness, deviation, quorum, asset identity) runs on-chain on every read.
               </p>
@@ -116,6 +116,7 @@ export default function SystemPage() {
                 ["Options market", D.options_market],
                 ["Order engine", D.order_engine],
                 ["Auto-buy plans", D.auto_buy],
+                ["Switch orders", D.auto_switch],
                 ["TEST AMM", D.test_amm],
                 ["Soroswap adapter", D.soroswap_adapter],
                 ["Aquarius adapter", D.aquarius_adapter],
@@ -126,6 +127,7 @@ export default function SystemPage() {
                 ["TGOLD (SAC)", D.tgold],
                 ["TSILVER (SAC)", D.tsilver],
                 ["TEUR (SAC)", D.teur],
+                ["TBOND (SAC)", D.tbond],
                 ["EVM account factory", D.evm_account_factory],
               ] as const
             ).filter(([, v]) => !!v).map(([k, v]) => (

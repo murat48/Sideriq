@@ -1,7 +1,7 @@
 "use client";
 /**
  * First-run helpers: fund a testnet account with friendbot, add the TESTUSD,
- * TGOLD, TSILVER and TEUR trustlines (one wallet signature), and read what the
+ * TGOLD, TSILVER, TEUR and TBOND trustlines (one wallet signature), and read what the
  * account still needs. TESTNET ONLY: test tokens, no value.
  */
 import { Asset, BASE_FEE, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -15,12 +15,12 @@ const assetOf = (code: string) => {
   return new Asset(c, issuer);
 };
 /** Every test asset the app uses, by code. Only deployed ones are listed. */
-export const TEST_ASSETS = [D.testusd_asset, D.tgold_asset, D.tsilver_asset, D.teur_asset].filter(Boolean).map(assetOf);
+export const TEST_ASSETS = [D.testusd_asset, D.tgold_asset, D.tsilver_asset, D.teur_asset, D.tbond_asset].filter(Boolean).map(assetOf);
 
 export interface AccountStatus {
   exists: boolean;
   xlm: number;
-  /** trustline present, by asset code (TESTUSD, TGOLD, TSILVER, TEUR) */
+  /** trustline present, by asset code (TESTUSD, TGOLD, TSILVER, TEUR, TBOND) */
   trust: Record<string, boolean>;
   testusd: number;
   tgold: number;

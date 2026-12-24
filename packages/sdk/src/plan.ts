@@ -31,6 +31,7 @@ export const PLAN_LEVELS: Record<string, readonly (readonly [number, number])[]>
   TGOLD: [[9_700, 200], [9_420, 100], [9_150, 50]],
   TSILVER: [[9_400, 400], [8_950, 200], [8_450, 100]],
   TEUR: [[9_930, 100], [9_800, 50], [9_650, 30]],
+  TBOND: [[9_965, 50], [9_935, 30], [9_885, 20]],
 };
 /** Each guarantee runs about a week from its own purchase. */
 const TERM_MIN = 4 * DAY, TERM_MAX = 11 * DAY;

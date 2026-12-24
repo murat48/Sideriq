@@ -6,6 +6,8 @@
  *
  * Each round, per instrument, term and level:
  *   1. take the writer's newest live put of that term closest to that level and price its own terms again;
+ *      An offer settles on the oracles the instrument had when it was opened: after the registry
+ *      changes them, older offers are cancelled at once and replaced;
  *   2. if it is missing, nearly sold out, close to expiry or >25% off (>50% for a week,
  *      whose small premium moves fast), open a new one;
  *   3. cancel expired offers, put spreads (no longer quoted), and offers replaced at least
@@ -48,11 +50,13 @@ const BOOK = [
   { id: "TGOLD", ticker: "GC=F", tick: 500_000_000n, qty: 25_000_000n, side: 10_000_000n, vol: [0.1, 0.6, 0.25] },
   { id: "TSILVER", ticker: "SI=F", tick: 5_000_000n, qty: 2_000_000_000n, side: 800_000_000n, vol: [0.2, 1.0, 0.5] },
   { id: "TEUR", ticker: "EURUSD=X", tick: 50_000n, qty: 90_000_000_000n, side: 30_000_000_000n, vol: [0.04, 0.25, 0.08] },
+  // SHY: a fund of short US Treasuries, the closest daily price history to USTRY
+  { id: "TBOND", ticker: "SHY", tick: 10_000n, qty: 30_000_000_000n, side: 15_000_000_000n, vol: [0.01, 0.1, 0.02] },
 ] as const;
 
 interface Offer {
   id: bigint; writer: string; instrument: string; payoff: [string, bigint | bigint[], bigint?]; qty_total: bigint; qty_filled: bigint;
-  premium_per_unit: bigint; expiry: bigint; valid_until: bigint; designated_buyer?: string; status: [string]; created_at: bigint; unit_scale: bigint;
+  premium_per_unit: bigint; expiry: bigint; valid_until: bigint; designated_buyer?: string; status: [string]; created_at: bigint; unit_scale: bigint; oracle: { feeds: { oracle: string }[] };
 }
 const usd = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const log = (m: string) => console.log(`[quotes ${new Date().toISOString().slice(11, 19)}] ${m}`);
@@ -124,7 +128,15 @@ async function round() {
   const offers = all.filter((o) => !onRequest(o));
   for (const b of BOOK) {
     try {
-      const mine = offers.filter((o) => o.instrument === b.id).sort((x, y) => Number(BigInt(y.id) - BigInt(x.id)));
+      const feeds = (x: { oracle: { feeds: { oracle: string }[] } }) => x.oracle.feeds.map((f) => f.oracle).join();
+      const policy = feeds((await call(d.registry, "instrument", [sym(b.id)])).value as Pick<Offer, "oracle">);
+      const ours = offers.filter((o) => o.instrument === b.id).sort((x, y) => Number(BigInt(y.id) - BigInt(x.id)));
+      const mine = ours.filter((o) => feeds(o) === policy);
+      for (const o of ours.filter((x) => feeds(x) !== policy)) {
+        if (dry) { log(`${b.id}: would cancel #${o.id} (old price source)`); continue; }
+        const r = await send(d.options_market, "cancel_offer", [addr(ME), u64(o.id)]);
+        log(`${b.id}: cancelled #${o.id} (old price source), ${usd(BigInt(r.value as bigint))} TESTUSD freed`);
+      }
       const live = mine.filter((o) => Number(o.valid_until) > now);
       const ref = await call(d.registry, "spot_price", [sym(b.id)]).catch(() => null);
       const spot = ref ? BigInt((ref.value as { price: bigint }).price) : null;

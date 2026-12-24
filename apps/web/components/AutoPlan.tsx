@@ -134,7 +134,7 @@ export function AutoPlan() {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div aria-live="polite">
           <p className="flex items-center text-sm text-mute"><Ingot color={P.tint} />{P.name} price now, per {P.unit}</p>
-          <p className="display mt-1 text-4xl tabular-nums text-fg">{now ? `$${f7(now.price, P.id === "TEUR" ? 4 : 2)}` : ref.loading ? "…" : "\u2014"}</p>
+          <p className="display mt-1 text-4xl tabular-nums text-fg">{now ? `$${f7(now.price, P.priceDp)}` : ref.loading ? "…" : "\u2014"}</p>
           <p className="mt-1 text-sm text-mute">{!now ? (ref.loading ? "Loading…" : "No price right now")
             : now.from === "market" ? now.still || Date.now() / 1000 - now.t > 1800 ? `Last market price, from Reflector. The market looks closed (weekend or holiday), so it is not moving.` : "Real market price from Reflector"
               : now.from === "oracle" ? `Live, ${P.source}` : "The market is closed. This is the price in the pools."}</p>

@@ -52,8 +52,8 @@ export function PayoffChart({
   const lo = (low ?? high - width) - (low !== null ? (width * 9n) / 10n : 0n);
   const hi = top + width;
 
-  // same-size moves both ways from today's price; the euro moves far less than metals
-  const step = product.id === "TEUR" ? 3n : 10n;
+  // same-size moves both ways from today's price; the euro and the bond token move far less than metals
+  const step = product.id === "TBOND" ? 1n : product.id === "TEUR" ? 3n : 10n;
   const base = spot ?? entry ?? null;
   const cases = mode === "protected" && base
     ? ([["Falls", -step], ["Stays the same", 0n], ["Rises", step]] as const).map(([name, d]) => ({ name: d === 0n ? name : `${name} ${step}%`, x: (base * (100n + d)) / 100n }))

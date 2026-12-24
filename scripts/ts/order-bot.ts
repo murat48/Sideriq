@@ -1,6 +1,7 @@
 /**
  * Order bot (TESTNET): executes waiting orders that were created directly on
- * Stellar, makes the next buy of every auto-buy plan (plans.ts), and settles guaranteed
+ * Stellar, makes the next buy of every auto-buy plan (plans.ts), executes switch orders
+ * ("sell gold, buy the bond", switches.ts), and settles guaranteed
  * prices on their date and pays them out, so none of it needs anybody at the screen.
  *
  * Every round, for each open order in the engine:
@@ -30,6 +31,7 @@ import { rpc, xdr } from "@stellar/stellar-sdk";
 import { addr, cliKeypair, deployments, explorer, sendAndWait, u64 } from "./lib.ts";
 import { Keeper } from "./keeper-core.ts";
 import { planRound } from "./plans.ts";
+import { switchRound } from "./switches.ts";
 
 const d = deployments();
 const once = process.argv.includes("--once");
@@ -193,6 +195,7 @@ log(`watching orders in ${d.order_engine} and positions in ${d.options_market}, 
 for (;;) {
   await round().catch((e) => log(`round failed: ${(e as Error).message}; retrying`));
   await planRound({ k, log, send, venuesFor, maxFee: MAX_FEE_XLM }).catch((e) => log(`plan round failed: ${(e as Error).message}; retrying`));
+  await switchRound({ k, log, send, venuesFor, maxFee: MAX_FEE_XLM }).catch((e) => log(`switch round failed: ${(e as Error).message}; retrying`));
   await settleRound().catch((e) => log(`settlement round failed: ${(e as Error).message}; retrying`));
   if (once) break;
   await new Promise((r) => setTimeout(r, POLL_MS));

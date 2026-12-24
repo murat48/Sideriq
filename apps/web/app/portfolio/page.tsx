@@ -4,7 +4,7 @@ import { Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, u
 import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
 import { PlanCard } from "@/components/PlanCard";
-import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, type Position } from "@/lib/protocol";
+import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, switchesOf, type Position } from "@/lib/protocol";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
@@ -18,7 +18,7 @@ export default function Portfolio() {
   const who = w.actor;
   const data = useAsync(async () => {
     if (!who) return null;
-    const [usd, held, cr, positions, offers, prices, orders, plans] = await Promise.all([
+    const [usd, held, cr, positions, offers, prices, orders, plans, switches] = await Promise.all([
       balance(D.testusd, who),
       Promise.all(PRODUCTS.map(async (p) => [p.id, await balance(p.token, who)] as const)),
       credit(who),
@@ -27,13 +27,14 @@ export default function Portfolio() {
       Promise.all(PRODUCTS.map(async (p) => [p.id, await spotPrice(p.id).then((x) => x.price).catch(() => null)] as const)),
       allOrders(),
       plansOf(who),
+      D.auto_switch ? switchesOf(who) : [],
     ]);
     const bal: Record<string, bigint> = Object.fromEntries(held);
     const mine = positions.filter((p) => p.owner === who || p.writer === who).reverse();
     const settleAfter = await Promise.all(
       mine.filter((p) => p.status[0] === "Open").map(async (p) => [String(p.id), await tryRead<bigint>(D.options_market, "settle_after", [u64(p.id)])] as const),
     );
-    return { usd, bal, plans, waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
+    return { usd, bal, plans, switches: switches.filter((o) => o.status[0] === "Open"), waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
   }, [who], 30_000);
 
   // one button: settle first if nobody has, then pay out everything this account is owed
@@ -46,6 +47,7 @@ export default function Portfolio() {
     }).then(() => data.refresh());
   const settle = (id: bigint) => tx.run((st) => act(D.options_market, "settle", [u64(id)], st, false)).then(() => data.refresh());
   const cancelOrder = (id: bigint) => tx.run((st) => act(D.order_engine, "cancel", [addr(who!), u64(id)], st)).then(() => data.refresh());
+  const cancelSwitch = (id: bigint) => tx.run((st) => act(D.auto_switch, "cancel", [u64(id)], st)).then(() => data.refresh());
   const cancelOffer = (id: bigint) => tx.run((st) => act(D.options_market, "cancel_offer", [addr(who!), u64(id)], st)).then(() => data.refresh());
 
   if (!who)
@@ -101,6 +103,23 @@ export default function Portfolio() {
                       <span className="block font-medium tabular-nums text-fg">{f7(v, p.qtyDp)} {p.id}</span>
                       <span className="block text-sm tabular-nums text-mute">{px ? `worth $${f7((v * px) / 10_000_000n)}` : "no live price"}</span>
                     </span>
+                  </li>
+                );
+              })}
+              {d.switches.map((o) => {
+                const p = PRODUCTS.find((x) => x.id === o.terms.from);
+                return (
+                  <li key={`s${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span className="min-w-0">
+                      <span className="flex items-center font-medium tabular-nums text-fg">
+                        {p && <Ingot color={p.tint} />}
+                        {f7(o.terms.amount, p?.qtyDp ?? 4)} {o.terms.from}
+                      </span>
+                      <span className="block text-sm tabular-nums text-mute">
+                        Waiting to become {o.terms.to} if it {o.terms.above ? "rises" : "falls"} to ${fpx(o.terms.trigger)} · ends {rel(o.terms.deadline)}
+                      </span>
+                    </span>
+                    <Button kind="ghost" onClick={() => cancelSwitch(o.id)} disabled={tx.busy}>Cancel</Button>
                   </li>
                 );
               })}

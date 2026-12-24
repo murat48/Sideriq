@@ -30,6 +30,8 @@
     "plan:test": "node --experimental-strip-types scripts/ts/plan-demo.ts",
     "short": "node --experimental-strip-types scripts/ts/short-guarantee.ts",
     "ttl": "node --experimental-strip-types scripts/ts/contract-ttl.ts",
+    "switch:test": "node --experimental-strip-types scripts/ts/switch-demo.ts",
+    "relay": "node --experimental-strip-types scripts/ts/price-relay.ts",
     "relay:silver": "node --experimental-strip-types scripts/ts/price-relay.ts",
     "demo:mldsa": "node --experimental-strip-types scripts/ts/mldsa-demo.ts",
     "deploy:evm": "npm -w @sideriq/evm run deploy:arbsep",

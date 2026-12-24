@@ -7,6 +7,7 @@ import { server } from "@/lib/stellar";
 const NAMES: Record<string, string> = {
   [D.options_market]: "options",
   [D.order_engine]: "engine",
+  [D.auto_switch]: "switch orders",
   [D.gateway]: "gateway",
   [D.registry]: "registry",
   [D.smart_account_demo]: "smart account",
@@ -21,7 +22,7 @@ export default function Activity() {
     const latest = (await server.getLatestLedger()).sequence;
     const r = await server.getEvents({
       startLedger: Math.max(latest - 17_000, 1),
-      filters: [{ type: "contract", contractIds: [D.options_market, D.order_engine, D.gateway, D.registry] }],
+      filters: [{ type: "contract", contractIds: [D.options_market, D.order_engine, D.auto_switch, D.gateway, D.registry] }],
       limit: 200,
     });
     return r.events

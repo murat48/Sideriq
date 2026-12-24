@@ -29,7 +29,7 @@
                                                                                     │ observe_at / observe_spot
                                           ┌─────────────────────────────────────────▼──────────────────────────┐
                                           │ Registry: instruments, AssetClass (options only for Rwa), OraclePolicy│
-                                          │ SEP-40 feeds (Reflector FX XAU; FIXTURE A/B for offers #1–#2): age…   │
+                                          │ SEP-40 feeds (price relays, Reflector FX; FIXTURE for #1–#2): age…    │
                                           └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -52,7 +52,8 @@ LayerZero's Stellar OApp libraries pin `soroban-sdk` 25.1.1. The ML-DSA host fun
 | `soroswap_adapter` | Stateless `SwapAdapter` over the Soroswap router (`swap_exact_tokens_for_tokens`); the nested router transfer is pre-authorized with `authorize_as_current_contract`; returns the measured output | none (router fixed at construction) |
 | `aquarius_adapter` | Stateless `SwapAdapter` that picks the best of up to 4 Aquarius pools (`router.get_pools`) and swaps on the pool directly | none (router fixed at construction) |
 | `fixture_oracle` | SEP-40 FIXTURE source with aligned, non-future timestamps | sets prices (it is a fixture) |
-| `relay_oracle` | SEP-40 price relay for a named off-chain source (`source()`): aligned, increasing, non-future timestamps; each step bounded by `max_step_bps` | posts prices (single operator; used for TSILVER, gold-api.com XAG/USD) |
+| `auto_switch` | Orders that sell one RWA and buy another in one transaction when the reference price reaches the owner's trigger; both trades bounded against the reference price; `cancel` by the owner, `expire` by anyone after the deadline, both returning the deposit | pause (never blocks `cancel` or `expire`), adapter allow-list |
+| `relay_oracle` | SEP-40 price relay for a named off-chain source (`source()`): aligned, increasing, non-future timestamps; each step bounded by `max_step_bps` | posts prices (single operator; one instance per source: two for TGOLD, one each for TSILVER and TBOND) |
 | `gateway` (LZ) | OApp receive and send; intents; OFT compose funding; test funding; ACKs | owner: peers, enforced options, engine address, OFT address. No path moves credits, escrow or stranded tokens |
 | `testusd_oft` (LZ) | Vendored LayerZero OFT, `LockUnlock` over the TESTUSD SAC | OFT owner: peers, enforced options |
 

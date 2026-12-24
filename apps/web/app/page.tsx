@@ -279,7 +279,7 @@ function StellarGuide() {
     },
     {
       title: "Add the test tokens to your wallet",
-      text: "One signature. Your wallet can then hold TESTUSD and the test gold, silver and euro-fund tokens (TGOLD, TSILVER, TEUR).",
+      text: "One signature. Your wallet can then hold TESTUSD and the test gold, silver, euro-fund and bond tokens (TGOLD, TSILVER, TEUR, TBOND).",
       done: !!s?.exists && missing.length === 0,
       action: (
         <Button onClick={() => run("trust", () => addTrustlines(w.address!, w.sign, missing))} disabled={!!busy}>
@@ -381,7 +381,7 @@ function EthereumGuide() {
       </Button>
     );
   } else if (s && missing.length > 0) {
-    stellarText = "Allow your Stellar account to hold the test tokens (TGOLD, TSILVER, TEUR). One signature.";
+    stellarText = "Allow your Stellar account to hold the test tokens (TGOLD, TSILVER, TEUR, TBOND). One signature.";
     stellarAction = (
       <Button onClick={() => run("trust", () => addTrustlines(w.address!, w.sign, missing))} disabled={!!busy}>
         {busy === "trust" ? "Waiting for wallet…" : "Add test tokens"}

@@ -4,20 +4,22 @@
 
 SIDERIQ is a Stellar-centric trading and RWA-protection protocol built for *Stellar Hacks: Full Orbit 2026*. Its core is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
 
-Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. MetaMask users get a **Stellar account controlled by their Ethereum key**: a Soroban custom account that verifies EIP-712 signatures (`secp256k1_recover`), so they trade on Stellar without installing a Stellar wallet. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with the XAU reference price read from the **Reflector** testnet oracle.
+Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. MetaMask users get a **Stellar account controlled by their Ethereum key**: a Soroban custom account that verifies EIP-712 signatures (`secp256k1_recover`), so they trade on Stellar without installing a Stellar wallet. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with reference prices from **Reflector** and gold-api.com (see [Prices](#prices)).
 
-Three RWA test instruments are listed: **TGOLD** (gold, Reflector XAU/USD), **TEUR** (a euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver: no on-chain oracle on Stellar testnet has XAG, so the public gold-api.com XAG/USD market price is **relayed** on chain every 5 minutes by the SIDERIQ operator key; single operator; see [Silver price](#silver-price-tsilver)). The same contracts, payload and keeper handle all of them; the web app has a product picker.
+Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **TEUR** (a euro money-market fund stand-in) and **TBOND** (a token that follows the price of USTRY, Etherfuse's US Treasury token on Stellar mainnet). The same contracts, payload and keeper handle all of them; the web app has a product picker.
 
-> **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER and TEUR are test tokens with no value. The TSILVER price is real market data (gold-api.com XAG/USD) but is **relayed by one SIDERIQ operator key**, not a decentralized oracle. The TGOLD oracle policy reads XAU/USD from the **Reflector** FX testnet oracle (one source; no XAU data on weekends). Offers #1–#2 predate that switch and keep their snapshotted **FIXTURE** policy. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+> **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value; TBOND is not a bond and pays nothing. Prices are real market data, but the gold, silver and bond prices are **relayed by one SIDERIQ operator key**, not a decentralized oracle. Offers and positions keep the oracle policy they were created with, so older gold guarantees still settle on Reflector's testnet feed, and offers #1–#2 on the **FIXTURE** oracles. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## What works today (verified on Stellar testnet)
 
 | Feature | Status | Evidence |
 |---|---|---|
 | **Auto-buy plans**: "every day, $50 of gold with its guaranteed price; sell it if it rises 5%". One signature and one deposit; each purchase, its put and its sell order are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); no plan has run over several real days yet | `auto_buy_plan`, `auto_buy_web` evidence; buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
+| **Switch orders**: "when gold rises 5%, sell it and buy the bond token with the money". One signature; the sale and the purchase happen in one transaction or not at all, each at most 1.5% from the market price (signed limit). Works between any two of the four products, for a rise or a fall; only gold to bond has been run. Cancel at any time | ✅ testnet: the order bot sold 0.01 TGOLD on one pool and bought 33.32 TBOND on Aquarius in one transaction, on a trigger set below the price on purpose; placed and cancelled from the web app with an ML-DSA account. No order has yet waited for a real price move | `auto_switch` evidence; tx `9937d36c…a266` |
+| **Gold price from two sources that must agree** (Reflector mainnet and gold-api.com, within 0.5% of their mean) | ✅ testnet, both relayed by one operator key | `gold_real_price` evidence |
 | Atomic Protected Order: escrow, AMM spot buy and put-spread fill in one tx | ✅ testnet (TEST AMM) | tx `ad89dc93…f442` |
 | Same Protected Order routed through live testnet DEXes | ✅ testnet: **Soroswap** router (tx `d7c9390f…fa49`) and **Aquarius** pool (tx `7049debf…8d16`) | `deployments/testnet-evidence.json` |
-| Reflector oracle: TGOLD policy reads XAU/USD from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
+| Reflector oracle read directly: TGOLD policy until 2026-12-24, TEUR still, from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
 | **Guaranteed price settled and paid automatically** by the order bot from the live Reflector price (position 26, strike 3728.56 set 2% above the market on purpose, settle 3655.45, buyer paid 14.62 TESTUSD) | ✅ testnet | settle `55ecb6c8…072a`, payment `c016ed9d…d40e` |
 | Option settled from the live Reflector expiry price (position 9, put spread 3650/3250, settle 3652.77, out of the money) | ✅ testnet | settle `94fb7aec…8429` |
 | ML-DSA-65 smart account authorizing a Protected Order (2.63M CPU per `__check_auth`) | ✅ testnet | tx `9214669e…a199` |
@@ -34,6 +36,7 @@ Three RWA test instruments are listed: **TGOLD** (gold, Reflector XAU/USD), **TE
 | **Cross-chain round trip with real token transfer (v2):** `submitFundedIntent` on Arbitrum moves the escrow as OFT TESTUSD with a compose payload → Stellar OFT unlocks to the gateway → `lz_compose` opens the engine order → atomic DEX spot + option → ACK `Executed` | ✅ testnet, twice. Run 1 (order `0x72edb039…`, Soroswap): executor budgets were too low, so `lz_receive` and `lz_compose` were executed via their permissionless entrypoints. Run 2 (order `0x8edbd2b3…`, Aquarius, budgets raised): fully automatic in both directions | `deployments/crosschain-evidence.json` |
 | USDT0 | ❌ not integrated (USDT0 is mainnet-only). **Testnet equivalent used instead:** TESTUSD bridged as a LayerZero **OFT**, the same token standard USDT0 is built on (Stellar lock/unlock adapter `CACYSTAU…2XYL` ↔ Arbitrum Sepolia mint/burn token `0xD9f9a4C4…eDFe`). It carries the escrow of cross-chain Protected Orders via OFT `send` + compose, which is the path USDT0 would use on mainnet. TESTUSD is a test token with no value and is not named or styled USDT0 | `oft_bridge_*`, `lz_auto_delivery_oft_and_compose` evidence |
 | More RWA instruments: **TEUR** (euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver, gold-api.com XAG/USD via the SIDERIQ price relay), each with Soroswap + Aquarius pools and guaranteed-price (put) offers priced by the quote bot | ✅ testnet: listed in the registry as `AssetClass::Rwa`; bought from the web app as a spot buy (TSILVER) and a protected buy (TEUR, offer #7) | `rwa_instruments_v3`, `rwa_instruments_web_buys`, `tsilver_price_relay` evidence |
+| **TBOND** (follows USTRY, a US Treasury token; Reflector mainnet USTRY/USDC via the price relay), with Soroswap + Aquarius TEST pools and guaranteed-price offers | ✅ testnet: listed as `AssetClass::Rwa`; bought through a switch order | `tbond_instrument` evidence |
 | Matrixdock XAUm | ❌ not verified; TGOLD stands in | [INTEGRATION_MATRIX](docs/INTEGRATION_MATRIX.md) |
 | SDEX (classic order book) | ❌ not integrable: classic path payments cannot be invoked from a Soroban contract, so they cannot be a leg of an atomic Protected Order | — |
 
@@ -56,6 +59,7 @@ contracts/stellar/        Soroban workspace (soroban-sdk 30.0.0)
   contracts/options_market fully collateralized puts / put spreads
   contracts/order_engine  spot/limit/stop + atomic Protected Orders, adapter allow-list
   contracts/auto_buy      daily buy plans: spot + put + optional take-profit order per run, oracle guard, refund on stop
+  contracts/auto_switch   switch orders: at a price, sell one RWA and buy another in one transaction, refund on cancel or expiry
   contracts/smart_account ML-DSA-65 custom account with trading policy and timelocked recovery
   contracts/evm_account   custom account owned by an Ethereum address (EIP-712 / secp256k1), same trading policy
   contracts/evm_account_factory  permissionless, deterministic deployer: one evm_account per Ethereum address
@@ -118,17 +122,22 @@ node --experimental-strip-types scripts/ts/deploy-evm-account.ts   # upload evm_
 node --experimental-strip-types scripts/ts/evm-account-demo.ts     # on-chain demo: Ethereum key -> Stellar account -> protected buy
 
 npm run quotes              # quote bot only: -- --dry-run shows what it would do
-npm run orders              # order bot only: makes due auto-buy purchases, executes stop-loss and limit orders, returns expired escrow, settles and pays expired options
+npm run orders              # order bot only: makes due auto-buy purchases, executes switch orders, stop-loss and limit orders, returns expired escrow, settles and pays expired options
 npm run pools               # pool keeper only: moves the TEST pools to the market price (operator's own TEST tokens; not trading volume)
+./scripts/real-prices.sh                    # TGOLD -> two relayed sources that must agree (Reflector mainnet + gold-api.com)
+./scripts/add-bond.sh                       # TBOND: asset, registry, pools (run real-prices.sh first)
+./scripts/deploy-auto-switch.sh             # switch orders contract
+npm run relay               # price relay only: gold, silver and bond prices, every 5 minutes
+npm run switch:test         # end-to-end check of switch orders (needs the order bot running)
 npm run plan:test           # end-to-end check of auto-buy plans (needs the order bot running)
 npm run short               # opens one real guaranteed-price position with a chosen date (6 minutes by default), to show a settlement
 npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
-npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the TSILVER price relay (gold-api.com XAG/USD) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
+npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the price relay (gold, silver, bond) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
 ```
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 155 passing:
+Test totals at the time of writing are 165 passing:
 
 | Suite | Tests |
 |---|---|
@@ -137,6 +146,7 @@ Test totals at the time of writing are 155 passing:
 | options_market | 21 (includes a randomized conservation property) |
 | order_engine | 14 |
 | auto_buy | 14 (includes a randomized conservation property) |
+| auto_switch | 10 |
 | smart_account | 13 |
 | evm_account / evm_account_factory | 12 / 1 |
 | relay_oracle | 5 |
@@ -153,6 +163,7 @@ Test totals at the time of writing are 155 passing:
 | Registry | `CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ` |
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
 | Auto-buy plans | `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY` |
+| Switch orders | `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4` |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
 | Soroswap adapter / Aquarius adapter | `CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN` / `CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5` |
@@ -162,10 +173,13 @@ Test totals at the time of writing are 155 passing:
 | Reflector FX oracle (testnet, third-party) | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` |
 | LayerZero EndpointV2 (Stellar testnet, EID 40600) | `CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV` |
 | FIXTURE oracle A / B (offers #1–#2 only) | `CDJSVVHE…NWM5` / `CDAVEYN6…XGKR` |
+| Price relays, XAU/USD (TGOLD): Reflector mainnet / gold-api.com | `CC73YIVMET7EVY3XGRMQSMRB3Y5ZC5U6RAGQAUXXCEVPE6OJ74L37WXN` / `CAPQ5ZZHJPVGJTL5TCCQJEXYZJSQKRDEU3NRYN4FDG7ME2XAEXE26BXA` |
+| Price relay, USTRY/USDC from Reflector mainnet (TBOND) | `CBDVLNCFGEQVZCHMHV6ASCJQKDE32AYZEMSQBXYSZOQQ5SQITQO7TANG` |
 | Price relay, XAG/USD from gold-api.com (TSILVER) | `CD325S55WOZUGVIIFN7UTRIQMKA7CABEEWV2WSY7ED62W66KSZJ5J3AQ` |
 | TESTUSD (SAC) | `CCK4KJGLGAKSZ55VWBZON7NG4TMDGRMDHQI2O6O6QMT5VYQ2JYBON664` |
 | TGOLD (SAC) | `CCMP2RXFRXCW5A772VQK5ATTEDYLZMXKNXSOGBA3E6LCSLA4ZNL24IBM` |
 | TSILVER (SAC) / TEUR (SAC) | `CALWPNDIPM234WZZ7ZNMRCIH4UUPECS4NVMC5JLZ6NSCBLE4VXMFIJIX` / `CBR6ITZQTLY3Z2C6GGHQE3BKH74ETBM4NI3GUFPYYUCMQI5D3W4UA5EY` |
+| TBOND (SAC) | `CBOCSNRNNK6Q3UJRN4ANPHARGQ7AUWITCODBQBBAG3WXCRXIN2XNFRVP` |
 | Demo ML-DSA smart account | `CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2` |
 | EVM account factory (wasm `69995c9b…6cf3`) | `CANFUJ5GPS4VS6VIGB4WIOHFIMRVABBXTIHHQYOLILGVQUJM7IPA76AF` |
 
@@ -186,18 +200,24 @@ Anyone can write an offer (**Technology → All options**); the full maximum pay
 
 - Locking a buy or sell price ahead of time (calls), and getting paid to wait: selling a guarantee, or being paid to buy lower.
 - A cheaper guarantee that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
-- A second gold price source, so that one feed cannot stop or mislead the market.
+- Gold price sources posted by independent operators. The two sources agree on chain today, but one key posts both.
 
-## Silver price (TSILVER)
+## Prices
 
-The silver price is **real market data, relayed by one operator**. The web app shows it as a plain price; this section is where its origin is documented.
+Every price is **real market data**. Three of the four reach the testnet contracts through **one operator**, and this section says how.
 
-- **Why a relay:** no on-chain oracle on Stellar testnet publishes silver. Reflector FX, Reflector CEX/DEX and DIA were probed on 2026-12-22 and list no XAG. Pyth Hermes now needs an API key.
-- **Source:** the public gold-api.com XAG/USD spot price (`GET https://api.gold-api.com/price/XAG`, no key). On 2026-12-22 it read $41.18 while Yahoo Finance silver futures (SI=F) read $41.24.
-- **Path:** `scripts/ts/price-relay.ts` (started by `npm run demo`) fetches the price every 5 minutes and posts it with the SIDERIQ deployer key to the `relay_oracle` contract (`CD325S55…J3AQ`). The contract stores its source on chain (`source()` = "gold-api.com XAG/USD") and serves it through the same SEP-40 interface and registry guard as Reflector.
-- **Guards:** the script skips source data older than 15 minutes and moves over 5% per step. The contract rejects steps over 10%, misaligned or future timestamps and non-increasing timestamps. The registry rejects prices older than 15 minutes.
-- **Trust:** this is **not a decentralized oracle**. One key and one website decide the price. While the relay is stopped, or the metals market is closed (weekends), the reference price is unavailable and stop-losses cannot trigger. Buys still execute: they are bounded by the user's limit price and minimum output, not by the oracle. Settlement needs a relayed record in the hour before expiry; without one the position voids 24 h later and only the premium is refunded.
-- **Mainnet:** a multi-source oracle with an XAG feed would replace the relay; nothing here is used on mainnet.
+| Product | Source the contracts use | How it gets there |
+|---|---|---|
+| TGOLD | Reflector **mainnet** XAU/USD **and** gold-api.com XAU/USD; both must be fresh and within 0.5% of their mean, or there is no price | relay, two contracts |
+| TSILVER | gold-api.com XAG/USD | relay |
+| TBOND | Reflector **mainnet** USTRY/USDC (Stellar DEX price) | relay |
+| TEUR | Reflector testnet EUR/USD | read directly, no relay |
+
+- **Why a relay:** testnet contracts cannot read mainnet. Reflector's testnet gold price repeated 3570.66 for at least 21 hours on 2026-12-24 while the market was at about 3635, and no testnet oracle has silver or USTRY.
+- **Path:** `scripts/ts/price-relay.ts` (started by `npm run demo`) reads the sources every 5 minutes and posts each to its own `relay_oracle` contract, which records its source on chain (`source()`) and serves it through the same SEP-40 interface and registry guard as Reflector. Mainnet is only read: unsigned simulations, nothing is signed or sent.
+- **Guards:** the script skips source data older than 15 minutes and moves over 5% per step. The contract rejects steps over 10%, misaligned or future timestamps and non-increasing timestamps. The registry rejects prices older than 15 minutes and, for gold, sources that disagree.
+- **Trust:** this is **not a decentralized oracle**. One key posts all of it. Two gold sources protect against one of them being wrong or frozen, not against that key. While the relay is stopped or a market is closed (weekends, holidays) there is no reference price: plans, switch orders and stop-losses wait. Settlement needs a relayed record in the hour before expiry; without one the position voids 24 h later and only the premium is refunded.
+- **Mainnet:** the contracts would read Reflector directly there. Nothing here runs on mainnet.
 
 ## Mocks, fixtures and stand-ins
 
@@ -207,10 +227,12 @@ The silver price is **real market data, relayed by one operator**. The web app s
 | TGOLD | Classic test asset + SAC, "1 unit = 1 oz reference (test)" | Matrixdock XAUm identity and testnet availability not verified |
 | TSILVER | Classic test asset + SAC, "1 unit = 1 troy oz silver reference (test)" | No silver RWA token was verified for testnet |
 | TEUR | Classic test asset + SAC, "1 unit = 1 EUR reference, euro money-market fund stand-in (not a fund share, no yield)" | No tokenized euro fund was verified for testnet |
+| TBOND | Classic test asset + SAC, "1 unit = 1 Etherfuse USTRY token reference (test token)"; no coupon, no redemption, not a claim on a bond | The real USTRY is on mainnet only |
 | FIXTURE oracles A/B | SEP-40 contracts whose prices the deployer sets (`scripts/ts/fixture-keeper.ts`) | XAU/USD for offers #1–#2, whose policy was snapshotted before the switch to Reflector |
+| Price relays (TGOLD, TBOND) | `relay_oracle` contracts fed by the same script from Reflector mainnet (read-only) and gold-api.com | Testnet contracts cannot read mainnet oracles, and Reflector's testnet gold feed was frozen |
 | Price relay (TSILVER) | `relay_oracle` fed by `scripts/ts/price-relay.ts` (started by `npm run demo`) with the public gold-api.com XAG/USD spot price; the source is stored on chain (`source()`) | No on-chain silver feed exists on Stellar testnet (Reflector FX/CEX/DEX, DIA probed 2026-12-22). Market data, but one operator key; skipped when the source is stale or moves > 5% per step (the contract caps 10%) |
 | TEST AMM | Constant-product pool seeded by the deployer | Still allow-listed; Soroswap and Aquarius adapters are the live-DEX alternatives |
-| Soroswap / Aquarius pools | Real testnet DEX contracts, but the TESTUSD/TGOLD, TESTUSD/TSILVER and TESTUSD/TEUR pools and their liquidity were created by the deployer | Test tokens have no organic liquidity |
+| Soroswap / Aquarius pools | Real testnet DEX contracts, but the TESTUSD/TGOLD, TESTUSD/TSILVER, TESTUSD/TEUR and TESTUSD/TBOND pools and their liquidity were created by the deployer | Test tokens have no organic liquidity |
 | Message-only cross-chain funding | `submitIntent` intents are funded from a TESTUSD test escrow (`fund_intent`) | Kept for comparison; `submitFundedIntent` moves tokens through the OFT |
 
 ## Security summary

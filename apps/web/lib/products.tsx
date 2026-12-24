@@ -2,8 +2,8 @@
 /**
  * The RWA test instruments the app trades. All are AssetClass::Rwa test tokens
  * with no value, listed in the registry by scripts/deploy-testnet.sh (TGOLD) and
- * scripts/add-instruments-v3.sh (TSILVER, TEUR). TSILVER's price is the gold-api.com
- * XAG/USD market price posted on chain by scripts/ts/price-relay.ts (see README). Only deployed ones are shown.
+ * scripts/add-instruments-v3.sh (TSILVER, TEUR) and scripts/add-bond.sh (TBOND). Gold, silver and bond prices are
+ * public market prices posted on chain by scripts/ts/price-relay.ts (see README "Prices"). Only deployed ones are shown.
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { D } from "./config";
@@ -16,6 +16,7 @@ export interface Product {
   noun: string; // "gold", used in sentences
   unit: string; // what 1 token tracks: "oz", "EUR"
   qtyDp: number; // decimals shown for quantities
+  priceDp: number; // decimals shown for its price
   fixture: boolean; // price comes from a FIXTURE oracle (deployer-set), not market data
   source: string;
   blurb: string;
@@ -32,8 +33,9 @@ const ALL: Product[] = [
     noun: "gold",
     unit: "oz",
     qtyDp: 4,
+    priceDp: 2,
     fixture: false,
-    source: "Reflector XAU/USD",
+    source: "Reflector and gold-api.com XAU/USD",
     tint: "#b07d12",
     glow: "#e8b740",
     blurb: "1 TGOLD tracks 1 troy ounce of gold (test token, no backing).",
@@ -46,6 +48,7 @@ const ALL: Product[] = [
     noun: "silver",
     unit: "oz",
     qtyDp: 3,
+    priceDp: 2,
     fixture: false,
     source: "gold-api.com XAG/USD",
     tint: "#7b8a96",
@@ -60,11 +63,27 @@ const ALL: Product[] = [
     noun: "the euro fund",
     unit: "EUR",
     qtyDp: 2,
+    priceDp: 4,
     fixture: false,
     source: "Reflector EUR/USD",
     tint: "#3f66b8",
     glow: "#94b4ff",
     blurb: "1 TEUR tracks 1 euro, like a euro money-market fund share (test token, not a fund share, no yield).",
+  },
+  {
+    id: "TBOND",
+    token: D.tbond,
+    asset: D.tbond_asset,
+    name: "US bond token",
+    noun: "the US bond token",
+    unit: "TBOND",
+    qtyDp: 2,
+    priceDp: 4,
+    fixture: false,
+    source: "Reflector USTRY/USDC",
+    tint: "#2f7d64",
+    glow: "#7fd8b8",
+    blurb: "1 TBOND follows the price of USTRY, a US Treasury token on Stellar (test token, not a bond, pays no interest).",
   },
 ];
 

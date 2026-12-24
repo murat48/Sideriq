@@ -33,6 +33,7 @@ const POOLS = [
   ["soroswap_adapter", "TGOLD"], ["aquarius_adapter", "TGOLD"], ["test_amm", "TGOLD"],
   ["soroswap_adapter", "TSILVER"], ["aquarius_adapter", "TSILVER"],
   ["soroswap_adapter", "TEUR"], ["aquarius_adapter", "TEUR"],
+  ["soroswap_adapter", "TBOND"], ["aquarius_adapter", "TBOND"],
 ].filter(([v]) => d[v]);
 const log = (m: string) => console.log(`[pools ${new Date().toISOString().slice(11, 19)}] ${m}`);
 

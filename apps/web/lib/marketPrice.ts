@@ -1,23 +1,33 @@
 "use client";
 /**
- * Real market prices for display, read from Reflector's foreign-exchange oracle on Stellar MAINNET.
+ * Real market prices for display, read from Reflector's oracles on Stellar MAINNET.
  * Reads only: unsigned simulations with an empty throwaway source, no wallet, no transaction. The testnet
- * contracts cannot see these prices; they use the registry's testnet feeds (`spotPrice`).
+ * contracts cannot see these prices; they use the registry's
+ * testnet feeds (`spotPrice`), into which scripts/ts/price-relay.ts posts the same sources.
  */
-import { Account, BASE_FEE, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, BASE_FEE, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
-const ORACLE = "CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC"; // 14 decimals, 5-minute records, about a day kept
+// both: 14 decimals, 5-minute records, about a day kept
+const FX = "CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC"; // in USD
+const DEX = "CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M"; // Stellar DEX, in USDC
+const USTRY = "CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR"; // Etherfuse USTRY's mainnet contract
 const TO_7 = 10n ** 7n;
 const servers = ["https://mainnet.sorobanrpc.com", "https://soroban-rpc.mainnet.stellar.gateway.fm"].map((u) => new rpc.Server(u));
-const SYMBOL: Record<string, string> = { TGOLD: "XAU", TEUR: "EUR" }; // Reflector has no silver
+const other = (s: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol(s)]);
+// Reflector has no silver
+const FEED: Record<string, { oracle: string; asset: xdr.ScVal }> = {
+  TGOLD: { oracle: FX, asset: other("XAU") },
+  TEUR: { oracle: FX, asset: other("EUR") },
+  TBOND: { oracle: DEX, asset: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Stellar"), new Address(USTRY).toScVal()]) },
+};
 const source = Keypair.random().publicKey();
 
-export const hasMarket = (id: string) => id in SYMBOL;
+export const hasMarket = (id: string) => id in FEED;
 
 async function call(fn: "price" | "lastprice", id: string, args: xdr.ScVal[] = []): Promise<{ t: number; price: bigint } | null> {
-  const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol(SYMBOL[id])]);
+  const { oracle, asset } = FEED[id];
   const tx = new TransactionBuilder(new Account(source, "0"), { fee: BASE_FEE, networkPassphrase: Networks.PUBLIC })
-    .addOperation(Operation.invokeContractFunction({ contract: ORACLE, function: fn, args: [asset, ...args] }))
+    .addOperation(Operation.invokeContractFunction({ contract: oracle, function: fn, args: [asset, ...args] }))
     .setTimeout(30)
     .build();
   for (const [i, s] of servers.entries()) {

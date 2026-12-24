@@ -88,7 +88,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
         <p className="mt-3 text-sm tabular-nums text-mute">
           {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
           You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}.
-          {open && px?.chain && apart(px) && <> The testnet contracts still use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
+          {open && px?.chain && apart(px) && <> The testnet contracts use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
         </p>
       )}
       {p.terms.runs > 1 && <div className="mt-5 flex gap-1" aria-hidden>

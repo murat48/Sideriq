@@ -212,6 +212,24 @@ export async function plansOf(owner: string): Promise<(Plan & { buys: PlanBuyNow
 }
 export const planSolvency = () => read<[bigint, bigint]>(D.auto_buy, "solvency");
 
+/** "When gold reaches this price, sell it and buy the bond token": one order of the auto-switch contract. */
+export interface SwitchOrder {
+  id: bigint;
+  owner: string;
+  terms: { from: string; to: string; amount: bigint; trigger: bigint; above: boolean; max_slip_bps: number; deadline: bigint };
+  status: [string];
+  created_at: bigint;
+  usd: bigint;
+  received: bigint;
+  executed_at: bigint;
+}
+/** An account's switch orders, newest first. */
+export async function switchesOf(owner: string): Promise<SwitchOrder[]> {
+  const n = Number(await read<bigint>(D.auto_switch, "order_count"));
+  const all = await Promise.all(Array.from({ length: n }, (_, i) => read<SwitchOrder>(D.auto_switch, "order", [u64(i + 1)])));
+  return all.filter((o) => o.owner === owner).reverse();
+}
+
 export const engineSolvency = (token: string) => read<[bigint, bigint]>(D.order_engine, "solvency", [addr(token)]);
 
 /** Exact-in quote from a swap adapter (every SIDERIQ adapter exposes `quote_exact_in`). */

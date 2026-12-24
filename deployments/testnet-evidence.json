@@ -489,5 +489,39 @@
     "guid": "0x8c47327a8fc941215b5435ed0892207546e4246d9d82cce9e17ed3315f70bca4",
     "tx": "c202e0ed0826f47fae798329bf6296f2e577b805374652accecca2753f727753",
     "amount_ld": "1006706460"
+  },
+  {
+    "at": "2026-12-24T22:00:51.921Z",
+    "key": "auto_switch",
+    "summary": "Switch order #1: one signature, then the order bot sold 0.0100 TGOLD and bought TBOND with the money in one transaction. A second order was cancelled and returned its deposit",
+    "order": "1",
+    "create_tx": "7db08b0858d8f9672369fee7974bb63dca4a7dd82932d19ff51921609b48d0ca",
+    "usd": "36.2386",
+    "received": "33.3163",
+    "cancel_tx": "7c3e728f6e0bdc13857ff8f59bc14904c1f1dcb2f6cc6441ce5b43b264132c06",
+    "books": [
+      "0.0000",
+      "0.0000"
+    ]
+  },
+  {
+    "at": "2026-12-24T22:08:27.796Z",
+    "key": "gold_real_price",
+    "summary": "TGOLD now needs two sources, each within 0.5% of their mean: Reflector mainnet XAU/USD and gold-api.com XAU/USD, each posted to its own relay contract by one SIDERIQ operator key. Reflector's testnet XAU feed was frozen at 3570.66",
+    "reflector_relay": "CC73YIVMET7EVY3XGRMQSMRB3Y5ZC5U6RAGQAUXXCEVPE6OJ74L37WXN",
+    "goldapi_relay": "CAPQ5ZZHJPVGJTL5TCCQJEXYZJSQKRDEU3NRYN4FDG7ME2XAEXE26BXA",
+    "prices": [
+      "3632.4100",
+      "3636.9900"
+    ],
+    "registry_price": "3634.7000"
+  },
+  {
+    "at": "2026-12-24T22:08:27.797Z",
+    "key": "tbond_instrument",
+    "summary": "TBOND listed as AssetClass::Rwa: a test token that follows Etherfuse USTRY's price (Reflector mainnet, relayed); Soroswap and Aquarius TEST pools and nine put offers by the demo writer (#71 to #79)",
+    "token": "CBOCSNRNNK6Q3UJRN4ANPHARGQ7AUWITCODBQBBAG3WXCRXIN2XNFRVP",
+    "relay": "CBDVLNCFGEQVZCHMHV6ASCJQKDE32AYZEMSQBXYSZOQQ5SQITQO7TANG",
+    "registry_price": "1.0832"
   }
 ]
