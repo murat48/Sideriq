@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { expiryOn, nextExpiry } from "@sideriq/sdk";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
 import { f7, fpx, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
@@ -42,7 +43,7 @@ export default function Options() {
     <>
       <PageHeader
         title="Options: price protection for real-world assets"
-        sub="Protect gold, silver or euro-fund tokens you already hold, or earn premiums by offering protection. Every payout is locked up front by the writer: no leverage, no margin, no liquidations."
+        sub="A market between users. One side pays a fee to be protected from a fall; the other earns that fee, takes the risk and locks the full payout first. SIDERIQ sets no prices and keeps 1% of the fee."
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker />
@@ -129,8 +130,8 @@ export default function Options() {
           )}
         </Card>
       </div>
-      <Advanced title="For writers: earn premiums by offering protection">
-        <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} onDone={offers.refresh} />
+      <Advanced title="Sell protection: set your own price and lock your own money">
+        <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} onDone={offers.refresh} />
       </Advanced>
     </>
   );
@@ -153,24 +154,27 @@ function Info({ k, v }: { k: string; v: React.ReactNode }) {
 /** Plain decimal string (no thousands separators) for an input field. */
 const dec = (v: bigint) => fpx(v).replace(/,/g, "");
 
-function WriteOffer({ product: P, refPrice, onDone }: { product: Product; refPrice: bigint | null; onDone: () => void }) {
+function WriteOffer({ product: P, refPrice, feeBps, onDone }: { product: Product; refPrice: bigint | null; feeBps: number; onDone: () => void }) {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
-  const [kind, setKind] = useState<"Put" | "PutSpread">("PutSpread");
+  const [kind, setKind] = useState<"Put" | "PutSpread">("Put");
   const [k1, setK1] = useState("3900");
   const [k2, setK2] = useState("3500");
   const [qty, setQty] = useState("1");
   const [prem, setPrem] = useState("40");
-  const [hours, setHours] = useState("24");
-  // Defaults around the live reference price of the chosen product: strikes 2% and 10% below, premium about 1.1%.
+  const [hours, setHours] = useState("168");
+  // Defaults around the live reference price of the chosen product: strikes 5% and 10% below, premium about 0.5%, about a week
+  // (auto-buy plans take full puts that end 4 to 11 days ahead).
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
     if (!refPrice || seeded) return;
     setSeeded(true);
-    setK1(dec((refPrice * 98n) / 100n));
+    setK1(dec((refPrice * 95n) / 100n));
     setK2(dec((refPrice * 90n) / 100n));
-    setPrem(dec((refPrice * 11n) / 1000n));
+    setPrem(dec((refPrice * 5n) / 1000n));
+    const now = Math.floor(Date.now() / 1000);
+    setHours(String(Math.floor((nextExpiry(now, 7) - now) / 3600)));
   }, [refPrice, seeded]);
 
   const payoff = useMemo<PayoffNative | null>(() => {
@@ -180,6 +184,10 @@ function WriteOffer({ product: P, refPrice, onDone }: { product: Product; refPri
     return kind === "Put" ? ["Put", a] : b ? ["PutSpread", a, b] : null;
   }, [kind, k1, k2]);
   const q = safeP7(qty);
+  const p7 = safeP7(prem);
+  const earn = p7 && q ? (((q * p7) / S7) * BigInt(10_000 - feeBps)) / 10_000n : null;
+  const end = Math.floor(Date.now() / 1000) + Number(hours) * 3600;
+  const shut = Number.isFinite(end) && new Date(expiryOn(end) * 1000).getUTCDate() !== new Date(end * 1000).getUTCDate();
   const collateral = payoff && q ? (q * maxPayoutPerUnit(payoff) + S7 - 1n) / S7 : null;
 
   async function create() {
@@ -197,7 +205,7 @@ function WriteOffer({ product: P, refPrice, onDone }: { product: Product; refPri
   }
 
   return (
-    <Card title="Write a protection offer">
+    <Card title="Sell protection">
       <div className="grid gap-3 md:grid-cols-6">
         <Field label="Payoff">
           <Select value={kind} onChange={(e) => setKind(e.target.value as "Put" | "PutSpread")}>
@@ -223,6 +231,13 @@ function WriteOffer({ product: P, refPrice, onDone }: { product: Product; refPri
           <Input value={hours} onChange={(e) => setHours(e.target.value)} />
         </Field>
       </div>
+      {collateral !== null && earn !== null && (
+        <p className="mt-4 text-sm text-fg">
+          If all of it is sold you earn {f7(earn)} TESTUSD, after SIDERIQ&apos;s {feeBps / 100}%. If {P.noun} falls below ${payoff && fpx(payoff[1])} on the date you pay the difference: at worst you lose {f7(collateral > earn ? collateral - earn : 0n)} TESTUSD.
+          What is already sold cannot be taken back before its date.
+        </p>
+      )}
+      {shut && P.id !== "TBOND" && <p className="mt-2 text-sm text-warn">That day has no market prices (weekend or holiday), so the guarantee would be void. Choose another number of hours.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <Button onClick={create} disabled={!w.actor || !collateral || tx.busy}>
           Lock {collateral ? f7(collateral) : "—"} TESTUSD & publish offer

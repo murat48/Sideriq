@@ -57,6 +57,8 @@ ML-DSA-65 protects **authorization of smart-account operations** only. Transacti
 ## Product scope
 
 - Puts and put spreads only. No calls (covered calls are P1), no early exercise, no secondary market for positions.
+- **A plan cannot buy without a guarantee yet.** The `auto_buy` contract needs a matching offer for every purchase; if nobody sells one, the plan waits. Switch orders and plain sales need none.
+- **Selling guarantees can lose far more than it earns.** The contract cannot become insolvent, because the full payout is locked, but the seller can lose the whole locked amount less the fee, and all buyers are paid in the same fall.
 - Premiums are writer-quoted firm offers. The demo writer's offers are priced by a simple off-chain model (`scripts/ts/quote-bot.ts`: Black-Scholes, one flat realized volatility from Yahoo Finance, 10% margin; a fixed fallback if that source fails). It is a single writer we run, with no hedging, so it shows a plausible price, not a market.
 - **"Worth at least" holds on one date.** The guaranteed price is a put settled once, at expiry. Before that the position can be worth less than that. The guaranteed amount is below the total paid: the difference (the premium, pool fees and the gap between the market price and the guaranteed price) is what a buyer can lose. If no valid price exists at expiry (for example a feed outage), it is void: the premium is refunded and the loss is not limited.
 - Four RWA test instruments (TGOLD, TSILVER, TEUR, TBOND), all stand-ins with no value.

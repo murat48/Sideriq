@@ -181,6 +181,9 @@ export function AutoPlan() {
             <p className="mt-2 text-sm text-mute">
               {rise ? `Each day's ${P.noun} is sold once it is up ${rise / 100}%. You do not get what it gains after that.` : `The ${P.noun} stays in your account.`}
             </p>
+            <p className="mt-1 text-sm text-mute">
+              To move into another asset instead of dollars, choose Keep it and <Link href="/sell" className="font-medium text-accent hover:underline">place an order on the Sell page</Link>.
+            </p>
           </Question>
         </div>
 
@@ -205,6 +208,7 @@ export function AutoPlan() {
               {today && <Line k="First purchase at prices now" v={`${f7(today.qty, P.qtyDp)} ${P.id}`} />}
               {today && <Line k="Cost of its guarantee" v={usd(today.premium)} />}
               <Line k="The guarantee may cost at most" v={`${usd((amt * BigInt(terms(level).max_premium_bps)) / 10_000n)} a day`} />
+              <Line k="SIDERIQ fee" v="none on the purchase, 1% of the guarantee's cost" />
               <Line k="Price paid at most" v="1% above the market price" />
               <Line k="Guaranteed price at least" v={`${terms(level).min_strike_bps / 100}% of the market price`} />
               <Line k="Each guarantee ends" v="4 to 11 days after its purchase" />
@@ -212,8 +216,8 @@ export function AutoPlan() {
           )}
           <p className="text-xs text-mute">
             The contract checks these limits on every purchase and skips the day if one is not met. Anyone can start a due purchase, and SIDERIQ&apos;s bot does. Nobody but you can
-            stop the plan or take money out of it. The guarantee stays with you until its date even after a sale. The seller of the guarantee locks the full guaranteed amount in the
-            contract before each purchase. A guarantee is a cash-settled put, fully collateralized by its seller, and is checked once, on its date.
+            stop the plan or take money out of it. The guarantee stays with you until its date even after a sale. The guarantee comes from a seller, not from SIDERIQ's funds, and the seller locks the full guaranteed amount in the
+            contract before each purchase. On this testnet the only seller is our demo bot. If no guarantee is on sale, the plan waits. A guarantee is a cash-settled put, fully collateralized by its seller, and is checked once, on its date.
           </p>
         </Advanced>
       </Card>
@@ -224,10 +228,10 @@ export function AutoPlan() {
             <>
               <h2 className="display text-2xl sm:text-3xl">${f7(amt, 0)} of {P.noun} {runs === 1 ? "once" : each}</h2>
               <ul className="mt-5 divide-y divide-slab-line">
-                <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" />
                 {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? (amt * BigInt(10_000 + rise)) / 10_000n, 0)}</>} note="sold for you" />
                   : <Outcome when="If it rises" what="all yours" note="no upper limit" />}
                 {runs > 1 && <Outcome when="If you stop" what="money back" note="for the days left" />}
+                <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" />
               </ul>
               {runs > 1 && <p className="mt-4 text-sm text-slab-mute">Amounts are for each day&apos;s ${f7(amt, 0)}.</p>}
             </>

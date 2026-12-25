@@ -66,6 +66,10 @@ For a put spread with `q = Q`, the loss is bounded for `Kl ≤ S` at `Q × (E �
 
 The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The option leg is bounded by the exact payoff, the expiry window and `max_premium`. Escrow equals `spot_amount_in + max_premium`, and anything unspent is refunded in the same transaction.
 
+## Protocol fees
+
+The options market charges `fee_bps` = 100 (1% of the premium, out of the writer's side; hard cap 500). The order engine, `auto_buy` and `auto_switch` charge nothing. The proposal for a real product is 0.2% of each purchase and switch; it is not implemented (see README "Fees").
+
 ## What the model does not do
 
 - No on-chain pricing model and no implied volatility. Premiums are set by writers (RFQ-style firm offers). The demo writer uses an off-chain Black-Scholes estimate (`packages/sdk/src/pricing.ts`).

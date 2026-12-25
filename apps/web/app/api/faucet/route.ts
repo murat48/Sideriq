@@ -19,11 +19,11 @@ const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const soroban = new rpc.Server("https://soroban-testnet.stellar.org");
 
 /** C-addresses (smart accounts) have no trustlines: pay them through the TESTUSD Stellar Asset Contract. */
-async function payContract(kp: Keypair, to: string): Promise<string> {
+async function preparePayment(kp: Keypair, to: string) {
   const D = deployments as Record<string, string>;
   const src = await soroban.getAccount(kp.publicKey());
   const amount = nativeToScVal(BigInt(AMOUNT) * 10_000_000n, { type: "i128" });
-  let tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(
       Operation.invokeContractFunction({
         contract: D.testusd,
@@ -33,7 +33,12 @@ async function payContract(kp: Keypair, to: string): Promise<string> {
     )
     .setTimeout(60)
     .build();
-  tx = await soroban.prepareTransaction(tx);
+  return soroban.prepareTransaction(tx);
+}
+async function payContract(kp: Keypair, to: string): Promise<string> {
+  // an RPC node can be a few seconds behind; nothing has been sent yet, so trying again cannot pay twice
+  const again = () => new Promise((res) => setTimeout(res, 3000)).then(() => preparePayment(kp, to));
+  const tx = await preparePayment(kp, to).catch(again).catch(again);
   tx.sign(kp);
   const sent = await soroban.sendTransaction(tx);
   if (sent.status === "ERROR") throw new Error("send failed");

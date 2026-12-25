@@ -33,6 +33,8 @@ npm run ttl -- --days 2         # top up with throwaway friendbot XLM (npm run d
 
 If a contract reaches 0 while testnet rent is high, swaps through it fail with a fee error.
 
+The TESTUSD faucet can run empty (it did on 2026-12-25). `./scripts/setup-faucet.sh` adds 100,000 more; run it the day before.
+
 ## 1c. Positions whose date falls on the demo
 
 ```bash
@@ -58,12 +60,13 @@ stellar contract invoke --network testnet --source sideriq-user \
 
 ## 3. Demo script (about 6 minutes)
 
-1. **Home.** "Own gold at a guaranteed price." Three products with their live prices; each opens the Buy page. Point out LayerZero and ML-DSA-65 right below.
+1. **Home.** "A little gold every day. Into bonds at your price." Four products with their live prices; each opens the Buy page. Point out LayerZero and ML-DSA-65 right below.
 2. **Buy → "Protect my account with ML-DSA" → Create my ML-DSA account.** Without a wallet connected, the Buy page asks which account to use. The browser generates an ML-DSA-65 key and deploys the account; a local testnet fee key pays, so there is no wallet prompt. **Download key file**, tick the box, **Use my ML-DSA account**, then **Get 5,000 test TESTUSD**. (With a Stellar wallet connected, start from Technology → ML-DSA-65; that wallet pays the fee.)
-3. **Buy gold** (the ML-DSA account is selected automatically). Three questions: $50 a day, 7 days, sell at +5%. The box shows "at least $47" if it falls and "about $52" if it rises 5%. Say it in one sentence: "It buys $50 of gold every day with its guarantee, and sells it if it rises 5%." For the demo open **Details & settings → How often → Every 5 minutes (test setting)** and say so. Click **Start**: the first purchase appears within a minute in the plan card, with what was paid, what it is worth now and the profit or loss (the live gold price is above it). Open **Each purchase and its guarantee**, then **Stop and get the rest back**.
+3. **Buy gold** (the ML-DSA account is selected automatically). Three questions: $50 a day, 7 days, sell at +5%. The box shows "at least $47" if it falls and "about $52" if it rises 5%. Say it in one sentence: "It buys $50 of gold every day and sells it if it rises 5%; if gold falls, each purchase has a floor on its date." For the demo open **Details & settings → How often → Every 5 minutes (test setting)** and say so. Click **Start**: the first purchase appears within a minute in the plan card, with what was paid, what it is worth now and the profit or loss (the live gold price is above it). Open **Each purchase and its guarantee**, then **Stop and get the rest back**.
    For a single purchase, set the number of days to 1.
-4. **Sell.** Set a price it "falls to", "rises to" or both (with both, the amount is split in half). It is free, and the order bot sells when the price is reached.
+4. **Sell.** Set a price it "falls to", "rises to" or both (with both, the amount is split in half). SIDERIQ takes no fee (the pool takes about 0.3%), and the order bot sells when the price is reached.
    Then the switch: "rises to" **+5%**, a small amount, and under *What should happen with the money?* choose **Buy the US bond token**. Say it in one sentence: "When gold is up 5%, it sells the gold and buys the bond token, in one transaction." Place it and show it waiting. To show one being executed, run `npm run switch:test` beside it (its trigger is already reached; say so).
+   **Then the market behind the guarantee (two accounts).** Say: "SIDERIQ does not insure anyone. It brings together someone who wants a floor and someone who accepts the risk for a fee." As the first account, open **Technology → All options → Sell protection**, keep the defaults with a small quantity (0.05), read the worst-case line aloud and lock the money. As the second account (another browser profile), choose that offer on the same page and buy a part of it. The money stays locked in the contract until the date. The defaults need a live gold price.
 5. **Negative case.** On Technology → Spot trading, set the amount to 2 500 (above the policy's 2 000 per-transaction limit). Simulation fails with *Authorization rejected*: the smart account's `__check_auth` enforces the policy before any funds move. (The Buy page warns about the same limit before signing.)
 6. **My gold.** Shows what is owned, what waits to be sold and which prices are guaranteed. About 10 minutes after the date the order bot settles the position and pays; **Get result** does the same by hand. For a completed lifecycle, see position 2 in Activity: the FIXTURE expiry observation, settlement at 3 750.50, and both claims.
 7. **Technology → LayerZero: buy from Ethereum.** Explain the LayerZero path (EIDs 40231 ↔ 40600, 313-byte payload preview). With **Details & settings → Send the funds with the order** checked (the default), the escrow travels as TESTUSD through the LayerZero OFT and the order is opened on Stellar by `lz_compose`; unchecked, it is the message-only path funded from the test escrow.

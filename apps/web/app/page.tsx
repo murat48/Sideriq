@@ -41,18 +41,21 @@ export default function Home() {
     <div className="space-y-14 sm:space-y-20">
       <section className="grid items-center gap-9 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
         <div>
-          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">Own gold at a guaranteed price.</h1>
+          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">A little gold every day. Into bonds at your price.</h1>
           <p className="mt-5 max-w-md text-lg text-mute">
-            Buy a little gold every day. Each purchase comes with a guaranteed price on a set date, in the same transaction. Set a rise at which it is sold for you.
+            Set an amount and it is bought for you daily. Place an order, and when gold reaches your price it is sold and the money buys a US bond token, in one transaction.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/protected" className={`${primary} border border-accent !px-5 !py-3 !text-base`}>
               Buy {P.noun}
             </Link>
-            <a href="#start" className={`${secondary} !px-5 !py-3 !text-base`}>
-              Set up a wallet
-            </a>
+            <Link href="/sell" className={`${secondary} !px-5 !py-3 !text-base`}>
+              Set your price
+            </Link>
           </div>
+          <p className="mt-6 max-w-md text-sm text-mute">
+            Each daily purchase also has a price guarantee, sold by whoever locks the money for it.
+          </p>
         </div>
 
         <ul className="min-w-0 space-y-3" aria-label="Live prices">
@@ -113,9 +116,9 @@ export default function Home() {
       </section>
 
       <section className="grid gap-8 sm:grid-cols-3 sm:gap-10">
-        <Fact title="Who pays you?" text="The seller of the guarantee. They lock the full amount before you buy, so it is there on the date." />
-        <Fact title="What does it cost?" text="One payment when you buy. If the price rises, the whole rise is yours." />
-        <Fact title="When does it count?" text="On its date, once. Before that your gold can be worth less than the guaranteed amount, and you can sell it at any time." />
+        <Fact title="Who sells the guarantee?" text="Whoever wants the fee and accepts the risk. They set the price and lock the full amount first. On this testnet the only seller is our own demo bot." />
+        <Fact title="What does it cost?" text="SIDERIQ takes nothing from purchases, sales or switches here. Pools take about 0.3% per trade. Of what a guarantee costs, 1% goes to SIDERIQ and the rest to its seller." />
+        <Fact title="When does a guarantee count?" text="On its date, once. Before that your gold can be worth less than the guaranteed amount, and you can sell it at any time." />
       </section>
 
       <p className="text-sm text-mute">

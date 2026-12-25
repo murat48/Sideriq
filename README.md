@@ -1,8 +1,16 @@
 # SIDERIQ
 
-**Intelligent markets. Protected value.**
+**A little gold every day. Into bonds at your price.**
 
-SIDERIQ is a Stellar-centric trading and RWA-protection protocol built for *Stellar Hacks: Full Orbit 2026*. Its core is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
+SIDERIQ automates saving in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*:
+
+1. **Buy a little every day.** One signature, one deposit; stop at any time and the rest comes back.
+2. **Switch at your price.** "When gold rises 5%, sell it and buy the bond token": both trades in one transaction, or neither.
+3. **A market for price guarantees.** Whoever accepts the risk locks their own money, names their price and sells a guarantee (a fully collateralized put). SIDERIQ is the venue, not the insurer: the payout is locked before the sale, so a buyer never depends on the seller staying solvent.
+
+**Where this stands:** all three run on testnet. The auto-buy contract requires a guarantee with every purchase, so today a plan waits when none is on sale; plans that carry on without one are the [next step](#not-built-yet). The only seller on testnet is our own demo bot.
+
+Underneath is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
 
 Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. MetaMask users get a **Stellar account controlled by their Ethereum key**: a Soroban custom account that verifies EIP-712 signatures (`secp256k1_recover`), so they trade on Stellar without installing a Stellar wallet. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with reference prices from **Reflector** and gold-api.com (see [Prices](#prices)).
 
@@ -189,6 +197,8 @@ Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every 
 
 Anyone can write an offer (**Technology → All options**); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
 
+**Who carries the risk:** the seller. In a sharp fall every guarantee pays at once, so fees that look like steady income can turn into a large loss. At the light level's price on 2026-12-24 (about 0.04% for a week), 7,000 open $50 purchases would bring a seller about $140, and a 20% fall would cost about $42,000. A real seller would probably ask for more than our bot does, and in a real product SIDERIQ would not sell guarantees itself.
+
 - **What is offered:** three **guaranteed prices** per asset (tight, balanced, light), as fully collateralized puts, for **any date the buyer picks** up to about three months ahead. The writer's bot prices the date on request (`/api/quote`) and opens an offer for exactly that quantity when the user buys; offers for about a week, a month and three months stay open on chain and are the fallback when the bot is off. The web app shows them as "worth at least $…", next to the total paid. For gold at $3,655 on 2026-12-22 they were $3,600, $3,500 and $3,400 per oz.
 - **Premium:** Black-Scholes put value at zero rates, plus a 10% writer margin (`packages/sdk/src/pricing.ts`). Volatility is the higher of the 20- and 60-day realized volatility from Yahoo Finance daily closes, clamped per instrument. The three gold levels cost 2.46%, 1.37% and 0.68% of the price.
 - **The guaranteed worth shown to a buyer** counts only the least quantity the swap may deliver, so pool fees and slippage are inside it. It holds at expiry, not before. If no valid price exists at expiry, the guarantee is void and only its premium is refunded.
@@ -196,8 +206,21 @@ Anyone can write an offer (**Technology → All options**); the full maximum pay
 - **Replacing offers:** an offer is replaced when its fair premium moves over 25%, under a quarter of its capacity is left, or it is close to expiry. The old one is cancelled 30 minutes later; sold positions are not affected.
 - **Not covered:** one flat volatility, no skew, no hedging, no jump risk. The contracts never read this model.
 
+## Fees
+
+| What | Now, on testnet | Proposed for a real product (not built) |
+|---|---|---|
+| Daily purchase | none | 0.2% |
+| Switch into another asset | none | 0.2% |
+| Guarantee | 1% of its price, taken from the seller's side; the contract caps it at 5% | 1% to 5% |
+| Waiting orders, cancelling, withdrawing | none | none |
+
+Pools take about 0.3% per trade on top. The 0.2% is a starting assumption, not tested against the market; it would need new versions of the auto-buy and auto-switch contracts, and would be shown in dollars before signing.
+
 ## Not built yet
 
+- **Auto-buy plans without a guarantee**, chosen by the user, that keep buying when nobody sells one. This needs a new auto-buy contract.
+- The purchase and switch fees above.
 - Locking a buy or sell price ahead of time (calls), and getting paid to wait: selling a guarantee, or being paid to buy lower.
 - A cheaper guarantee that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
 - Gold price sources posted by independent operators. The two sources agree on chain today, but one key posts both.

@@ -15,7 +15,7 @@ const archivo = localFont({
 
 export const metadata: Metadata = {
   title: "SIDERIQ: Stellar testnet",
-  description: "Omnichain trading and fully collateralized RWA protection on Stellar. Testnet build.",
+  description: "Buy a little gold every day, switch it into a bond token at your price, with an optional market for price guarantees. Stellar testnet build.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -325,9 +325,10 @@ function SellOrders() {
                 <div className="mt-4">
                   <Line k="Waits until" v={day(now + days * 86400)} />
                   <Line k="If the price is not reached" v={`Your ${P.id} comes back`} />
+                  <Line k="Fees" v={T ? "SIDERIQ: none. Pools: about 0.3% per trade" : "SIDERIQ: none. Pool: about 0.3%"} />
                 </div>
                 <p className="mt-3 text-sm text-mute">
-                  {T ? `One signature${legs.length > 1 ? " per order" : ""}. The sale and the purchase happen together or not at all.` : `This is free. After a sale you no longer own that ${P.noun}.`}
+                  {T ? `One signature${legs.length > 1 ? " per order" : ""}. The sale and the purchase happen together or not at all.` : `After a sale you no longer own that ${P.noun}.`}
                 </p>
               </>
             )}
