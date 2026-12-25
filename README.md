@@ -4,11 +4,11 @@
 
 SIDERIQ automates saving in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*:
 
-1. **Buy a little every day.** One signature, one deposit; stop at any time and the rest comes back.
+1. **Buy a little every day.** One signature, one deposit; stop at any time and the rest comes back. A plan has no price floor unless the user adds one.
 2. **Switch at your price.** "When gold rises 5%, sell it and buy the bond token": both trades in one transaction, or neither.
-3. **A market for price guarantees.** Whoever accepts the risk locks their own money, names their price and sells a guarantee (a fully collateralized put). SIDERIQ is the venue, not the insurer: the payout is locked before the sale, so a buyer never depends on the seller staying solvent.
+3. **An optional market for price guarantees.** Whoever wants a floor under a purchase buys it from another user. Whoever accepts the risk locks their own money, names their price and sells a guarantee (a fully collateralized put). SIDERIQ is the venue, not the insurer: the payout is locked before the sale, so a buyer never depends on the seller staying solvent.
 
-**Where this stands:** all three run on testnet. The auto-buy contract requires a guarantee with every purchase, so today a plan waits when none is on sale; plans that carry on without one are the [next step](#not-built-yet). The only seller on testnet is our own demo bot.
+**Where this stands:** all three run on testnet. A daily plan buys without a guarantee by default, and then a fall in price is the user's own loss; with one, the plan waits on days when none is on sale. SIDERIQ gives no guarantee itself. The only seller on testnet is our own demo bot.
 
 Underneath is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
 
@@ -22,7 +22,7 @@ Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **
 
 | Feature | Status | Evidence |
 |---|---|---|
-| **Auto-buy plans**: "every day, $50 of gold with its guaranteed price; sell it if it rises 5%". One signature and one deposit; each purchase, its put and its sell order are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); no plan has run over several real days yet | `auto_buy_plan`, `auto_buy_web` evidence; buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
+| **Auto-buy plans**: "every day, $50 of gold; sell it if it rises 5%", with a guaranteed price for each purchase only if the user asks for it. One signature and one deposit; each purchase and its sell order (and its put, if chosen) are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); no plan has run over several real days yet | without a guarantee: `plan_no_guarantee` evidence, buys `db9ef931…7311`, `7c9164b4…b302`; with one: `auto_buy_plan`, `auto_buy_web` evidence, buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
 | **The two in one plan**: "every day, $50 of gold; when a purchase is up 5%, sell it and buy the US bond token with the money". Optional, set on the Buy page (**Buy something else with that money?**; the default keeps the dollars), one signature; every purchase places its own switch order, which only the user can cancel | ✅ testnet: bought 0.0136 TGOLD, sold it at the target and bought 45.12 TBOND, with no further signature. The target was +0.01% and the test pool was moved by us beforehand, because the gold market was closed; no plan has yet waited for a real 5% rise. Started, cancelled and stopped from the web app with an ML-DSA account | `plan_then_buy` evidence; tx `1ec26888…d258` |
 | **Switch orders**: "when gold rises 5%, sell it and buy the bond token with the money". One signature; the sale and the purchase happen in one transaction or not at all, each at most 1.5% from the market price (signed limit). Works between any two of the four products, for a rise or a fall; only gold to bond has been run. Cancel at any time | ✅ testnet: the order bot sold 0.01 TGOLD on one pool and bought 33.32 TBOND on Aquarius in one transaction, on a trigger set below the price on purpose; placed and cancelled from the web app with an ML-DSA account. No order has yet waited for a real price move | `auto_switch` evidence; tx `9937d36c…a266` |
 | **0.2% fee** on daily purchases and switches, fixed at deployment, shown before signing | ✅ testnet: two purchases (fee 0.0987 of 49.97 TESTUSD each) and a switch; the admin withdrew the collected switch fee | `fees` evidence |
@@ -68,7 +68,7 @@ contracts/stellar/        Soroban workspace (soroban-sdk 30.0.0)
   contracts/registry      instrument registry + oracle policies (rejects crypto options)
   contracts/options_market fully collateralized puts / put spreads
   contracts/order_engine  spot/limit/stop + atomic Protected Orders, adapter allow-list
-  contracts/auto_buy      daily buy plans: spot + put + optional take-profit or switch order per run, oracle guard, refund on stop
+  contracts/auto_buy      daily buy plans: spot + optional put + optional take-profit or switch order per run, oracle guard, refund on stop
   contracts/auto_switch   switch orders: at a price, sell one RWA and buy another in one transaction, refund on cancel or expiry
   contracts/smart_account ML-DSA-65 custom account with trading policy and timelocked recovery
   contracts/evm_account   custom account owned by an Ethereum address (EIP-712 / secp256k1), same trading policy
@@ -139,7 +139,7 @@ npm run pools               # pool keeper only: moves the TEST pools to the mark
 ./scripts/deploy-auto-switch.sh             # switch orders contract
 npm run relay               # price relay only: gold, silver and bond prices, every 5 minutes
 npm run switch:test         # end-to-end check of switch orders (needs the order bot running)
-npm run plan:test           # end-to-end check of auto-buy plans (needs the order bot running)
+npm run plan:test           # end-to-end check of auto-buy plans (add `-- --level 0` for a plan with a guarantee)
 npm run short               # opens one real guaranteed-price position with a chosen date (6 minutes by default), to show a settlement
 npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
 npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the price relay (gold, silver, bond) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
@@ -147,7 +147,7 @@ npm run demo                # web app at http://localhost:3000 + the always-on c
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 174 passing:
+Test totals at the time of writing are 178 passing:
 
 | Suite | Tests |
 |---|---|
@@ -155,7 +155,7 @@ Test totals at the time of writing are 174 passing:
 | registry | 9 |
 | options_market | 21 (includes a randomized conservation property) |
 | order_engine | 14 |
-| auto_buy | 20 (includes a randomized conservation property) |
+| auto_buy | 24 (includes a randomized conservation property) |
 | auto_switch | 13 |
 | smart_account | 13 |
 | evm_account / evm_account_factory | 12 / 1 |
@@ -172,7 +172,7 @@ Test totals at the time of writing are 174 passing:
 |---|---|
 | Registry | `CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ` |
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
-| Auto-buy plans | `CBBRGQTYCC2AWYSRCHQUEGDUXZFE53PXWU7CXBWO6WMXNCS6GDIKUIPX` (second version: `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI`; first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
+| Auto-buy plans | `CBZWT7WHMEXWHL4GCGKXL52BGQZCM2SKLYPORAYK6BRN62RC2AJXIG6O` (third version, a guarantee with every purchase: `CBBRGQTYCC2AWYSRCHQUEGDUXZFE53PXWU7CXBWO6WMXNCS6GDIKUIPX`; second version: `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI`; first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
 | Switch orders | `CBTQNAIAX5MFYDFLSMX5RMUBKLJAUILHVRYIR4A5LLDFUJFFS5ANPR7B` (second version: `CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2`; first version, no fee: `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4`) |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
@@ -221,7 +221,6 @@ The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed 
 
 ## Not built yet
 
-- **Auto-buy plans without a guarantee**, chosen by the user, that keep buying when nobody sells one. This needs a new auto-buy contract.
 - Locking a buy or sell price ahead of time (calls), and getting paid to wait: selling a guarantee, or being paid to buy lower.
 - A cheaper guarantee that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
 - Gold price sources posted by independent operators. The two sources agree on chain today, but one key posts both.

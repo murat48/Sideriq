@@ -54,7 +54,7 @@ export default function Home() {
             </Link>
           </div>
           <p className="mt-6 max-w-md text-sm text-mute">
-            Each daily purchase also has a price guarantee, sold by whoever locks the money for it.
+            You can add a price floor to your purchases. Other users sell it and lock the money for it; SIDERIQ does not.
           </p>
         </div>
 
@@ -311,7 +311,7 @@ function StellarGuide() {
           <>
             <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
-              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose how much to buy every day and how much of it should be guaranteed.
+              You have {s ? s.testusd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "…"} TESTUSD. Choose how much to buy every day.
             </p>
             <Link href="/protected" className={`mt-4 inline-block ${primary}`}>
               Buy {"→"}

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { FEE_BPS, PLAN_MAX_DEV_BPS, planFloor, planOffers, planSplit, planTerms } from "@sideriq/sdk";
+import { FEE_BPS, ORDER_DAYS, PLAN_MAX_DEV_BPS, planFloor, planOffers, planSpend, planSplit, planTerms } from "@sideriq/sdk";
 import { Chip, Line, Outcome, Question } from "./Choices";
 import { ConnectAccount } from "./ConnectAccount";
 import { PlanCard } from "./PlanCard";
@@ -18,7 +18,7 @@ import { hasMarket } from "@/lib/marketPrice";
 import { priceHistory, priceNow } from "@/lib/price";
 import { Ingot, PRODUCTS, ProductPicker, productById, useProduct } from "@/lib/products";
 import { allOffers, ammQuote, plansOf } from "@/lib/protocol";
-import { addr, balance, i128, none, struct, sym, u32, u64 } from "@/lib/stellar";
+import { addr, balance, bool, i128, none, struct, sym, u32, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
 const S7 = 10_000_000n;
@@ -26,10 +26,11 @@ const DAY = 86_400;
 const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
 
 /**
- * "$50 of gold every day, with its guarantee; if it rises 5%, sell it and buy the bond token."
+ * "$50 of gold every day; if it rises 5%, sell it and buy the bond token."
  *
  * One signature creates the plan and deposits the money for all its days in the auto-buy
- * contract. Everything shown as "at least" is the worst case the contract accepts
+ * contract. A price floor is optional and off by default: it is a put bought from whoever
+ * sells one, never from SIDERIQ. "At least" is then the worst case the contract accepts
  * (`planFloor`), not today's better quote.
  */
 export function AutoPlan() {
@@ -38,6 +39,7 @@ export function AutoPlan() {
   const tx = useTx();
   const { product: P } = useProduct();
   const [daily, setDaily] = useState("50");
+  const [guard, setGuard] = useState(false); // buy a put with every purchase
   const [level, setLevel] = useState(0);
   const [sells, setSells] = useState(true);
   const [pct, setPct] = useState("5"); // the target, in %
@@ -73,9 +75,10 @@ export function AutoPlan() {
   const amtOk = !!amt && amt >= S7 && amt <= 1_000n * S7;
   const daysOk = runs >= 1 && runs <= 90;
   const ok = amtOk && daysOk && riseOk && !maxBad;
-  const terms = (l: number) => planTerms({ instrument: P.id, level: l, daily: amt!, runs, interval: every, takeProfitBps: rise, thenBuy: T?.id, maxPrice: maxPrice || 0n });
+  const terms = (l: number | null) => planTerms({ instrument: P.id, level: l, daily: amt!, runs, interval: every, takeProfitBps: rise, thenBuy: T?.id, maxPrice: maxPrice || 0n });
   const total = ok ? amt * BigInt(runs) : null;
-  const floor = ok ? planFloor(terms(level)) : null;
+  const chosen = guard ? level : null;
+  const floor = ok && guard ? planFloor(terms(level)) : null;
 
   // what the first buy would look like right now, on the pool that gives the most
   const quote = useAsync(async () => {
@@ -87,6 +90,10 @@ export function AutoPlan() {
   const out = quote.data?.key === `${P.id}:${amt}` ? quote.data.out : 0n;
   const today = (() => {
     if (!ok || !spot || out <= 0n) return null;
+    if (!guard) {
+      const into = planSpend(amt!);
+      return { qty: (out * into) / amt!, premium: 0n, price: (amt! * S7) / out, into };
+    }
     const t = terms(level);
     const o = planOffers((offers.data ?? []) as never[], P.id, t, spot, out, Math.floor(Date.now() / 1000))[0] as { premium_per_unit: bigint } | undefined;
     const into = o ? planSplit(t, out, o.premium_per_unit) : null;
@@ -94,15 +101,15 @@ export function AutoPlan() {
     const qty = (out * into) / amt!;
     return { qty, premium: premiumOf(o, qty), price: (amt! * S7) / out, into };
   })();
-  const wait = !ok || quote.loading || offers.loading || ref.loading ? null
+  const wait = !ok || quote.loading || (guard && offers.loading) || ref.loading ? null
     : !spot ? `There is no live ${P.noun} price right now (markets close on weekends and holidays). The plan starts when prices are back.`
       : today && today.price * 10_000n > spot * BigInt(10_000 + PLAN_MAX_DEV_BPS) ? "The pools are more expensive than the market right now. The plan buys once they are within 1%."
         : today && maxPrice && today.price > maxPrice ? `${P.name} is above your limit now. The plan buys once it is below $${fpx(maxPrice)}.`
-          : !today && out > 0n ? "No guarantee that fits is on sale right now. The plan buys as soon as there is one." : null;
+          : guard && !today && out > 0n ? "Nobody sells a price floor that fits right now. The plan buys as soon as there is one; choose No to buy without it." : null;
   // the sale at the target; moving on costs two pool fees of about 0.3% and SIDERIQ's 0.2%
-  const atTarget = ok && rise ? ((today?.into ?? (amt * 985n) / 1_000n) * BigInt(10_000 + rise)) / 10_000n : null;
+  const atTarget = ok && rise ? ((today?.into ?? (guard ? (amt * 985n) / 1_000n : planSpend(amt))) * BigInt(10_000 + rise)) / 10_000n : null;
   const sold = atTarget && T ? (atTarget * 9_920n) / 10_000n : atTarget;
-  // a small target may not even cover the guarantee and the fees
+  // a small target may not even cover the fees and the price floor
   const cost = today ? today.into + today.premium + (today.into * BigInt(FEE_BPS)) / 10_000n : amt;
   const lossAtTarget = sold !== null && cost !== null && sold <= cost;
 
@@ -118,7 +125,7 @@ export function AutoPlan() {
   async function start() {
     if (!ok || !w.actor || total === null) return;
     const who = w.actor;
-    const t = terms(level);
+    const t = terms(chosen);
     setMade(null);
     const r = await tx.run(async (st) => {
       // accounts made before plans existed do not list this contract in their policy yet
@@ -131,7 +138,7 @@ export function AutoPlan() {
         if (need.length) await addTrustlines(w.address, w.sign, need, (m) => st(`Allow ${need.map((a) => a.getCode()).join(" and ")} on your account: ` + m));
       }
       return act(D.auto_buy, "create", [addr(who), sym(P.id), struct({
-        daily: i128(t.daily), runs: u32(t.runs), interval: u64(t.interval), min_strike_bps: u32(t.min_strike_bps), max_premium_bps: u32(t.max_premium_bps),
+        daily: i128(t.daily), runs: u32(t.runs), interval: u64(t.interval), with_put: bool(t.with_put), min_strike_bps: u32(t.min_strike_bps), max_premium_bps: u32(t.max_premium_bps),
         term_min: u64(t.term_min), term_max: u64(t.term_max), max_dev_bps: u32(t.max_dev_bps), max_price: i128(t.max_price), take_profit_bps: u32(t.take_profit_bps),
         then_buy: t.then_buy ? sym(t.then_buy) : none(),
       })], st);
@@ -204,7 +211,7 @@ export function AutoPlan() {
             <p className="mt-2 text-sm text-mute">
               {!riseOk ? "" : rise ? `Each day's ${P.noun} is sold once it is up ${rise / 100}%. You do not get what it gains after that.` : `The ${P.noun} stays in your account.`}
             </p>
-            {lossAtTarget && <p className="mt-2 text-sm text-warn">At +{rise / 100}% a sale brings about ${f7(sold!)}, but the purchase costs ${f7(cost!)} with its guarantee and fees. You would lose a little; choose a higher target.</p>}
+            {lossAtTarget && <p className="mt-2 text-sm text-warn">At +{rise / 100}% a sale brings about ${f7(sold!)}, but the purchase costs ${f7(cost!)} with {guard ? "its price floor and fees" : "the fees"}. You would lose a little; choose a higher target.</p>}
           </Question>
 
           {sells && D.auto_switch && (
@@ -216,14 +223,27 @@ export function AutoPlan() {
               {T && <p className="mt-2 text-sm text-mute">The sale and this purchase happen in one transaction: both or neither. {T.blurb}</p>}
             </Question>
           )}
+
+          <Question label="Add a price floor?" note="optional">
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Add a price floor">
+              <Chip onClick={() => setGuard(false)} active={!guard}>No</Chip>
+              <Chip onClick={() => setGuard(true)} active={guard}>Yes, buy one from a seller</Chip>
+            </div>
+            {guard && (
+              <div className="mt-3">
+                <Select aria-label="Price floor" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
+                  {LEVEL_NAMES.map((name, i) => <option key={name} value={i}>{ok ? `At least $${worthText(planFloor(terms(i)))} of every $${f7(amt, 0)}` : name}</option>)}
+                </Select>
+              </div>
+            )}
+            <p className="mt-2 text-sm text-mute">
+              {guard ? <>Another user sells it and locks the full amount first; SIDERIQ does not. It counts once, about a week after each purchase{today && <>, and costs about ${f7(today.premium)} of the ${f7(amt!, 0)} today</>}. A lower floor costs less.</>
+                : `If the price falls, your ${P.noun} is worth less and the loss is yours.`}
+            </p>
+          </Question>
         </div>
 
         <Advanced title="Details & settings">
-          <Field label="Guarantee" hint="A lower guarantee costs less. The cost is taken out of the daily amount.">
-            <Select value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
-              {LEVEL_NAMES.map((name, i) => <option key={name} value={i}>{ok ? `At least $${worthText(planFloor(terms(i)))} of every $${f7(amt, 0)}` : name}</option>)}
-            </Select>
-          </Field>
           <Field label={`Do not buy above ($ per ${P.unit})`} hint="Optional. On days above this price the plan waits.">
             <Input value={max} onChange={(e) => setMax(e.target.value)} placeholder="not used" inputMode="decimal" />
           </Field>
@@ -237,32 +257,32 @@ export function AutoPlan() {
           {ok && (
             <div className="text-sm">
               {today && <Line k="First purchase at prices now" v={`${f7(today.qty, P.qtyDp)} ${P.id}`} />}
-              {today && <Line k="Cost of its guarantee" v={usd(today.premium)} />}
-              <Line k="The guarantee may cost at most" v={`${usd((amt * BigInt(terms(level).max_premium_bps)) / 10_000n)} a day`} />
+              {guard && <Line k="The price floor may cost at most" v={`${usd((amt * BigInt(terms(level).max_premium_bps)) / 10_000n)} a day`} />}
               <Line k="Price paid at most" v="1% above the market price" />
-              <Line k="Guaranteed price at least" v={`${terms(level).min_strike_bps / 100}% of the market price`} />
+              {guard && <Line k="Floor price at least" v={`${terms(level).min_strike_bps / 100}% of the market price`} />}
               {T && <Line k={`Sale and purchase of ${T.id}`} v="each at most 1.5% from the market price" />}
-              <Line k="Each guarantee ends" v="4 to 11 days after its purchase" />
+              {guard && <Line k="Each price floor ends" v="4 to 11 days after its purchase" />}
+              {rise > 0 && <Line k="If the target is not reached" v={`the ${P.noun} comes back ${guard ? "when its price floor ends" : `after ${ORDER_DAYS} days`}`} />}
             </div>
           )}
           <p className="text-xs text-mute">
             The contract checks these limits on every purchase and skips the day if one is not met. Anyone can start a due purchase, and SIDERIQ&apos;s bot does. Nobody but you can
-            stop the plan or take money out of it. The guarantee stays with you until its date even after a sale. The guarantee comes from a seller, not from SIDERIQ's funds, and the seller locks the full guaranteed amount in the
-            contract before each purchase. On this testnet the only seller is our demo bot. If no guarantee is on sale, the plan waits. A guarantee is a cash-settled put, fully collateralized by its seller, and is checked once, on its date.
+            stop the plan or take money out of it.{guard && <> A price floor is a cash-settled put, fully collateralized by its seller and checked once, on its date. It stays with you until then even after a sale. On this testnet the only seller
+            is our demo bot; if no floor is on sale, the plan waits.</>}
           </p>
         </Advanced>
       </Card>
 
       <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
         <section className="rounded-xl bg-slab p-5 text-paper sm:p-7" aria-label="What the plan does">
-          {ok && floor !== null ? (
+          {ok ? (
             <>
               <h2 className="display text-2xl sm:text-3xl">${f7(amt, 0)} of {P.noun} {runs === 1 ? "once" : each}</h2>
               <ul className="mt-5 divide-y divide-slab-line">
                 {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? 0n, rise < 500 ? 2 : 0)}{T && <span className="text-base"> in {T.id}</span>}</>} note={T ? `sold, and ${T.noun} bought with it` : "sold for you"} />
                   : <Outcome when="If it rises" what="all yours" note="no upper limit" />}
                 {runs > 1 && <Outcome when="If you stop" what="money back" note="for the days left" />}
-                <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" />
+                {floor !== null ? <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" /> : <Outcome when="If it falls" what="worth less" note="the loss is yours" bad />}
               </ul>
               {runs > 1 && <p className="mt-4 text-sm text-slab-mute">Amounts are for each day&apos;s ${f7(amt, 0)}.</p>}
             </>

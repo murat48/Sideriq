@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run deploy-auto-switch.sh first: plans with a second asset place their orders there.
 # auto_buy takes a 0.2% fee, fixed at deployment. Earlier versions still serve their plans:
-# auto_buy_v1 (no fee) and auto_buy_v2 (no second asset).
+# auto_buy_v1 (no fee), auto_buy_v2 (no second asset) and auto_buy_v3 (every purchase needs a put).
 # Deploy the auto-buy contract to Stellar testnet (once) and prepare the
 # `sideriq-pools` identity, which holds TEST tokens only and keeps the test
 # pools near the market price (scripts/ts/rebalance-pool.ts). Safe to re-run.

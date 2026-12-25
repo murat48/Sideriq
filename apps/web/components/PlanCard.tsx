@@ -51,7 +51,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   // a purchase is worth what its sale brought, or the metal at today's price, plus what its guarantee paid
   const worth = (b: PlanBuyNow) => (b.sold > 0n ? b.sold : px ? (b.received * px.price) / S7 : null);
   const open = p.buys.some((b) => b.sold === 0n);
-  const guarded = p.buys.filter((b) => b.sold === 0n && Number(b.expiry) > Date.now() / 1000);
+  const guarded = p.buys.filter((b) => b.sold === 0n && b.position > 0n && Number(b.expiry) > Date.now() / 1000);
   const floor = guarded.reduce((a, b) => a + (b.received * b.strike) / S7, 0n);
   const value = open && !px ? null : sum((b) => (worth(b) ?? 0n) + b.paid);
   const g = value !== null && paid > 0n ? gain(value, paid) : null;
@@ -67,7 +67,8 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   }, [buying]);
   const next = late < 0 ? `Next purchase ${time(p.next_run)}`
     : late < 120 ? "Buying now. This takes about half a minute."
-      : "Waiting for a live market price and a guarantee that fits. It buys as soon as both are there.";
+      : p.terms.with_put === false ? "Waiting for a live market price and a pool close to it. It buys as soon as both are there."
+        : "Waiting for a live market price and a guarantee that fits. It buys as soon as both are there.";
 
   const title = `$${f7(p.terms.daily, 0)} of ${P?.noun ?? p.instrument} ${p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}`;
   const target = p.terms.take_profit_bps > 0 ? `+${p.terms.take_profit_bps / 100}%` : null;
@@ -76,19 +77,22 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const costs = p.buys.length > 0 && (
     <p className="mt-3 text-sm tabular-nums text-mute">
       {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
-      You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.
+      {premium > 0n ? <>You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.</>
+        : fee > 0n && <>${f7(fee)} of the total was SIDERIQ&apos;s fee.</>}
       {open && px?.chain && apart(px) && <> The testnet contracts use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
     </p>
   );
   const purchases = (
     <ul className="mt-2 divide-y divide-line">
       {p.buys.toReversed().map((b) => (
-        <li key={String(b.position)} className="py-2 tabular-nums">
+        <li key={String(b.at)} className="py-2 tabular-nums">
           <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
           <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.bought > 0n && <>, turned into {f7(b.bought, T?.qtyDp ?? 2)} {p.terms.then_buy}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
-          <span className="block text-mute">
-            Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && p.terms.take_profit_bps > 0 && <>, to be sold at {target}{T && <>, then {T.id}</>}</>}
-          </span>
+          {b.position > 0n ? (
+            <span className="block text-mute">
+              Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && target && <>, to be sold at {target}{T && <>, then {T.id}</>}</>}
+            </span>
+          ) : b.order > 0n && b.sold === 0n && target && <span className="block text-mute">To be sold at {target}{T && <>, then {T.id}</>}</span>}
         </li>
       ))}
     </ul>
@@ -153,7 +157,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       </p>
       {p.buys.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-accent">Each purchase and its guarantee</summary>
+          <summary className="cursor-pointer font-medium text-accent">{p.terms.with_put === false ? "Each purchase" : "Each purchase and its guarantee"}</summary>
           {purchases}
         </details>
       )}

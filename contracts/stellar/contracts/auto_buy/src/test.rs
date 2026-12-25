@@ -126,6 +126,7 @@ fn terms() -> Terms {
         daily: u(50),
         runs: 7,
         interval: DAY,
+        with_put: true,
         min_strike_bps: 9_500,
         max_premium_bps: 400,
         term_min: 5 * DAY,
@@ -387,6 +388,10 @@ fn bad_terms_and_other_asset_classes_are_refused() {
         Terms { max_premium_bps: 1_001, ..t.clone() },
         Terms { term_min: 0, ..t.clone() },
         Terms { term_min: 10 * DAY, ..t.clone() },
+        Terms { term_max: MAX_TERM + 1, ..t.clone() },
+        Terms { with_put: false, ..t.clone() }, // limits of a put that is never bought
+        Terms { term_max: 0, ..no_put() },
+        Terms { max_premium_bps: 100, ..no_put() },
         Terms { max_dev_bps: 301, ..t.clone() },
         Terms { max_price: -1, ..t.clone() },
         Terms { take_profit_bps: 10_001, ..t.clone() },
@@ -425,24 +430,28 @@ fn money_is_conserved_over_many_random_plans() {
         x % n
     };
     c.usd.mint(&c.user, u(100_000));
-    let (mut bought, mut now) = (0, T0);
+    let (mut bought, mut plain, mut now) = (0, 0, T0);
     for _ in 0..60 {
         let t = Terms {
             daily: 1 + rnd(150 * S7 as u64) as i128,
             runs: 1 + rnd(3) as u32,
             take_profit_bps: 500,
             then_buy: if rnd(2) == 0 { Some(bond_sym(&c.env)) } else { None },
-            ..terms()
+            ..if rnd(3) == 0 { no_put() } else { terms() }
         };
         let start = c.usd.balance(&c.user);
         let id = plan(&c, &t);
         let mut spent = 0;
         for _ in 0..t.runs {
             let offer = put(&c, u(3_720), 1 + rnd(150 * S7 as u64) as i128, 7);
-            let spot_in = t.daily - rnd((t.daily / 25 + 2) as u64) as i128;
-            if let Ok(r) = run(&c, id, offer, spot_in) {
+            let spot_in = if t.with_put { t.daily - rnd((t.daily / 25 + 2) as u64) as i128 } else { t.daily * 10_000 / 10_020 };
+            if let Ok(r) = run(&c, id, if t.with_put { offer } else { 0 }, spot_in) {
                 assert!(r.spent <= t.daily && r.premium <= t.daily / 25);
-                assert_eq!(c.mkt.position(&r.position).qty, r.received);
+                if t.with_put {
+                    assert_eq!(c.mkt.position(&r.position).qty, r.received);
+                } else {
+                    plain += 1;
+                }
                 spent += r.spent;
                 bought += 1;
             }
@@ -462,7 +471,7 @@ fn money_is_conserved_over_many_random_plans() {
         let (have, owed) = c.sw.solvency(&c.gold.id);
         assert_eq!(have, owed);
     }
-    assert!(bought > 20, "only {bought} buys");
+    assert!(bought > 20 && plain > 5, "only {bought} buys, {plain} without a put");
 }
 
 #[test]
@@ -573,4 +582,70 @@ fn when_the_switch_contract_refuses_nothing_is_bought() {
     assert_eq!((c.auto.plan(&id).runs_done, books(&c)), (0, (u(350), u(350))));
     c.env.mock_all_auths();
     assert_eq!(c.auto.stop(&id), u(350));
+}
+
+/// 50 a day for 7 days, only the asset; an order waits up to 30 days.
+fn no_put() -> Terms {
+    Terms { with_put: false, min_strike_bps: 0, max_premium_bps: 0, term_min: 0, term_max: 30 * DAY, ..terms() }
+}
+/// All of the day's money but the 0.2% fee.
+const ALL: i128 = 50 * S7 * 10_000 / 10_020;
+
+#[test]
+fn a_plan_without_a_put_buys_when_nobody_sells_one() {
+    let c = setup();
+    let id = plan(&c, &no_put());
+    let r = run(&c, id, 0, ALL).unwrap();
+    assert_eq!((r.premium, r.position, r.strike, r.expiry, r.order), (0, 0, 0, 0, 0));
+    assert_eq!(r.spent, ALL + r.fee);
+    assert!(u(50) - r.spent <= 2); // nothing is left over but rounding
+    assert_eq!(c.gold.balance(&c.user), r.received);
+    assert_eq!(c.mkt.counts(), (0, 0));
+    let left = c.auto.plan(&id).remaining;
+    assert_eq!((left, books(&c)), (u(350) - r.spent, (left, left)));
+    fails_untouched(&c, id, 0, ALL, Error::TooEarly);
+}
+
+#[test]
+fn without_a_put_every_other_limit_still_holds() {
+    let c = setup();
+    let id = plan(&c, &no_put());
+    let offer = put(&c, u(3_800), u(39), 7);
+    fails_untouched(&c, id, offer, ALL, Error::OfferMismatch); // nobody can add a put the owner did not ask for
+    fails_untouched(&c, id, 0, u(49), Error::BadSplit); // nor leave money unused
+    fails_untouched(&c, id, 0, u(50) - 1, Error::BadSplit); // nor skip the fee
+    price(&c, 3_800);
+    fails_untouched(&c, id, 0, ALL, Error::PriceTooHigh);
+    price(&c, 3_900);
+    // and a plan with a put never buys without one
+    let with = plan(&c, &terms());
+    c.env.set_auths(&[]);
+    assert!(c.auto.try_run(&with, &c.amm.address, &0, &u(49)).is_err());
+    c.env.mock_all_auths();
+    run(&c, id, 0, ALL).unwrap();
+}
+
+#[test]
+fn without_a_put_the_orders_wait_as_long_as_the_owner_signed() {
+    let c = setup();
+    let now = c.env.ledger().timestamp();
+    let id = plan(&c, &Terms { take_profit_bps: 500, ..no_put() });
+    let r = run(&c, id, 0, ALL).unwrap();
+    let o = c.eng.order(&r.order);
+    assert_eq!((o.owner, o.escrow_amount, o.deadline), (c.user.clone(), r.received, now + 30 * DAY));
+    let id = plan(&c, &Terms { take_profit_bps: 500, then_buy: Some(bond_sym(&c.env)), ..no_put() });
+    let r = run(&c, id, 0, ALL).unwrap();
+    let o = c.sw.order(&r.order);
+    assert_eq!((o.owner, o.terms.amount, o.terms.deadline), (c.user.clone(), r.received, now + 30 * DAY));
+}
+
+#[test]
+fn without_a_put_options_may_be_disabled() {
+    let c = setup();
+    let mut inst = c.reg.instrument(&sym(&c.env));
+    inst.options_enabled = false;
+    c.reg.set_instrument(&inst);
+    assert_eq!(c.auto.try_create(&c.user, &sym(&c.env), &terms()), Err(Ok(Error::Disabled)));
+    let id = plan(&c, &no_put());
+    run(&c, id, 0, ALL).unwrap();
 }

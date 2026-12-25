@@ -1,12 +1,12 @@
 //! SIDERIQ auto-buy plans.
 //!
-//! "Every day, buy gold for 50 with its guaranteed price, and sell it if it
-//! rises 5%." The owner signs once and deposits `daily * runs`. After that
+//! "Every day, buy gold for 50, and sell it if it rises 5%." The owner signs once and deposits `daily * runs`. After that
 //! anyone may call `run`, at most once per interval. One run, in one Stellar
 //! transaction, all or nothing:
 //!
 //!   1. swaps part of the daily amount through an allowlisted adapter;
-//!   2. buys a put for exactly the quantity received, owned by the plan owner;
+//!   2. only if the owner asked for a price floor: buys a put for exactly the
+//!      quantity received from whoever sells one, owned by the plan owner;
 //!   3. delivers the asset to the owner, or places it in an order that belongs
 //!      to the owner: a take-profit sale in the order engine, or, when the plan
 //!      names a second asset, a switch order that sells at the target and buys
@@ -16,7 +16,7 @@
 //! nothing the owner did not sign: it fails, and nothing is spent, when the
 //! reference price is stale, the venue is more expensive than the reference
 //! price allows, the premium is above its cap, or the put does not guarantee
-//! enough. The owner can stop at any time and gets the rest of the deposit
+//! enough. This contract sells no guarantees itself. The owner can stop at any time and gets the rest of the deposit
 //! back. The admin can pause new runs, manage the venue allowlist and withdraw
 //! collected fees, but has no way to move a deposit.
 //!
@@ -101,11 +101,16 @@ pub struct Terms {
     pub runs: u32,
     /// Least seconds between two buys: 86,400 for a daily plan.
     pub interval: u64,
+    /// Buy a put with every purchase. false: only the asset; then the two
+    /// limits below and `term_min` must be 0.
+    pub with_put: bool,
     /// The put's strike must be at least this share of the reference price.
     pub min_strike_bps: u32,
     /// The premium may take at most this share of the daily amount.
     pub max_premium_bps: u32,
-    /// The guarantee must run at least / at most this long after the buy.
+    /// The put must run at least / at most this long after the buy, and an
+    /// order placed with it waits as long. Without a put, `term_max` is how long
+    /// the order waits.
     pub term_min: u64,
     pub term_max: u64,
     /// The price paid may exceed the reference price by at most this much.
@@ -152,7 +157,8 @@ pub struct Run {
     pub received: i128,
     pub premium: i128,
     pub fee: i128,
-    /// Option position owned by the plan owner.
+    /// Option position owned by the plan owner, its strike and expiry. All 0
+    /// for a plan without a put.
     pub position: u64,
     pub strike: i128,
     pub expiry: u64,
@@ -242,6 +248,9 @@ const MIN_STRIKE_BPS: u32 = 5_000;
 /// In a switch order each trade may be this much worse than the reference price.
 pub const SWITCH_SLIP_BPS: u32 = 150;
 
+/// Longest an order can wait (the auto-switch contract allows no more).
+const MAX_TERM: u64 = 90 * 86_400;
+
 /// Highest fee this contract can be deployed with: 0.5%.
 pub const MAX_FEE_BPS: u32 = 50;
 
@@ -314,12 +323,17 @@ fn validate(t: &Terms) -> Result<(), Error> {
         && t.runs <= MAX_RUNS
         && t.interval >= MIN_INTERVAL
         && t.interval <= MAX_INTERVAL
-        && t.min_strike_bps >= MIN_STRIKE_BPS
-        && t.min_strike_bps as i128 <= BPS_DENOMINATOR
-        && t.max_premium_bps > 0
-        && t.max_premium_bps <= MAX_PREMIUM_BPS
-        && t.term_min > 0
+        && if t.with_put {
+            t.min_strike_bps >= MIN_STRIKE_BPS
+                && t.min_strike_bps as i128 <= BPS_DENOMINATOR
+                && t.max_premium_bps > 0
+                && t.max_premium_bps <= MAX_PREMIUM_BPS
+                && t.term_min > 0
+        } else {
+            t.min_strike_bps == 0 && t.max_premium_bps == 0 && t.term_min == 0 && t.term_max > 0
+        }
         && t.term_min <= t.term_max
+        && t.term_max <= MAX_TERM
         && t.max_dev_bps <= MAX_DEV_BPS
         && t.max_price >= 0
         && t.take_profit_bps as i128 <= BPS_DENOMINATOR
@@ -455,7 +469,7 @@ impl AutoBuy {
         if inst.class != AssetClass::Rwa {
             return Err(Error::NotRwa);
         }
-        if !inst.spot_enabled || !inst.options_enabled {
+        if !inst.spot_enabled || (terms.with_put && !inst.options_enabled) {
             return Err(Error::Disabled);
         }
         if let Some(to) = &terms.then_buy {
@@ -513,8 +527,9 @@ impl AutoBuy {
     // ----- anyone ----------------------------------------------------------------
 
     /// Make a plan's next buy. `spot_in` is the part of the daily amount that
-    /// goes to the swap; the rest must cover the fee and the premium of
-    /// `offer_id` for the whole quantity received. The caller chooses only within the owner's
+    /// goes to the swap; the rest must cover the fee and, in a plan with a put,
+    /// the premium of `offer_id` for the whole quantity received. Without a
+    /// put `offer_id` must be 0. The caller chooses only within the owner's
     /// terms and receives nothing.
     pub fn run(env: Env, id: u64, adapter: Address, offer_id: u64, spot_in: i128) -> Result<Run, Error> {
         not_paused(&env)?;
@@ -535,7 +550,7 @@ impl AutoBuy {
         if inst.class != AssetClass::Rwa {
             return Err(Error::NotRwa);
         }
-        if !inst.spot_enabled || !inst.options_enabled {
+        if !inst.spot_enabled || (t.with_put && !inst.options_enabled) {
             return Err(Error::Disabled);
         }
         let scale = inst.unit_scale();
@@ -549,23 +564,36 @@ impl AutoBuy {
             return Err(Error::BadSplit);
         }
         let fee = share_floor(spot_in, fee_bps)?;
+        if spot_in + fee > t.daily {
+            return Err(Error::BadSplit);
+        }
         // fails on a stale or disputed price: then there is no buy
         let reference = registry.spot_price(&p.instrument).price;
 
-        // the guarantee must be what the owner signed for
+        // the put must be what the owner signed for
         let options_addr: Address = get(&env, &Key::Options);
         let options = OptionsClient::new(&env, &options_addr);
-        let offer = options.offer(&offer_id);
-        let strike = match offer.payoff {
-            PayoffKind::Put(s) => s,
-            _ => return Err(Error::OfferMismatch),
-        };
-        if offer.instrument != p.instrument
-            || strike < mul_div_ceil(reference, t.min_strike_bps as i128, BPS_DENOMINATOR)?
-            || offer.expiry < now.checked_add(t.term_min).ok_or(Error::MathError)?
-            || offer.expiry > now.checked_add(t.term_max).ok_or(Error::MathError)?
-        {
+        let put = if t.with_put {
+            let offer = options.offer(&offer_id);
+            let strike = match offer.payoff {
+                PayoffKind::Put(s) => s,
+                _ => return Err(Error::OfferMismatch),
+            };
+            Some((offer, strike))
+        } else if offer_id == 0 {
+            None
+        } else {
             return Err(Error::OfferMismatch);
+        };
+        if let Some((offer, strike)) = &put {
+            let strike = *strike;
+            if offer.instrument != p.instrument
+                || strike < mul_div_ceil(reference, t.min_strike_bps as i128, BPS_DENOMINATOR)?
+                || offer.expiry < now.checked_add(t.term_min).ok_or(Error::MathError)?
+                || offer.expiry > now.checked_add(t.term_max).ok_or(Error::MathError)?
+            {
+                return Err(Error::OfferMismatch);
+            }
         }
 
         // leg 1: the asset, at a price close to the reference
@@ -582,18 +610,28 @@ impl AutoBuy {
             return Err(Error::PriceTooHigh);
         }
 
-        // leg 2: the guarantee, for exactly the quantity received
-        let premium = premium_for(received, offer.premium_per_unit, offer.unit_scale)?;
-        if premium > max_premium || premium > t.daily - spot_in - fee {
-            return Err(Error::PremiumTooHigh);
-        }
-        if premium > 0 {
-            authorize_transfer(&env, &usd, &options_addr, premium);
-        }
-        let pos = options.fill_offer(&me, &p.owner, &offer_id, &received, &premium);
-        if pos.owner != p.owner || pos.qty != received || before.0 - bal(&env, &usd) != spot_in + premium {
+        // leg 2, if asked for: the put, for exactly the quantity received
+        let (premium, position, strike, expiry) = if let Some((offer, strike)) = put {
+            let premium = premium_for(received, offer.premium_per_unit, offer.unit_scale)?;
+            if premium > max_premium || premium > t.daily - spot_in - fee {
+                return Err(Error::PremiumTooHigh);
+            }
+            if premium > 0 {
+                authorize_transfer(&env, &usd, &options_addr, premium);
+            }
+            let pos = options.fill_offer(&me, &p.owner, &offer_id, &received, &premium);
+            if pos.owner != p.owner || pos.qty != received {
+                return Err(Error::DeliveryMismatch);
+            }
+            (premium, pos.id, strike, offer.expiry)
+        } else {
+            (0, 0, 0, 0)
+        };
+        if before.0 - bal(&env, &usd) != spot_in + premium {
             return Err(Error::DeliveryMismatch);
         }
+        // an order waits as long as the put runs, or as long as the owner signed
+        let deadline = if t.with_put { expiry } else { now.checked_add(t.term_max).ok_or(Error::MathError)? };
         // the fee stays here, but no longer belongs to the owner's deposit
         let spent = spot_in + premium + fee;
         env.storage().instance().set(&Key::Fees, &(fees(&env) + fee));
@@ -602,7 +640,7 @@ impl AutoBuy {
         let order = if t.take_profit_bps > 0 {
             let paid = mul_div_ceil(spot_in, scale, received)?;
             let limit = mul_div_ceil(paid, BPS_DENOMINATOR + t.take_profit_bps as i128, BPS_DENOMINATOR)?;
-            // open for as long as the guarantee; then the asset goes back to the owner
+            // after the deadline the asset goes back to the owner
             if let Some(to) = &t.then_buy {
                 let switch: Address = get(&env, &Key::Switch);
                 authorize_transfer(&env, &inst.token, &switch, received);
@@ -616,7 +654,7 @@ impl AutoBuy {
                         trigger: limit,
                         above: true,
                         max_slip_bps: SWITCH_SLIP_BPS,
-                        deadline: offer.expiry,
+                        deadline,
                     },
                 )
             } else {
@@ -628,7 +666,7 @@ impl AutoBuy {
                     &p.owner,
                     &p.instrument,
                     &SellOrder::Sell(received, limit, min_out),
-                    &offer.expiry,
+                    &deadline,
                 )
             }
         } else {
@@ -646,9 +684,9 @@ impl AutoBuy {
             received,
             premium,
             fee,
-            position: pos.id,
+            position,
             strike,
-            expiry: offer.expiry,
+            expiry,
             order,
         };
         save(&env, &Key::Run(id, p.runs_done), &r);
@@ -662,7 +700,7 @@ impl AutoBuy {
             received,
             premium,
             fee,
-            position: r.position,
+            position,
             order,
         }
         .publish(&env);

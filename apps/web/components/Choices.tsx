@@ -65,12 +65,12 @@ export function Question({ label, note, children }: { label: ReactNode; note?: R
 }
 
 /** One row of the dark result box: what may happen, and what it means in dollars. */
-export function Outcome({ when, what, note }: { when: string; what: ReactNode; note: string }) {
+export function Outcome({ when, what, note, bad = false }: { when: string; what: ReactNode; note: string; bad?: boolean }) {
   return (
     <li className="flex items-center justify-between gap-4 py-4">
       <span className="text-lg">{when}</span>
       <span className="text-right">
-        <span className="block text-2xl font-semibold tabular-nums text-guard">{what}</span>
+        <span className={`block text-2xl font-semibold tabular-nums ${bad ? "text-paper" : "text-guard"}`}>{what}</span>
         <span className="block text-sm text-slab-mute">{note}</span>
       </span>
     </li>

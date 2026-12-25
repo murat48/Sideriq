@@ -75,7 +75,7 @@ export default function Portfolio() {
   if (!who)
     return (
       <>
-        <PageHeader title="My gold" sub="What you own, what is guaranteed, and what is waiting to be paid to you." />
+        <PageHeader title="My gold" sub="What you own, what is running, and what is waiting to be paid to you." />
         <Empty>
           <p className="mb-4">Connect a wallet to see your gold.</p>
           <Button onClick={w.connect} disabled={w.connecting}>{w.connecting ? "Connecting…" : "Connect wallet"}</Button>

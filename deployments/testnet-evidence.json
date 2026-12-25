@@ -574,5 +574,62 @@
     "sold_for": "49.3100",
     "fee": "0.0986",
     "received": "45.1247"
+  },
+  {
+    "at": "2026-12-25T19:48:07.420Z",
+    "key": "plan_no_guarantee",
+    "summary": "Auto-buy plan #1: one signature, then the order bot bought TGOLD 2 times for at most 50 TESTUSD each, without a guarantee, every purchase with its own take-profit order owned by the user. A second plan was stopped and returned its whole deposit",
+    "plan": "1",
+    "product": "TGOLD",
+    "create_tx": "d24f89cfb12abd65de12e5c67b4e697470906b55e93fabee92fd89c04ede229e",
+    "buys": [
+      {
+        "spent": "50.0000",
+        "premium": "0.0000",
+        "fee": "0.0998",
+        "received": "0.0137",
+        "strike": "0.0000",
+        "position": "0",
+        "sell_order": "69"
+      },
+      {
+        "spent": "50.0000",
+        "premium": "0.0000",
+        "fee": "0.0998",
+        "received": "0.0137",
+        "strike": "0.0000",
+        "position": "0",
+        "sell_order": "70"
+      }
+    ],
+    "stop_tx": "877e073ac86e384bb451b4e18fc81ef3f2361460d3fa436c47399897a877d615",
+    "books": [
+      "0.1996",
+      "0.1996"
+    ]
+  },
+  {
+    "at": "2026-12-25T19:48:46.426Z",
+    "key": "auto_buy_plan",
+    "summary": "Auto-buy plan #3: one signature, then the order bot bought TGOLD 1 times for at most 50 TESTUSD each, every purchase with its own put and take-profit order owned by the user. A second plan was stopped and returned its whole deposit",
+    "plan": "3",
+    "product": "TGOLD",
+    "create_tx": "a00c6c789956fcc83fe2c43e9f53790d9bd1054614e807548849b0849f0f0f5f",
+    "buys": [
+      {
+        "spent": "49.9747",
+        "premium": "0.5277",
+        "fee": "0.0987",
+        "received": "0.0135",
+        "strike": "3600.0000",
+        "position": "51",
+        "sell_order": "71"
+      }
+    ],
+    "stop_tx": "a73a208028be03e63215395784d8792c5ee52765fd75f7ce6091a8e857ec8cb6",
+    "books": [
+      "0.2983",
+      "0.2983"
+    ]
   }
 ]

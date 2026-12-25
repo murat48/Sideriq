@@ -1,6 +1,6 @@
 /**
- * Auto-buy plans ("$50 of gold every day, with its guarantee"): the terms an owner signs,
- * what they add up to in the worst case, and how a run picks its offer and splits the money.
+ * Auto-buy plans ("$50 of gold every day", with a price floor for whoever wants one): the terms an owner
+ * signs, what a floor adds up to in the worst case, and how a run picks its offer and splits the money.
  * The contract (contracts/stellar/contracts/auto_buy) enforces every number here itself.
  */
 import { levelOf } from "./pricing.ts";
@@ -14,6 +14,8 @@ export interface PlanTerms {
   daily: bigint;
   runs: number;
   interval: number;
+  /** Buy a put (a price floor, from whoever sells one) with every purchase. */
+  with_put: boolean;
   min_strike_bps: number;
   max_premium_bps: number;
   term_min: number;
@@ -37,21 +39,28 @@ export const PLAN_LEVELS: Record<string, readonly (readonly [number, number])[]>
 };
 /** Each guarantee runs about a week from its own purchase. */
 const TERM_MIN = 4 * DAY, TERM_MAX = 11 * DAY;
+/** How long the sell order of a purchase without a guarantee waits; then the asset goes back to its owner. */
+export const ORDER_DAYS = 30;
 export const PLAN_MAX_DEV_BPS = 100;
 /** SIDERIQ's fee on the money that goes to a purchase or a switch. Fixed in the deployed contracts (`fee_info`); the first versions had none. */
 export const FEE_BPS = 20;
 
-export function planTerms(p: { instrument: string; level: number; daily: bigint; runs: number; interval?: number; takeProfitBps?: number; thenBuy?: string | null; maxPrice?: bigint }): PlanTerms {
-  const [strike, premium] = (PLAN_LEVELS[p.instrument] ?? PLAN_LEVELS.TGOLD)[p.level];
+/** `level` null: a plan without a guarantee. */
+export function planTerms(p: { instrument: string; level: number | null; daily: bigint; runs: number; interval?: number; takeProfitBps?: number; thenBuy?: string | null; maxPrice?: bigint }): PlanTerms {
+  const put = p.level !== null;
+  const [strike, premium] = p.level !== null ? (PLAN_LEVELS[p.instrument] ?? PLAN_LEVELS.TGOLD)[p.level] : [0, 0];
   return {
-    daily: p.daily, runs: p.runs, interval: p.interval ?? DAY, min_strike_bps: strike, max_premium_bps: premium,
-    term_min: TERM_MIN, term_max: TERM_MAX, max_dev_bps: PLAN_MAX_DEV_BPS, max_price: p.maxPrice ?? 0n, take_profit_bps: p.takeProfitBps ?? 0,
+    daily: p.daily, runs: p.runs, interval: p.interval ?? DAY, with_put: put, min_strike_bps: strike, max_premium_bps: premium,
+    term_min: put ? TERM_MIN : 0, term_max: put ? TERM_MAX : ORDER_DAYS * DAY, max_dev_bps: PLAN_MAX_DEV_BPS, max_price: p.maxPrice ?? 0n, take_profit_bps: p.takeProfitBps ?? 0,
     then_buy: (p.takeProfitBps && p.thenBuy) || null,
   };
 }
 
+/** What goes to the swap in a plan without a guarantee: the day's money less the fee on it. */
+export const planSpend = (daily: bigint, feeBps = FEE_BPS) => (daily * BPS) / (BPS + BigInt(feeBps));
+
 /**
- * The least one day's purchase is worth on its guarantee's date, whatever happens: highest premium, the fee,
+ * The least one day's purchase is worth on its guarantee's date, whatever happens (plans with a guarantee only): highest premium, the fee,
  * highest price above the market and lowest strike the contract accepts. Rounded down.
  */
 export function planFloor(t: Pick<PlanTerms, "daily" | "min_strike_bps" | "max_premium_bps" | "max_dev_bps">, feeBps = FEE_BPS): bigint {

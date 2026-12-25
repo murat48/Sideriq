@@ -126,7 +126,7 @@ test("pricing: guaranteed-price levels and the most a buyer can lose", async () 
 });
 
 test("auto-buy: worst case, offer choice and money split stay inside the signed terms", async () => {
-  const { PLAN_LEVELS, planFloor, planOffers, planSplit, planTerms } = await import("../src/plan.ts");
+  const { PLAN_LEVELS, planFloor, planOffers, planSpend, planSplit, planTerms } = await import("../src/plan.ts");
   const u = 10_000_000n;
   const spot = 3570n * u;
   const t = planTerms({ instrument: "TGOLD", level: 0, daily: 50n * u, runs: 7 });
@@ -138,6 +138,15 @@ test("auto-buy: worst case, offer choice and money split stay inside the signed 
   for (const id of Object.keys(PLAN_LEVELS)) {
     const f = [0, 1, 2].map((level) => planFloor(planTerms({ instrument: id, level, daily: 50n * u, runs: 1 })));
     assert.ok(f[0] > f[1] && f[1] > f[2] && f[2] > 40n * u);
+  }
+
+  // without a guarantee the limits of the put are 0, and all but the fee is spent (the contract's own bounds)
+  const plain = planTerms({ instrument: "TGOLD", level: null, daily: 50n * u, runs: 7 });
+  assert.deepEqual([plain.with_put, plain.min_strike_bps, plain.max_premium_bps, plain.term_min, plain.term_max], [false, 0, 0, 0, 30 * 86400]);
+  assert.equal(t.with_put, true);
+  for (let i = 0n; i < 400n; i++) {
+    const daily = u + i * 7_654_321n, s = planSpend(daily), fee = (s * 20n) / 10_000n;
+    assert.ok(s + fee <= daily && daily - s - fee <= 2n && s >= daily - (daily * 20n) / 10_000n);
   }
 
   const now = 1_800_000_000;

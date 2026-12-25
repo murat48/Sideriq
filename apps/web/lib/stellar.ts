@@ -37,6 +37,7 @@ export const i128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
 export const u64 = (v: bigint | number) => nativeToScVal(BigInt(v), { type: "u64" });
 export const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
 export const addr = (a: string) => Address.fromString(a).toScVal();
+export const bool = (v: boolean) => xdr.ScVal.scvBool(v);
 export const none = () => xdr.ScVal.scvVoid();
 export const enumVal = (variant: string, ...vals: xdr.ScVal[]) => xdr.ScVal.scvVec([sym(variant), ...vals]);
 export function struct(fields: Record<string, xdr.ScVal>): xdr.ScVal {
@@ -216,7 +217,7 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
   smart: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs NoRecoveryKey RecoveryNotAllowed NoPending TooEarly BadDelay"),
   evm: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs BadSignature WrongSigner"),
 };
-for (const k of ["auto_buy", "auto_switch"]) for (const v of ["v1", "v2"]) if (D[`${k}_${v}`]) CONTRACT_ERRORS[D[`${k}_${v}`]] = CONTRACT_ERRORS[D[k]];
+for (const k of ["auto_buy", "auto_switch"]) for (const v of ["v1", "v2", "v3"]) if (D[`${k}_${v}`]) CONTRACT_ERRORS[D[`${k}_${v}`]] = CONTRACT_ERRORS[D[k]];
 for (const k of ["aquarius_adapter", "soroswap_adapter"])
   if (D[k]) CONTRACT_ERRORS[D[k]] = { ...names("BadAmount BadToken Slippage DeliveryMismatch NoPool"), 3: "Slippage (the price moved; try again)" };
 // Stellar Asset Contract (TESTUSD, TGOLD) errors.
