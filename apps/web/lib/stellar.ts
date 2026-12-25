@@ -216,7 +216,7 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
   smart: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs NoRecoveryKey RecoveryNotAllowed NoPending TooEarly BadDelay"),
   evm: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs BadSignature WrongSigner"),
 };
-for (const k of ["auto_buy", "auto_switch"]) if (D[`${k}_v1`]) CONTRACT_ERRORS[D[`${k}_v1`]] = CONTRACT_ERRORS[D[k]];
+for (const k of ["auto_buy", "auto_switch"]) for (const v of ["v1", "v2"]) if (D[`${k}_${v}`]) CONTRACT_ERRORS[D[`${k}_${v}`]] = CONTRACT_ERRORS[D[k]];
 for (const k of ["aquarius_adapter", "soroswap_adapter"])
   if (D[k]) CONTRACT_ERRORS[D[k]] = { ...names("BadAmount BadToken Slippage DeliveryMismatch NoPool"), 3: "Slippage (the price moved; try again)" };
 // Stellar Asset Contract (TESTUSD, TGOLD) errors.

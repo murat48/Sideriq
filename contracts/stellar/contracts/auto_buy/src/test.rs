@@ -1,13 +1,15 @@
 extern crate std;
 
 use super::*;
+use sideriq_auto_switch::{AutoSwitch, AutoSwitchClient, Status as SwitchStatus};
 use sideriq_options_market::{OptionsMarket, OptionsMarketClient};
 use sideriq_order_engine::{OrderEngine, OrderEngineClient, OrderKind, OrderStatus};
 use sideriq_registry::{Registry, RegistryClient as RegClient};
 use sideriq_test_amm::{TestAmm, TestAmmClient};
 use sideriq_testkit::*;
 use soroban_sdk::testutils::Address as _;
-use soroban_sdk::{contract, contractimpl};
+use sideriq_types::{Instrument, Sep40Asset};
+use soroban_sdk::{contract, contractimpl, symbol_short};
 
 const DAY: u64 = 86_400;
 const WEEK: u64 = 7 * DAY;
@@ -33,10 +35,13 @@ struct Ctx<'a> {
     auto: AutoBuyClient<'a>,
     eng: OrderEngineClient<'a>,
     mkt: OptionsMarketClient<'a>,
+    sw: AutoSwitchClient<'a>,
     amm: TestAmmClient<'a>,
+    bond_amm: TestAmmClient<'a>,
     reg: RegClient<'a>,
     usd: Token<'a>,
     gold: Token<'a>,
+    bond: Token<'a>,
     o1: Oracle<'a>,
     o2: Oracle<'a>,
     user: Address,
@@ -48,7 +53,15 @@ fn sym(env: &Env) -> Symbol {
     Symbol::new(env, "TGOLD")
 }
 
-/// Registry, options market, engine and a pool at 3,900; reference price 3,900.
+fn bond_sym(env: &Env) -> Symbol {
+    Symbol::new(env, "TBOND")
+}
+fn bond_asset() -> Sep40Asset {
+    Sep40Asset::Other(symbol_short!("USTRY"))
+}
+
+/// Registry, options market, engine, switch orders, a gold pool at 3,900 and a
+/// bond pool at 1; reference prices the same.
 fn setup<'a>() -> Ctx<'a> {
     let env = env();
     // The host's diagnostic ("shadow") memory budget fills up in native debug runs of this many
@@ -57,19 +70,28 @@ fn setup<'a>() -> Ctx<'a> {
     env.cost_estimate().budget().reset_unlimited();
     let usd = Token::new(&env);
     let gold = Token::new(&env);
+    let bond = Token::new(&env);
     let admin = Address::generate(&env);
     let reg_id = env.register(Registry, (admin.clone(), usd.id.clone()));
     let reg = RegClient::new(&env, &reg_id);
     let (o1, o2) = (Oracle::new(&env), Oracle::new(&env));
-    reg.set_instrument(&gold_instrument(&env, &gold.id, policy(&env, &o1, &o2, &gold_asset())));
+    let g = gold_instrument(&env, &gold.id, policy(&env, &o1, &o2, &gold_asset()));
+    reg.set_instrument(&g);
+    reg.set_instrument(&Instrument { id: bond_sym(&env), token: bond.id.clone(), oracle: policy(&env, &o1, &o2, &bond_asset()), ..g });
     let mkt_id = env.register(OptionsMarket, (admin.clone(), reg_id.clone(), 100u32, WEEK));
     let amm_id = env.register(TestAmm, (admin.clone(), usd.id.clone(), gold.id.clone(), 30u32));
     let amm = TestAmmClient::new(&env, &amm_id);
     usd.mint(&admin, u(39_000_000));
     gold.mint(&admin, u(10_000));
     amm.add_liquidity(&u(39_000_000), &u(10_000));
+    let bond_amm_id = env.register(TestAmm, (admin.clone(), usd.id.clone(), bond.id.clone(), 30u32));
+    let bond_amm = TestAmmClient::new(&env, &bond_amm_id);
+    usd.mint(&admin, u(10_000_000));
+    bond.mint(&admin, u(10_000_000));
+    bond_amm.add_liquidity(&u(10_000_000), &u(10_000_000));
+    let sw_id = env.register(AutoSwitch, (admin.clone(), reg_id.clone(), vec![&env, amm_id.clone(), bond_amm_id], 20u32));
     let eng_id = env.register(OrderEngine, (admin.clone(), reg_id.clone(), mkt_id.clone(), vec![&env, amm_id.clone()]));
-    let auto_id = env.register(AutoBuy, (admin.clone(), reg_id, mkt_id.clone(), eng_id.clone(), vec![&env, amm_id], 20u32));
+    let auto_id = env.register(AutoBuy, (admin.clone(), reg_id, mkt_id.clone(), eng_id.clone(), sw_id.clone(), vec![&env, amm_id], 20u32));
     let (user, writer) = (Address::generate(&env), Address::generate(&env));
     usd.mint(&user, u(1_000));
     usd.mint(&writer, u(100_000));
@@ -77,7 +99,8 @@ fn setup<'a>() -> Ctx<'a> {
         auto: AutoBuyClient::new(&env, &auto_id),
         eng: OrderEngineClient::new(&env, &eng_id),
         mkt: OptionsMarketClient::new(&env, &mkt_id),
-        env, amm, reg, usd, gold, o1, o2, user, writer, admin,
+        sw: AutoSwitchClient::new(&env, &sw_id),
+        env, amm, bond_amm, reg, usd, gold, bond, o1, o2, user, writer, admin,
     };
     price(&c, 3_900);
     c
@@ -91,8 +114,10 @@ fn books(c: &Ctx) -> (i128, i128) {
 
 fn price(c: &Ctx, whole: i128) {
     let t = c.env.ledger().timestamp() / 300 * 300;
-    c.o1.set(&gold_asset(), whole, t);
-    c.o2.set(&gold_asset(), whole, t);
+    for o in [&c.o1, &c.o2] {
+        o.set(&gold_asset(), whole, t);
+        o.set(&bond_asset(), 1, t);
+    }
 }
 
 /// 50 a day for 7 days, at least 95% guaranteed, premium at most 4%.
@@ -108,6 +133,7 @@ fn terms() -> Terms {
         max_dev_bps: 100,
         max_price: 0,
         take_profit_bps: 0,
+        then_buy: None,
     }
 }
 
@@ -364,6 +390,8 @@ fn bad_terms_and_other_asset_classes_are_refused() {
         Terms { max_dev_bps: 301, ..t.clone() },
         Terms { max_price: -1, ..t.clone() },
         Terms { take_profit_bps: 10_001, ..t.clone() },
+        Terms { then_buy: Some(bond_sym(&c.env)), ..t.clone() }, // no target to sell at
+        Terms { take_profit_bps: 500, then_buy: Some(sym(&c.env)), ..t.clone() },
     ] {
         assert_eq!(c.auto.try_create(&c.user, &sym(&c.env), &bad), Err(Ok(Error::InvalidTerms)));
     }
@@ -374,6 +402,13 @@ fn bad_terms_and_other_asset_classes_are_refused() {
     inst.options_enabled = false;
     c.reg.set_instrument(&inst);
     assert_eq!(c.auto.try_create(&c.user, &inst.id, &t), Err(Ok(Error::NotRwa)));
+    let into_crypto = Terms { take_profit_bps: 500, then_buy: Some(inst.id.clone()), ..t.clone() };
+    assert_eq!(c.auto.try_create(&c.user, &sym(&c.env), &into_crypto), Err(Ok(Error::NotRwa)));
+    let mut bond = c.reg.instrument(&bond_sym(&c.env));
+    bond.spot_enabled = false;
+    c.reg.set_instrument(&bond);
+    let into_bond = Terms { then_buy: Some(bond.id), ..into_crypto };
+    assert_eq!(c.auto.try_create(&c.user, &sym(&c.env), &into_bond), Err(Ok(Error::Disabled)));
     assert_eq!(c.usd.balance(&c.user), u(1_000));
 }
 
@@ -395,7 +430,8 @@ fn money_is_conserved_over_many_random_plans() {
         let t = Terms {
             daily: 1 + rnd(150 * S7 as u64) as i128,
             runs: 1 + rnd(3) as u32,
-            take_profit_bps: rnd(2) as u32 * 500,
+            take_profit_bps: 500,
+            then_buy: if rnd(2) == 0 { Some(bond_sym(&c.env)) } else { None },
             ..terms()
         };
         let start = c.usd.balance(&c.user);
@@ -423,6 +459,8 @@ fn money_is_conserved_over_many_random_plans() {
         assert_eq!(c.usd.balance(&c.user), start - spent);
         assert_eq!(books(&c), (0, 0));
         assert_eq!(c.gold.balance(&c.auto.address), 0);
+        let (have, owed) = c.sw.solvency(&c.gold.id);
+        assert_eq!(have, owed);
     }
     assert!(bought > 20, "only {bought} buys");
 }
@@ -463,5 +501,76 @@ fn the_day_covers_the_fee_or_nothing_happens() {
 fn cannot_be_deployed_with_a_high_fee() {
     let c = setup();
     let (admin, reg, opt, eng, _, _) = c.auto.config();
-    c.env.register(AutoBuy, (admin, reg, opt, eng, Vec::<Address>::new(&c.env), 51u32));
+    let sw = c.auto.switch_contract();
+    c.env.register(AutoBuy, (admin, reg, opt, eng, sw, Vec::<Address>::new(&c.env), 51u32));
+}
+
+fn into_bonds(c: &Ctx) -> Terms {
+    Terms { take_profit_bps: 500, then_buy: Some(bond_sym(&c.env)), ..terms() }
+}
+
+#[test]
+fn one_signature_buys_gold_then_sells_it_at_the_target_and_buys_bonds() {
+    let c = setup();
+    let id = plan(&c, &into_bonds(&c));
+    let offer = put(&c, u(3_800), u(39), 7);
+    // from here on nobody signs anything
+    c.env.set_auths(&[]);
+    let r = c.auto.run(&id, &c.amm.address, &offer, &u(49));
+    let used = c.env.cost_estimate().resources();
+    assert!(used.instructions < 12_000_000 && used.mem_bytes < 6_000_000 && used.write_entries < 30, "{used:?}");
+    let o = c.sw.order(&r.order);
+    assert_eq!((o.owner.clone(), o.terms.amount, o.terms.deadline, o.status), (c.user.clone(), r.received, r.expiry, SwitchStatus::Open));
+    assert_eq!((o.terms.from, o.terms.to, o.terms.above, o.terms.max_slip_bps), (sym(&c.env), bond_sym(&c.env), true, SWITCH_SLIP_BPS));
+    assert!(o.terms.trigger > u(4_100) && o.terms.trigger < u(4_120)); // 3,911.7 plus 5%
+    assert_eq!((c.gold.balance(&c.user), c.gold.balance(&c.auto.address)), (0, 0));
+    assert_eq!(c.sw.solvency(&c.gold.id), (r.received, r.received));
+    assert!(c.sw.try_execute(&r.order, &c.amm.address, &c.bond_amm.address).is_err()); // not up yet
+
+    // gold rises about 6%
+    c.env.mock_all_auths();
+    c.usd.mint(&c.admin, u(2_500_000));
+    c.amm.swap_exact_in(&c.admin, &c.usd.id, &c.gold.id, &u(1_200_000), &1, &c.admin);
+    price(&c, 4_140);
+    let usd = c.usd.balance(&c.user);
+    c.env.set_auths(&[]);
+    let done = c.sw.execute(&r.order, &c.amm.address, &c.bond_amm.address);
+    assert_eq!((c.bond.balance(&c.user), c.usd.balance(&c.user)), (done.received, usd));
+    assert!(done.received > u(51), "{}", done.received); // a bond costs 1
+    assert_eq!(c.mkt.position(&r.position).owner, c.user); // the guarantee stays
+}
+
+#[test]
+fn only_the_owner_can_cancel_a_plans_switch_and_the_gold_returns_after_the_deadline() {
+    let c = setup();
+    let id = plan(&c, &into_bonds(&c));
+    let a = run(&c, id, put(&c, u(3_800), u(39), 7), u(49)).unwrap();
+    c.env.set_auths(&[]);
+    assert!(c.sw.try_cancel(&a.order).is_err());
+    c.env.mock_all_auths();
+    c.sw.cancel(&a.order);
+    assert_eq!(c.env.auths()[0].0, c.user);
+    assert_eq!(c.gold.balance(&c.user), a.received);
+
+    set_time(&c.env, T0 + DAY);
+    price(&c, 3_900);
+    let b = run(&c, id, put(&c, u(3_800), u(39), 7), u(49)).unwrap();
+    set_time(&c.env, b.expiry);
+    c.env.set_auths(&[]);
+    c.sw.expire(&b.order);
+    assert_eq!(c.gold.balance(&c.user), a.received + b.received);
+    assert_eq!(c.sw.solvency(&c.gold.id), (0, 0));
+}
+
+#[test]
+fn when_the_switch_contract_refuses_nothing_is_bought() {
+    let c = setup();
+    let id = plan(&c, &into_bonds(&c));
+    let offer = put(&c, u(3_800), u(39), 7);
+    c.sw.set_paused(&true);
+    c.env.set_auths(&[]);
+    assert!(c.auto.try_run(&id, &c.amm.address, &offer, &u(49)).is_err());
+    assert_eq!((c.auto.plan(&id).runs_done, books(&c)), (0, (u(350), u(350))));
+    c.env.mock_all_auths();
+    assert_eq!(c.auto.stop(&id), u(350));
 }

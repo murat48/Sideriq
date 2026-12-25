@@ -7,8 +7,10 @@
 //!
 //!   1. swaps part of the daily amount through an allowlisted adapter;
 //!   2. buys a put for exactly the quantity received, owned by the plan owner;
-//!   3. delivers the asset to the owner, or places it in a take-profit sell
-//!      order in the order engine that belongs to the owner.
+//!   3. delivers the asset to the owner, or places it in an order that belongs
+//!      to the owner: a take-profit sale in the order engine, or, when the plan
+//!      names a second asset, a switch order that sells at the target and buys
+//!      that asset with the money.
 //!
 //! The two legs and the fee together never cost more than the daily amount. `run` picks
 //! nothing the owner did not sign: it fails, and nothing is spent, when the
@@ -53,12 +55,31 @@ pub trait Engine {
     ) -> u64;
 }
 
+/// The auto-switch contract's `Terms`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwitchTerms {
+    pub from: Symbol,
+    pub to: Symbol,
+    pub amount: i128,
+    pub trigger: i128,
+    pub above: bool,
+    pub max_slip_bps: u32,
+    pub deadline: u64,
+}
+
+#[contractclient(name = "SwitchClient")]
+pub trait Switch {
+    fn create_for(env: Env, payer: Address, owner: Address, terms: SwitchTerms) -> u64;
+}
+
 #[contracttype]
 enum Key {
     Admin,
     Registry,
     Options,
     Engine,
+    Switch,
     Settlement,
     Adapters,
     Paused,
@@ -93,6 +114,9 @@ pub struct Terms {
     pub max_price: i128,
     /// Sell again once the price is this far above the price paid. 0: never.
     pub take_profit_bps: u32,
+    /// Buy this instrument with the money of that sale, in the same
+    /// transaction. None: the owner gets the money.
+    pub then_buy: Option<Symbol>,
 }
 
 #[contracttype]
@@ -132,7 +156,8 @@ pub struct Run {
     pub position: u64,
     pub strike: i128,
     pub expiry: u64,
-    /// Take-profit order owned by the plan owner. 0: none.
+    /// Order owned by the plan owner: in the auto-switch contract when the plan
+    /// has `then_buy`, else in the order engine. 0: none.
     pub order: u64,
 }
 
@@ -214,6 +239,9 @@ const MAX_DEV_BPS: u32 = 300;
 const MAX_PREMIUM_BPS: u32 = 1_000;
 const MIN_STRIKE_BPS: u32 = 5_000;
 
+/// In a switch order each trade may be this much worse than the reference price.
+pub const SWITCH_SLIP_BPS: u32 = 150;
+
 /// Highest fee this contract can be deployed with: 0.5%.
 pub const MAX_FEE_BPS: u32 = 50;
 
@@ -294,7 +322,8 @@ fn validate(t: &Terms) -> Result<(), Error> {
         && t.term_min <= t.term_max
         && t.max_dev_bps <= MAX_DEV_BPS
         && t.max_price >= 0
-        && t.take_profit_bps as i128 <= BPS_DENOMINATOR;
+        && t.take_profit_bps as i128 <= BPS_DENOMINATOR
+        && (t.then_buy.is_none() || t.take_profit_bps > 0);
     if ok {
         Ok(())
     } else {
@@ -310,6 +339,7 @@ impl AutoBuy {
         registry: Address,
         options: Address,
         engine: Address,
+        switch: Address,
         adapters: Vec<Address>,
         fee_bps: u32,
     ) {
@@ -326,6 +356,7 @@ impl AutoBuy {
         s.set(&Key::Registry, &registry);
         s.set(&Key::Options, &options);
         s.set(&Key::Engine, &engine);
+        s.set(&Key::Switch, &switch);
         s.set(&Key::Settlement, &settlement);
         s.set(&Key::Adapters, &m);
         s.set(&Key::NextPlan, &1u64);
@@ -395,6 +426,11 @@ impl AutoBuy {
         )
     }
 
+    /// The auto-switch contract that takes the orders of plans with `then_buy`.
+    pub fn switch_contract(env: Env) -> Address {
+        get(&env, &Key::Switch)
+    }
+
     /// (fee in bps of the money that buys, fees collected and not withdrawn).
     /// The rate is set at deployment and cannot be changed.
     pub fn fee_info(env: Env) -> (u32, i128) {
@@ -414,12 +450,25 @@ impl AutoBuy {
         owner.require_auth();
         not_paused(&env)?;
         validate(&terms)?;
-        let inst = RegistryClient::new(&env, &get(&env, &Key::Registry)).instrument(&instrument);
+        let registry = RegistryClient::new(&env, &get(&env, &Key::Registry));
+        let inst = registry.instrument(&instrument);
         if inst.class != AssetClass::Rwa {
             return Err(Error::NotRwa);
         }
         if !inst.spot_enabled || !inst.options_enabled {
             return Err(Error::Disabled);
+        }
+        if let Some(to) = &terms.then_buy {
+            if *to == instrument {
+                return Err(Error::InvalidTerms);
+            }
+            let other = registry.instrument(to);
+            if other.class != AssetClass::Rwa {
+                return Err(Error::NotRwa);
+            }
+            if !other.spot_enabled {
+                return Err(Error::Disabled);
+            }
         }
         let deposit = terms.daily.checked_mul(terms.runs as i128).ok_or(Error::MathError)?;
         let usd: Address = get(&env, &Key::Settlement);
@@ -549,21 +598,39 @@ impl AutoBuy {
         let spent = spot_in + premium + fee;
         env.storage().instance().set(&Key::Fees, &(fees(&env) + fee));
 
-        // leg 3: to the owner, or into the owner's take-profit order
+        // leg 3: to the owner, or into an order of the owner's at the target price
         let order = if t.take_profit_bps > 0 {
             let paid = mul_div_ceil(spot_in, scale, received)?;
             let limit = mul_div_ceil(paid, BPS_DENOMINATOR + t.take_profit_bps as i128, BPS_DENOMINATOR)?;
-            let min_out = mul_div_floor(received, limit, scale)?.max(1);
-            let engine: Address = get(&env, &Key::Engine);
-            authorize_transfer(&env, &inst.token, &engine, received);
-            // open for as long as the guarantee; the engine returns the asset to the owner after that
-            EngineClient::new(&env, &engine).create_order(
-                &me,
-                &p.owner,
-                &p.instrument,
-                &SellOrder::Sell(received, limit, min_out),
-                &offer.expiry,
-            )
+            // open for as long as the guarantee; then the asset goes back to the owner
+            if let Some(to) = &t.then_buy {
+                let switch: Address = get(&env, &Key::Switch);
+                authorize_transfer(&env, &inst.token, &switch, received);
+                SwitchClient::new(&env, &switch).create_for(
+                    &me,
+                    &p.owner,
+                    &SwitchTerms {
+                        from: p.instrument.clone(),
+                        to: to.clone(),
+                        amount: received,
+                        trigger: limit,
+                        above: true,
+                        max_slip_bps: SWITCH_SLIP_BPS,
+                        deadline: offer.expiry,
+                    },
+                )
+            } else {
+                let min_out = mul_div_floor(received, limit, scale)?.max(1);
+                let engine: Address = get(&env, &Key::Engine);
+                authorize_transfer(&env, &inst.token, &engine, received);
+                EngineClient::new(&env, &engine).create_order(
+                    &me,
+                    &p.owner,
+                    &p.instrument,
+                    &SellOrder::Sell(received, limit, min_out),
+                    &offer.expiry,
+                )
+            }
         } else {
             token::Client::new(&env, &inst.token).transfer(&me, &p.owner, &received);
             0

@@ -24,6 +24,7 @@ const usd = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const termsVal = (t: PlanTerms) => struct({
   daily: i128(t.daily), runs: u32(t.runs), interval: u64(t.interval), min_strike_bps: u32(t.min_strike_bps), max_premium_bps: u32(t.max_premium_bps),
   term_min: u64(t.term_min), term_max: u64(t.term_max), max_dev_bps: u32(t.max_dev_bps), max_price: i128(t.max_price), take_profit_bps: u32(t.take_profit_bps),
+  then_buy: t.then_buy ? sym(t.then_buy) : xdr.ScVal.scvVoid(),
 });
 const create = (t: PlanTerms) => k.send(d.auto_buy, "create", [addr(me), sym(product), termsVal(t)]);
 const books = async () => (await k.sim(d.auto_buy, "solvency", [])).value as [bigint, bigint];

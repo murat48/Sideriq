@@ -92,7 +92,11 @@ export default function Portfolio() {
   const guarded = bought.filter((p) => p.status[0] === "Open" && !isReady(p)).sort((a, b) => Number(a.expiry - b.expiry));
   const past = bought.filter((p) => p.status[0] !== "Open");
   // a plan's take-profit orders are one row together; orders the user placed get a row each
-  const fromPlans = new Set((d?.plans ?? []).flatMap((p) => p.buys.map((b) => String(b.order))));
+  const idsOf = (moves: boolean) => new Set((d?.plans ?? []).filter((p) => !!p.terms.then_buy === moves).flatMap((p) => p.buys.map((b) => String(b.order))));
+  const [fromPlans, movesOfPlans] = [idsOf(false), idsOf(true)]; // the two contracts number their orders separately
+  const isPlanMove = (o: { contract: string; id: bigint }) => o.contract === D.auto_switch && movesOfPlans.has(String(o.id));
+  const planMoves = d?.switches.filter(isPlanMove) ?? [];
+  const ownMoves = d?.switches.filter((o) => !isPlanMove(o)) ?? [];
   const planSales = d?.waiting.filter((o) => fromPlans.has(String(o.id))) ?? [];
   const ownOrders = d?.waiting.filter((o) => !fromPlans.has(String(o.id))) ?? [];
   const selling = (d?.mine ?? []).filter((p) => p.writer === who && p.status[0] === "Open");
@@ -116,6 +120,14 @@ export default function Portfolio() {
   const unpriced = held.filter((x) => x.worth === null).map((x) => x.p.name.toLowerCase());
   const total = held.reduce((a, x) => a + (x.worth ?? 0n), (d?.usd ?? 0n) + usdWaiting);
 
+  const moveRow = (o: NonNullable<typeof d>["switches"][number]) => (
+    <Row
+      key={`${o.contract}${o.id}`}
+      title={`Turns ${f7(o.terms.amount, PRODUCTS.find((x) => x.id === o.terms.from)?.qtyDp ?? 4)} ${o.terms.from} into ${o.terms.to} if it ${o.terms.above ? "rises" : "falls"} to $${fpx(o.terms.trigger)}`}
+      sub={`Waiting for the price · ends ${rel(o.terms.deadline)}`}
+      action={<Button kind="ghost" onClick={() => cancelSwitch(o.contract, o.id)} disabled={tx.busy}>Cancel</Button>}
+    />
+  );
   const orderRow = (o: NonNullable<typeof d>["waiting"][number]) => {
     const p = PRODUCTS.find((x) => x.id === o.instrument);
     return (
@@ -199,14 +211,12 @@ export default function Portfolio() {
             <div className="-my-4 divide-y divide-line">
               {ready.map(guaranteeRow)}
               {running.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}
-              {d.switches.map((o) => (
-                <Row
-                  key={`${o.contract}${o.id}`}
-                  title={`Turns ${f7(o.terms.amount, PRODUCTS.find((x) => x.id === o.terms.from)?.qtyDp ?? 4)} ${o.terms.from} into ${o.terms.to} if it ${o.terms.above ? "rises" : "falls"} to $${fpx(o.terms.trigger)}`}
-                  sub={`Waiting for the price · ends ${rel(o.terms.deadline)}`}
-                  action={<Button kind="ghost" onClick={() => cancelSwitch(o.contract, o.id)} disabled={tx.busy}>Cancel</Button>}
-                />
-              ))}
+              {ownMoves.map(moveRow)}
+              {planMoves.length > 0 && (
+                <Row title={`${planMoves.length} purchase${planMoves.length === 1 ? "" : "s"} from your plans will be sold at your target and turned into ${[...new Set(planMoves.map((o) => o.terms.to))].join(", ")}`} sub="Waiting for the price">
+                  {planMoves.map(moveRow)}
+                </Row>
+              )}
               {ownOrders.map(orderRow)}
               {planSales.length > 0 && (
                 <Row title={`${planSales.length} purchase${planSales.length === 1 ? "" : "s"} from your plans will be sold at your profit target`} sub="Waiting for the price">

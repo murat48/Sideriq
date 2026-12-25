@@ -13,11 +13,12 @@ import { f7, fpx, safeP7 } from "@/lib/format";
 import { evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { LEVEL_NAMES, premiumOf, worthText } from "@/lib/guarantee";
 import { requestTestUsd } from "@/lib/onboard";
+import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
 import { hasMarket } from "@/lib/marketPrice";
 import { priceHistory, priceNow } from "@/lib/price";
-import { Ingot, ProductPicker, useProduct } from "@/lib/products";
+import { Ingot, PRODUCTS, ProductPicker, productById, useProduct } from "@/lib/products";
 import { allOffers, ammQuote, plansOf } from "@/lib/protocol";
-import { addr, balance, i128, struct, sym, u32, u64 } from "@/lib/stellar";
+import { addr, balance, i128, none, struct, sym, u32, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
 const S7 = 10_000_000n;
@@ -25,7 +26,7 @@ const DAY = 86_400;
 const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
 
 /**
- * "$50 of gold every day, with its guarantee; sell it if it rises 5%."
+ * "$50 of gold every day, with its guarantee; if it rises 5%, sell it and buy the bond token."
  *
  * One signature creates the plan and deposits the money for all its days in the auto-buy
  * contract. Everything shown as "at least" is the worst case the contract accepts
@@ -39,6 +40,8 @@ export function AutoPlan() {
   const [daily, setDaily] = useState("50");
   const [level, setLevel] = useState(0);
   const [rise, setRise] = useState(500);
+  const [thenId, setThen] = useState("TBOND"); // "" keeps the dollars
+  const T = rise && D.auto_switch && thenId !== P.id ? productById(thenId) : undefined;
   const [days, setDays] = useState("7");
   const [every, setEvery] = useState(DAY);
   const [max, setMax] = useState("");
@@ -66,7 +69,7 @@ export function AutoPlan() {
   const amtOk = !!amt && amt >= S7 && amt <= 1_000n * S7;
   const daysOk = runs >= 1 && runs <= 90;
   const ok = amtOk && daysOk && !maxBad;
-  const terms = (l: number) => planTerms({ instrument: P.id, level: l, daily: amt!, runs, interval: every, takeProfitBps: rise, maxPrice: maxPrice || 0n });
+  const terms = (l: number) => planTerms({ instrument: P.id, level: l, daily: amt!, runs, interval: every, takeProfitBps: rise, thenBuy: T?.id, maxPrice: maxPrice || 0n });
   const total = ok ? amt * BigInt(runs) : null;
   const floor = ok ? planFloor(terms(level)) : null;
 
@@ -92,7 +95,9 @@ export function AutoPlan() {
       : today && today.price * 10_000n > spot * BigInt(10_000 + PLAN_MAX_DEV_BPS) ? "The pools are more expensive than the market right now. The plan buys once they are within 1%."
         : today && maxPrice && today.price > maxPrice ? `${P.name} is above your limit now. The plan buys once it is below $${fpx(maxPrice)}.`
           : !today && out > 0n ? "No guarantee that fits is on sale right now. The plan buys as soon as there is one." : null;
-  const sold = ok && today && rise ? (today.into * BigInt(10_000 + rise)) / 10_000n : null;
+  // the sale at the target; moving on costs two pool fees of about 0.3% and SIDERIQ's 0.2%
+  const atTarget = ok && rise ? ((today?.into ?? (amt * 985n) / 1_000n) * BigInt(10_000 + rise)) / 10_000n : null;
+  const sold = atTarget && T ? (atTarget * 9_920n) / 10_000n : atTarget;
 
   const cap = useAsync(async () => (w.actAs !== "wallet" && w.actor ? evmSpendLimit(w.actor, D.testusd) : null), [w.actAs, w.actor, made], 30_000);
   const capMsg = cap.data && total !== null
@@ -110,11 +115,18 @@ export function AutoPlan() {
     setMade(null);
     const r = await tx.run(async (st) => {
       // accounts made before plans existed do not list this contract in their policy yet
-      if (w.actAs !== "wallet" && !(await policyAllows(who, D.auto_buy, ["create", "stop"])))
-        await act(who, "set_policy", [await policyWithRecipient(who, D.auto_buy, undefined, ["create", "stop"])], (m) => st("Allow plans on your account: " + m));
+      const orders = T ? { contract: D.auto_switch, calls: ["create", "cancel"] } : undefined; // to be able to cancel the order a purchase places
+      if (w.actAs !== "wallet" && !((await policyAllows(who, D.auto_buy, ["create", "stop"])) && (!orders || (await policyAllows(who, orders.contract, orders.calls)))))
+        await act(who, "set_policy", [await policyWithRecipient(who, D.auto_buy, undefined, ["create", "stop"], orders)], (m) => st("Allow plans on your account: " + m));
+      // a wallet must hold both assets' trustlines, or a purchase could not be delivered
+      if (w.actAs === "wallet" && w.address) {
+        const need = missingTrust(await accountStatus(w.address)).filter((a) => a.getCode() === P.id || a.getCode() === T?.id);
+        if (need.length) await addTrustlines(w.address, w.sign, need, (m) => st(`Allow ${need.map((a) => a.getCode()).join(" and ")} on your account: ` + m));
+      }
       return act(D.auto_buy, "create", [addr(who), sym(P.id), struct({
         daily: i128(t.daily), runs: u32(t.runs), interval: u64(t.interval), min_strike_bps: u32(t.min_strike_bps), max_premium_bps: u32(t.max_premium_bps),
         term_min: u64(t.term_min), term_max: u64(t.term_max), max_dev_bps: u32(t.max_dev_bps), max_price: i128(t.max_price), take_profit_bps: u32(t.take_profit_bps),
+        then_buy: t.then_buy ? sym(t.then_buy) : none(),
       })], st);
     });
     if (!r) return;
@@ -181,10 +193,17 @@ export function AutoPlan() {
             <p className="mt-2 text-sm text-mute">
               {rise ? `Each day's ${P.noun} is sold once it is up ${rise / 100}%. You do not get what it gains after that.` : `The ${P.noun} stays in your account.`}
             </p>
-            <p className="mt-1 text-sm text-mute">
-              To move into another asset instead of dollars, choose Keep it and <Link href="/sell" className="font-medium text-accent hover:underline">place an order on the Sell page</Link>.
-            </p>
           </Question>
+
+          {rise > 0 && D.auto_switch && (
+            <Question label="Then buy" note="with the money of the sale">
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Then buy">
+                {PRODUCTS.filter((x) => x.id !== P.id).toReversed().map((x) => <Chip key={x.id} onClick={() => setThen(x.id)} active={T?.id === x.id}>{x.name}</Chip>)}
+                <Chip onClick={() => setThen("")} active={!T}>Nothing, keep dollars</Chip>
+              </div>
+              {T && <p className="mt-2 text-sm text-mute">The sale and this purchase happen in one transaction: both or neither. {T.blurb}</p>}
+            </Question>
+          )}
         </div>
 
         <Advanced title="Details & settings">
@@ -210,6 +229,7 @@ export function AutoPlan() {
               <Line k="The guarantee may cost at most" v={`${usd((amt * BigInt(terms(level).max_premium_bps)) / 10_000n)} a day`} />
               <Line k="Price paid at most" v="1% above the market price" />
               <Line k="Guaranteed price at least" v={`${terms(level).min_strike_bps / 100}% of the market price`} />
+              {T && <Line k={`Sale and purchase of ${T.id}`} v="each at most 1.5% from the market price" />}
               <Line k="Each guarantee ends" v="4 to 11 days after its purchase" />
             </div>
           )}
@@ -227,7 +247,7 @@ export function AutoPlan() {
             <>
               <h2 className="display text-2xl sm:text-3xl">${f7(amt, 0)} of {P.noun} {runs === 1 ? "once" : each}</h2>
               <ul className="mt-5 divide-y divide-slab-line">
-                {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? (amt * BigInt(10_000 + rise)) / 10_000n, 0)}</>} note="sold for you" />
+                {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? 0n, 0)}{T && <span className="text-base"> in {T.id}</span>}</>} note={T ? `sold, and ${T.noun} bought with it` : "sold for you"} />
                   : <Outcome when="If it rises" what="all yours" note="no upper limit" />}
                 {runs > 1 && <Outcome when="If you stop" what="money back" note="for the days left" />}
                 <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" />
@@ -251,7 +271,7 @@ export function AutoPlan() {
               </div>
             )}
             {drip && drip !== "…" && <p className="text-sm text-mute">{drip}</p>}
-            {ok && <p className="text-sm tabular-nums text-mute">SIDERIQ&apos;s fee: ${f7(amt * BigInt(FEE_BPS) / 10_000n)} {runs === 1 ? "" : "per purchase "}({FEE_BPS / 100}%), already inside the ${f7(amt, 0)}.</p>}
+            {ok && <p className="text-sm tabular-nums text-mute">SIDERIQ&apos;s fee: ${f7(amt * BigInt(FEE_BPS) / 10_000n)} {runs === 1 ? "" : "per purchase "}({FEE_BPS / 100}%), already inside the ${f7(amt, 0)}.{T && <> When {P.noun} is sold and {T.noun} bought, 0.2% of that sale too.</>}</p>}
             {capMsg && <p className="text-sm text-warn">{capMsg}</p>}
             {w.canAct ? (
               <Button onClick={start} disabled={!w.actor || !ok || tx.busy || short || !!capMsg}>

@@ -20,7 +20,7 @@ const REASONS: Record<string, string> = {
 
 interface Plan {
   id: bigint; owner: string; instrument: string; remaining: bigint; runs_done: number; next_run: bigint; status: [string];
-  terms: { [K in keyof PlanTerms]: bigint | number };
+  terms: { [K in keyof PlanTerms]: bigint | number | string | null };
 }
 type Sim = Awaited<ReturnType<Keeper["sim"]>>;
 interface Ctx {
@@ -32,8 +32,8 @@ interface Ctx {
 }
 const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const ended = new Set<string>();
-/** Plans made before the fee keep running in the first contract, without a fee. */
-const CONTRACTS = [[d.auto_buy_v1, 0], [d.auto_buy, FEE_BPS]].filter(([c]) => c) as [string, number][];
+/** Earlier plans keep running in the contract that holds them: v1 has no fee, v2 no second asset. */
+const CONTRACTS = [[d.auto_buy_v1, 0], [d.auto_buy_v2, FEE_BPS], [d.auto_buy, FEE_BPS]].filter(([c]) => c) as [string, number][];
 const token = (instrument: string) => d[instrument.toLowerCase()];
 
 async function openOffers(k: Keeper): Promise<PlanOffer[]> {
@@ -48,7 +48,7 @@ export async function planRound(ctx: Ctx) {
 }
 
 async function roundOf({ k, log, send, venuesFor, maxFee }: Ctx, contract: string, feeBps: number) {
-  const old = contract === d.auto_buy_v1 ? "v1 " : "";
+  const old = contract === d.auto_buy_v1 ? "v1 " : contract === d.auto_buy_v2 ? "v2 " : "";
   const count = Number((await k.sim(contract, "plan_count", [])).value);
   const ids = Array.from({ length: count }, (_, i) => i + 1).filter((id) => !ended.has(`${contract}:${id}`));
   const due: Plan[] = [];
@@ -65,7 +65,7 @@ async function roundOf({ k, log, send, venuesFor, maxFee }: Ctx, contract: strin
   for (const p of due.sort((a, b) => Number(a.id - b.id))) await buy(p, offers).catch((e) => log(`${old}plan #${p.id}: ${(e as Error).message.slice(0, 160)}; retrying`));
 
   async function buy(p: Plan, offers: PlanOffer[]) {
-    const t = Object.fromEntries(Object.entries(p.terms).map(([key, v]) => [key, key === "daily" || key === "max_price" ? BigInt(v) : Number(v)])) as unknown as PlanTerms;
+    const t = Object.fromEntries(Object.entries(p.terms).map(([key, v]) => [key, key === "then_buy" ? (v ?? null) : key === "daily" || key === "max_price" ? BigInt(v as bigint) : Number(v)])) as unknown as PlanTerms;
     const wait = (why: string) => log(`${old}plan #${p.id} (${n4(t.daily)} TESTUSD of ${p.instrument}): waiting, ${why}`);
     const ref = await k.sim(d.registry, "spot_price", [sym(p.instrument)]).catch(() => null);
     if (!ref) return wait("no live market price");
@@ -99,6 +99,6 @@ async function roundOf({ k, log, send, venuesFor, maxFee }: Ctx, contract: strin
     if (!best) return wait(why);
     const hash = await send(best.s);
     const r = best.r;
-    log(`${old}plan #${p.id}: buy ${Number(p.runs_done) + 1}/${t.runs} on ${best.venue}: ${n4(r.spent)} TESTUSD -> ${n4(r.received)} ${p.instrument}, guaranteed at ${n4(r.strike)} until ${new Date(Number(r.expiry) * 1000).toISOString().slice(0, 10)}${r.order ? `, sell order #${r.order}` : ""} -> ${explorer(hash)}`);
+    log(`${old}plan #${p.id}: buy ${Number(p.runs_done) + 1}/${t.runs} on ${best.venue}: ${n4(r.spent)} TESTUSD -> ${n4(r.received)} ${p.instrument}, guaranteed at ${n4(r.strike)} until ${new Date(Number(r.expiry) * 1000).toISOString().slice(0, 10)}${r.order ? `, ${t.then_buy ? `switch to ${t.then_buy}` : "sell order"} #${r.order}` : ""} -> ${explorer(hash)}`);
   }
 }

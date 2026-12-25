@@ -84,7 +84,7 @@ export async function evmRecipients(account: string): Promise<string[]> {
 
 /**
  * The account's current policy with `dest` added to the recipient allow-list (and, if given,
- * a spend limit for a token it does not list yet, and calls it may make on `dest`), as the ScVal `set_policy` takes.
+ * a spend limit for a token it does not list yet, calls it may make on `dest`, and a second contract with its calls), as the ScVal `set_policy` takes.
  * Existing calls and spend limits are copied exactly as they are on chain.
  * Soroban maps must be sorted by key; every key here is a contract address, which sorts by its 32-byte id.
  */
@@ -104,6 +104,7 @@ export async function policyWithRecipient(
   dest: string,
   addLimit?: { token: string; perTx: bigint; perDay: bigint },
   addCalls?: string[],
+  also?: { contract: string; calls: string[] },
 ): Promise<xdr.ScVal> {
   type Native = { calls: Record<string, string[]>; spend: Record<string, { per_tx: bigint; per_day: bigint }>; recipients: string[] };
   const p = await read<Native>(account, "policy");
@@ -117,8 +118,12 @@ export async function policyWithRecipient(
   const spend = { ...p.spend };
   if (addLimit && !spend[addLimit.token]) spend[addLimit.token] = { per_tx: addLimit.perTx, per_day: addLimit.perDay };
   const recipients = p.recipients.map(String);
-  const calls = addCalls ? { ...p.calls, [dest]: [...new Set([...(p.calls[dest] ?? []).map(String), ...addCalls])].sort() } : p.calls;
+  const calls = addCalls ? { ...p.calls, [dest]: [...new Set([...(p.calls[dest] ?? []).map(String), ...addCalls])].sort() } : { ...p.calls };
   if (!recipients.includes(dest)) recipients.push(dest);
+  if (also) {
+    calls[also.contract] = [...new Set([...(calls[also.contract] ?? []).map(String), ...also.calls])].sort();
+    if (!recipients.includes(also.contract)) recipients.push(also.contract);
+  }
   return struct({
     calls: amap(calls, (fns) => xdr.ScVal.scvVec(fns.map((f) => sym(String(f))))),
     spend: amap(spend, (l) => struct({ per_tx: i128(BigInt(l.per_tx)), per_day: i128(BigInt(l.per_day)) })),

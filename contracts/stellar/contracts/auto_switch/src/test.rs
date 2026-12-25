@@ -298,3 +298,20 @@ fn cannot_be_deployed_with_a_high_fee() {
     let c = setup();
     c.env.register(AutoSwitch, (c.user.clone(), c.reg.address.clone(), Vec::<Address>::new(&c.env), 51u32));
 }
+
+#[test]
+fn a_payer_can_fund_an_order_but_it_belongs_to_the_owner() {
+    let c = setup();
+    let payer = Address::generate(&c.env);
+    c.gold.mint(&payer, u(1));
+    c.env.set_auths(&[]);
+    assert!(c.sw.try_create_for(&payer, &c.user, &terms(&c)).is_err()); // not without the payer
+    c.env.mock_all_auths();
+    let id = c.sw.create_for(&payer, &c.user, &terms(&c));
+    assert_eq!(c.env.auths().len(), 1);
+    assert_eq!(c.env.auths()[0].0, payer);
+    assert_eq!((c.gold.balance(&payer), c.gold.balance(&c.user), c.sw.order(&id).owner), (0, u(2), c.user.clone()));
+    c.sw.cancel(&id);
+    assert_eq!(c.env.auths()[0].0, c.user);
+    assert_eq!((c.gold.balance(&payer), c.gold.balance(&c.user)), (0, u(3)));
+}

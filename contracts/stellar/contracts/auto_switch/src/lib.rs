@@ -342,7 +342,14 @@ impl AutoSwitch {
     // ----- owner -----------------------------------------------------------------
 
     pub fn create(env: Env, owner: Address, terms: Terms) -> Result<u64, Error> {
-        owner.require_auth();
+        Self::create_for(env, owner.clone(), owner, terms)
+    }
+
+    /// Like `create`, with `payer` depositing the asset (an auto-buy plan, for
+    /// what it just bought). The order is the owner's alone: only the owner can
+    /// cancel it, and everything it returns or buys goes to the owner.
+    pub fn create_for(env: Env, payer: Address, owner: Address, terms: Terms) -> Result<u64, Error> {
+        payer.require_auth();
         not_paused(&env)?;
         let now = env.ledger().timestamp();
         if terms.from == terms.to
@@ -358,7 +365,7 @@ impl AutoSwitch {
         let from = tradable(&env, &terms.from)?;
         tradable(&env, &terms.to)?;
         let before = bal(&env, &from.token);
-        token::Client::new(&env, &from.token).transfer(&owner, &env.current_contract_address(), &terms.amount);
+        token::Client::new(&env, &from.token).transfer(&payer, &env.current_contract_address(), &terms.amount);
         if bal(&env, &from.token) - before != terms.amount {
             return Err(Error::DeliveryMismatch);
         }

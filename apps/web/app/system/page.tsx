@@ -117,6 +117,8 @@ export default function SystemPage() {
                 ["Order engine", D.order_engine],
                 ["Auto-buy plans", D.auto_buy],
                 ["Switch orders", D.auto_switch],
+                ["Auto-buy, second version", D.auto_buy_v2],
+                ["Switch orders, second version", D.auto_switch_v2],
                 ["Auto-buy, first version (no fee)", D.auto_buy_v1],
                 ["Switch orders, first version (no fee)", D.auto_switch_v1],
                 ["TEST AMM", D.test_amm],

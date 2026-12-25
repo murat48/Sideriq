@@ -173,12 +173,12 @@ export async function allOrders(): Promise<(Order & { result: ExecResult | null 
 }
 
 export interface Plan {
-  /** The auto-buy contract that holds it: plans made before the fee stay in the first one. */
+  /** The auto-buy contract that holds it: earlier plans stay in the version they were made in. */
   contract: string;
   id: bigint;
   owner: string;
   instrument: string;
-  terms: { daily: bigint; runs: number; interval: bigint; min_strike_bps: number; max_premium_bps: number; max_dev_bps: number; max_price: bigint; take_profit_bps: number; [k: string]: unknown };
+  terms: { daily: bigint; runs: number; interval: bigint; min_strike_bps: number; max_premium_bps: number; max_dev_bps: number; max_price: bigint; take_profit_bps: number; then_buy?: string | null; [k: string]: unknown };
   remaining: bigint;
   runs_done: number;
   next_run: bigint;
@@ -196,25 +196,29 @@ export interface PlanBuy {
   expiry: bigint;
   order: bigint;
 }
-/** A plan's purchase and what became of it: dollars from its take-profit sale, and what its guarantee paid. */
-export type PlanBuyNow = PlanBuy & { sold: bigint; paid: bigint };
-async function outcomeOf(b: PlanBuy): Promise<PlanBuyNow> {
-  const [sale, guarantee] = await Promise.all([
-    b.order > 0n ? tryRead<ExecResult>(D.order_engine, "order_result", [u64(b.order)]) : null,
+/**
+ * A plan's purchase and what became of it: dollars from its take-profit sale, what was bought with them
+ * (plans with `then_buy`), and what its guarantee paid.
+ */
+export type PlanBuyNow = PlanBuy & { sold: bigint; bought: bigint; paid: bigint };
+async function outcomeOf(b: PlanBuy, thenBuy?: string | null): Promise<PlanBuyNow> {
+  const [sale, moved, guarantee] = await Promise.all([
+    b.order > 0n && !thenBuy ? tryRead<ExecResult>(D.order_engine, "order_result", [u64(b.order)]) : null,
+    b.order > 0n && thenBuy ? tryRead<SwitchOrder>(D.auto_switch, "order", [u64(b.order)]) : null,
     Date.now() / 1000 > Number(b.expiry) ? tryRead<Position>(D.options_market, "position", [u64(b.position)]) : null,
   ]);
-  return { ...b, fee: b.fee ?? 0n, sold: sale?.received ?? 0n, paid: guarantee?.buyer_payout ?? 0n };
+  return { ...b, fee: b.fee ?? 0n, sold: sale?.received ?? (moved?.status[0] === "Done" ? moved.usd - (moved.fee ?? 0n) : 0n), bought: moved?.received ?? 0n, paid: guarantee?.buyer_payout ?? 0n };
 }
 /** An account's auto-buy plans, newest first, each with the buys made so far. */
 export async function plansOf(owner: string): Promise<(Plan & { buys: PlanBuyNow[] })[]> {
-  const all = (await Promise.all([D.auto_buy_v1, D.auto_buy].filter(Boolean).map(async (contract) => {
+  const all = (await Promise.all([D.auto_buy_v1, D.auto_buy_v2, D.auto_buy].filter(Boolean).map(async (contract) => {
     const n = Number(await read<bigint>(contract, "plan_count"));
     return (await readRecords<Plan>(contract, "Plan", n, "plan")).map((p) => ({ ...p, contract }));
   }))).flat();
   return Promise.all(
     all.filter((p) => p.owner === owner).reverse().map(async (p) => {
       const pages = await Promise.all(Array.from({ length: Math.ceil(p.runs_done / 50) }, (_, i) => read<PlanBuy[]>(p.contract, "runs", [u64(p.id), u32(i * 50), u32(50)])));
-      return { ...p, buys: await Promise.all(pages.flat().map(outcomeOf)) };
+      return { ...p, buys: await Promise.all(pages.flat().map((b) => outcomeOf(b, p.terms.then_buy))) };
     }),
   );
 }
@@ -236,7 +240,7 @@ export interface SwitchOrder {
 }
 /** An account's switch orders, newest first. */
 export async function switchesOf(owner: string): Promise<SwitchOrder[]> {
-  const all = (await Promise.all([D.auto_switch_v1, D.auto_switch].filter(Boolean).map(async (contract) => {
+  const all = (await Promise.all([D.auto_switch_v1, D.auto_switch_v2, D.auto_switch].filter(Boolean).map(async (contract) => {
     const n = Number(await read<bigint>(contract, "order_count"));
     return (await readRecords<SwitchOrder>(contract, "Order", n, "order")).map((o) => ({ ...o, contract }));
   }))).flat();

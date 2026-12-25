@@ -562,5 +562,17 @@
       }
     ],
     "withdraw_tx": "c4e0acfbdaf1b2917b9f244b02154bcb7790488e77ad6c139d3d16dad15e3032"
+  },
+  {
+    "at": "2026-12-25T18:41:18.057Z",
+    "key": "plan_then_buy",
+    "summary": "Plan #1: with one signature by the user, the bot bought 0.0136 TGOLD with its put, then sold it at the target and bought 45.1247 TBOND with the money in one transaction. The target was set to +0.01% on purpose; the test pool price was moved down 0.6% beforehand, because the gold market was closed",
+    "plan": "1",
+    "create_tx": "ede1ae17e5d80d1e104ddf6f4cfd060d8b7ccdf44e78a69fc73eccffc24684b0",
+    "switch_order": "1",
+    "spent": "49.9747",
+    "sold_for": "49.3100",
+    "fee": "0.0986",
+    "received": "45.1247"
   }
 ]

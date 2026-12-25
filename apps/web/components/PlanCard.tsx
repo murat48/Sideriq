@@ -70,6 +70,9 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       : "Waiting for a live market price and a guarantee that fits. It buys as soon as both are there.";
 
   const title = `$${f7(p.terms.daily, 0)} of ${P?.noun ?? p.instrument} ${p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}`;
+  const target = p.terms.take_profit_bps > 0 ? `+${p.terms.take_profit_bps / 100}%` : null;
+  const T = p.terms.then_buy ? productById(p.terms.then_buy) : undefined;
+  const goal = target && (T ? `At ${target} it is sold and ${T.noun} bought with the money.` : `At ${target} it is sold.`);
   const costs = p.buys.length > 0 && (
     <p className="mt-3 text-sm tabular-nums text-mute">
       {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
@@ -82,9 +85,9 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       {p.buys.toReversed().map((b) => (
         <li key={String(b.position)} className="py-2 tabular-nums">
           <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
-          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
+          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.bought > 0n && <>, turned into {f7(b.bought, T?.qtyDp ?? 2)} {p.terms.then_buy}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
           <span className="block text-mute">
-            Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && p.terms.take_profit_bps > 0 && <>, to be sold at +{p.terms.take_profit_bps / 100}%</>}
+            Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && p.terms.take_profit_bps > 0 && <>, to be sold at {target}{T && <>, then {T.id}</>}</>}
           </span>
         </li>
       ))}
@@ -100,6 +103,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
             <p className="mt-0.5 text-sm tabular-nums text-mute">
               {p.runs_done} of {p.terms.runs} done{active ? <> · {next}</> : p.status[0] === "Done" ? " · finished" : " · stopped, the rest was returned"}
             </p>
+            {active && goal && <p className="mt-0.5 text-sm text-mute">{goal}</p>}
             {p.buys.length > 0 && (
               <p className="mt-0.5 text-sm tabular-nums text-mute">
                 Paid ${f7(paid)}{value === null ? " · no price right now" : <> · worth ${f7(value)} now{g && <> · <span className={g.up ? "text-ok" : "text-fg"}>{g.usd}</span></>}</>}
@@ -127,6 +131,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
           <h3 className="text-lg font-semibold tabular-nums text-fg">
             {title}
           </h3>
+          {goal && <p className="mt-0.5 text-sm text-fg">{goal}</p>}
           <p className="mt-0.5 text-sm text-mute">{active ? next : p.status[0] === "Done" ? (p.terms.runs === 1 ? `Bought ${p.buys[0] ? time(p.buys[0].at) : ""}` : "All purchases are made") : "Stopped, the rest of the deposit was returned"}</p>
         </div>
         {active ? <Button kind="ghost" onClick={stop} disabled={tx.busy}>{tx.busy ? "Stopping…" : "Stop and get the rest back"}</Button> : <Badge tone={p.status[0] === "Done" ? "ok" : "mute"}>{p.status[0]}</Badge>}

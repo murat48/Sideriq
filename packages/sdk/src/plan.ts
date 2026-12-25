@@ -21,6 +21,8 @@ export interface PlanTerms {
   max_dev_bps: number;
   max_price: bigint;
   take_profit_bps: number;
+  /** Instrument bought with the money of the take-profit sale, in the same transaction. Null: the owner gets the money. */
+  then_buy: string | null;
 }
 
 /**
@@ -39,11 +41,12 @@ export const PLAN_MAX_DEV_BPS = 100;
 /** SIDERIQ's fee on the money that goes to a purchase or a switch. Fixed in the deployed contracts (`fee_info`); the first versions had none. */
 export const FEE_BPS = 20;
 
-export function planTerms(p: { instrument: string; level: number; daily: bigint; runs: number; interval?: number; takeProfitBps?: number; maxPrice?: bigint }): PlanTerms {
+export function planTerms(p: { instrument: string; level: number; daily: bigint; runs: number; interval?: number; takeProfitBps?: number; thenBuy?: string | null; maxPrice?: bigint }): PlanTerms {
   const [strike, premium] = (PLAN_LEVELS[p.instrument] ?? PLAN_LEVELS.TGOLD)[p.level];
   return {
     daily: p.daily, runs: p.runs, interval: p.interval ?? DAY, min_strike_bps: strike, max_premium_bps: premium,
     term_min: TERM_MIN, term_max: TERM_MAX, max_dev_bps: PLAN_MAX_DEV_BPS, max_price: p.maxPrice ?? 0n, take_profit_bps: p.takeProfitBps ?? 0,
+    then_buy: (p.takeProfitBps && p.thenBuy) || null,
   };
 }
 

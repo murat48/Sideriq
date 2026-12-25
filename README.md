@@ -23,6 +23,7 @@ Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **
 | Feature | Status | Evidence |
 |---|---|---|
 | **Auto-buy plans**: "every day, $50 of gold with its guaranteed price; sell it if it rises 5%". One signature and one deposit; each purchase, its put and its sell order are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); no plan has run over several real days yet | `auto_buy_plan`, `auto_buy_web` evidence; buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
+| **The two in one plan**: "every day, $50 of gold; when a purchase is up 5%, sell it and buy the US bond token with the money". Set on the Buy page (**Then buy**), one signature; every purchase places its own switch order, which only the user can cancel | ✅ testnet: bought 0.0136 TGOLD, sold it at the target and bought 45.12 TBOND, with no further signature. The target was +0.01% and the test pool was moved by us beforehand, because the gold market was closed; no plan has yet waited for a real 5% rise. Started, cancelled and stopped from the web app with an ML-DSA account | `plan_then_buy` evidence; tx `1ec26888…d258` |
 | **Switch orders**: "when gold rises 5%, sell it and buy the bond token with the money". One signature; the sale and the purchase happen in one transaction or not at all, each at most 1.5% from the market price (signed limit). Works between any two of the four products, for a rise or a fall; only gold to bond has been run. Cancel at any time | ✅ testnet: the order bot sold 0.01 TGOLD on one pool and bought 33.32 TBOND on Aquarius in one transaction, on a trigger set below the price on purpose; placed and cancelled from the web app with an ML-DSA account. No order has yet waited for a real price move | `auto_switch` evidence; tx `9937d36c…a266` |
 | **0.2% fee** on daily purchases and switches, fixed at deployment, shown before signing | ✅ testnet: two purchases (fee 0.0987 of 49.97 TESTUSD each) and a switch; the admin withdrew the collected switch fee | `fees` evidence |
 | **Gold price from two sources that must agree** (Reflector mainnet and gold-api.com, within 0.5% of their mean) | ✅ testnet, both relayed by one operator key | `gold_real_price` evidence |
@@ -67,7 +68,7 @@ contracts/stellar/        Soroban workspace (soroban-sdk 30.0.0)
   contracts/registry      instrument registry + oracle policies (rejects crypto options)
   contracts/options_market fully collateralized puts / put spreads
   contracts/order_engine  spot/limit/stop + atomic Protected Orders, adapter allow-list
-  contracts/auto_buy      daily buy plans: spot + put + optional take-profit order per run, oracle guard, refund on stop
+  contracts/auto_buy      daily buy plans: spot + put + optional take-profit or switch order per run, oracle guard, refund on stop
   contracts/auto_switch   switch orders: at a price, sell one RWA and buy another in one transaction, refund on cancel or expiry
   contracts/smart_account ML-DSA-65 custom account with trading policy and timelocked recovery
   contracts/evm_account   custom account owned by an Ethereum address (EIP-712 / secp256k1), same trading policy
@@ -146,7 +147,7 @@ npm run demo                # web app at http://localhost:3000 + the always-on c
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 170 passing:
+Test totals at the time of writing are 174 passing:
 
 | Suite | Tests |
 |---|---|
@@ -154,8 +155,8 @@ Test totals at the time of writing are 170 passing:
 | registry | 9 |
 | options_market | 21 (includes a randomized conservation property) |
 | order_engine | 14 |
-| auto_buy | 17 (includes a randomized conservation property) |
-| auto_switch | 12 |
+| auto_buy | 20 (includes a randomized conservation property) |
+| auto_switch | 13 |
 | smart_account | 13 |
 | evm_account / evm_account_factory | 12 / 1 |
 | relay_oracle | 5 |
@@ -171,8 +172,8 @@ Test totals at the time of writing are 170 passing:
 |---|---|
 | Registry | `CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ` |
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
-| Auto-buy plans | `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI` (first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
-| Switch orders | `CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2` (first version, no fee: `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4`) |
+| Auto-buy plans | `CBBRGQTYCC2AWYSRCHQUEGDUXZFE53PXWU7CXBWO6WMXNCS6GDIKUIPX` (second version: `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI`; first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
+| Switch orders | `CBTQNAIAX5MFYDFLSMX5RMUBKLJAUILHVRYIR4A5LLDFUJFFS5ANPR7B` (second version: `CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2`; first version, no fee: `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4`) |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
 | Soroswap adapter / Aquarius adapter | `CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN` / `CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5` |
@@ -216,7 +217,7 @@ Anyone can write an offer (**Technology → All options**); the full maximum pay
 | Guarantee | 1% of its price, taken from the seller's side; the contract caps it at 5% |
 | Plain sales, waiting orders, cancelling, stopping, withdrawing | none |
 
-The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed (they accept at most 0.5%) and nobody can change it afterwards. The admin can withdraw collected fees; deposits are counted separately and cannot leave that way. The app shows the fee in dollars before signing. Pools take about 0.3% per trade on top. The rate is a starting assumption, not tested against the market. Plans and orders in the first versions of both contracts pay no such fee and keep working there.
+The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed (they accept at most 0.5%) and nobody can change it afterwards. The admin can withdraw collected fees; deposits are counted separately and cannot leave that way. The app shows the fee in dollars before signing. Pools take about 0.3% per trade on top. The rate is a starting assumption, not tested against the market. A plan that sells and buys another asset pays the 0.2% twice: on the purchase and on the switch. Plans and orders in the first versions of both contracts pay no such fee and keep working there.
 
 ## Not built yet
 

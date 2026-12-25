@@ -130,6 +130,9 @@ test("auto-buy: worst case, offer choice and money split stay inside the signed 
   const u = 10_000_000n;
   const spot = 3570n * u;
   const t = planTerms({ instrument: "TGOLD", level: 0, daily: 50n * u, runs: 7 });
+  assert.equal(t.then_buy, null);
+  assert.equal(planTerms({ ...{ instrument: "TGOLD", level: 0, daily: u, runs: 1 }, thenBuy: "TBOND" }).then_buy, null); // nothing is sold, so nothing follows
+  assert.equal(planTerms({ instrument: "TGOLD", level: 0, daily: u, runs: 1, takeProfitBps: 500, thenBuy: "TBOND" }).then_buy, "TBOND");
   assert.equal(planFloor(t), 469_633_663n); // $46.96 of every $50, after the 0.2% fee
   assert.equal(planFloor(t, 0) / u, 47n);
   for (const id of Object.keys(PLAN_LEVELS)) {

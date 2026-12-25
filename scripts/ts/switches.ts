@@ -29,8 +29,9 @@ interface Ctx {
 }
 const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const closed = new Set<string>();
-/** Orders placed before the fee stay in the first contract. */
-const CONTRACTS = [d.auto_switch_v1, d.auto_switch].filter(Boolean);
+/** Earlier orders stay in the contract that holds them. */
+const CONTRACTS = [d.auto_switch_v1, d.auto_switch_v2, d.auto_switch].filter(Boolean);
+const tag = (contract: string) => (contract === d.auto_switch_v1 ? "v1 " : contract === d.auto_switch_v2 ? "v2 " : "");
 
 export async function switchRound(ctx: Ctx) {
   for (const contract of CONTRACTS) await roundOf(ctx, contract);
@@ -51,7 +52,7 @@ async function roundOf({ k, log, send, venuesFor, maxFee }: Ctx, contract: strin
   for (const id of new Set(open.flatMap((o) => [o.terms.from, o.terms.to])))
     prices.set(id, await k.sim(d.registry, "spot_price", [sym(id)]).then((r) => BigInt((r.value as { price: bigint }).price)).catch(() => null));
   // one at a time: every transaction uses this key's next sequence number
-  for (const o of open.sort((a, b) => Number(a.id - b.id))) await handle(o).catch((e) => log(`${contract === d.auto_switch_v1 ? "v1 " : ""}switch #${o.id}: ${(e as Error).message.slice(0, 160)}; retrying`));
+  for (const o of open.sort((a, b) => Number(a.id - b.id))) await handle(o).catch((e) => log(`${tag(contract)}switch #${o.id}: ${(e as Error).message.slice(0, 160)}; retrying`));
 
   async function handle(o: Switch) {
     const t = o.terms;
@@ -60,10 +61,10 @@ async function roundOf({ k, log, send, venuesFor, maxFee }: Ctx, contract: strin
     if (now > Number(t.deadline) + 60) {
       const hash = await send(await k.sim(contract, "expire", [u64(o.id)]));
       closed.add(key(o.id));
-      return log(`${contract === d.auto_switch_v1 ? "v1 " : ""}switch #${o.id}: expired, ${n4(t.amount)} ${t.from} returned to the owner -> ${explorer(hash)}`);
+      return log(`${tag(contract)}switch #${o.id}: expired, ${n4(t.amount)} ${t.from} returned to the owner -> ${explorer(hash)}`);
     }
     if (now >= Number(t.deadline)) return;
-    const wait = (why: string) => log(`${contract === d.auto_switch_v1 ? "v1 " : ""}switch #${o.id} (${n4(t.amount)} ${t.from} to ${t.to} at ${n4(t.trigger)}): waiting, ${why}`);
+    const wait = (why: string) => log(`${tag(contract)}switch #${o.id} (${n4(t.amount)} ${t.from} to ${t.to} at ${n4(t.trigger)}): waiting, ${why}`);
     const price = prices.get(t.from);
     if (!price || !prices.get(t.to)) return wait("no live market price");
     if (t.above ? price < t.trigger : price > t.trigger) return wait(REASONS["8"]);
@@ -89,6 +90,6 @@ async function roundOf({ k, log, send, venuesFor, maxFee }: Ctx, contract: strin
     if (!best) return wait(why);
     const hash = await send(best.s);
     closed.add(key(o.id));
-    log(`${contract === d.auto_switch_v1 ? "v1 " : ""}switch #${o.id}: ${n4(t.amount)} ${t.from} sold for ${n4(best.r.usd)} TESTUSD on ${best.sellOn}, ${n4(best.r.received)} ${t.to} bought on ${best.buyOn} -> ${explorer(hash)}`);
+    log(`${tag(contract)}switch #${o.id}: ${n4(t.amount)} ${t.from} sold for ${n4(best.r.usd)} TESTUSD on ${best.sellOn}, ${n4(best.r.received)} ${t.to} bought on ${best.buyOn} -> ${explorer(hash)}`);
   }
 }

@@ -1812,6 +1812,7 @@ dependencies = [
 name = "sideriq-auto-buy"
 version = "0.1.0"
 dependencies = [
+ "sideriq-auto-switch",
  "sideriq-fixture-oracle",
  "sideriq-math",
  "sideriq-options-market",
