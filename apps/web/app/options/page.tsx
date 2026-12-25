@@ -62,6 +62,7 @@ export default function Options() {
               <thead>
                 <tr>
                   <th>Protection</th>
+                  <th>Seller</th>
                   <th className="num">Available ({P.unit})</th>
                   <th className="num">Price / {P.unit}</th>
                   <th className="num">Max payout / {P.unit}</th>
@@ -75,6 +76,7 @@ export default function Options() {
                       {coverLabel(o.payoff)}
                       {o.designated_buyer && <Badge tone="warn">private</Badge>}
                     </td>
+                    <td>{o.writer === w.actor ? <Badge tone="ok">you</Badge> : o.writer === D.demo_writer ? <span className="text-mute">demo bot</span> : <Addr a={o.writer} n={4} />}</td>
                     <td className="num">{f7(o.qty_total - o.qty_filled, P.qtyDp)}</td>
                     <td className="num">{fpx(o.premium_per_unit)}</td>
                     <td className="num">{fpx(maxPayoutPerUnit(o.payoff))}</td>

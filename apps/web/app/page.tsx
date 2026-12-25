@@ -54,7 +54,7 @@ export default function Home() {
             </Link>
           </div>
           <p className="mt-6 max-w-md text-sm text-mute">
-            You can add a price floor to your purchases. Other users sell it and lock the money for it; SIDERIQ does not.
+            You can add a price floor to your purchases. Whoever sells it locks the money for it first; on this testnet that is our demo bot.
           </p>
         </div>
 

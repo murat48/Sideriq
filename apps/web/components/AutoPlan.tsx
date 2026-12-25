@@ -237,7 +237,7 @@ export function AutoPlan() {
               </div>
             )}
             <p className="mt-2 text-sm text-mute">
-              {guard ? <>Another user sells it and locks the full amount first; SIDERIQ does not. It counts once, about a week after each purchase{today && <>, and costs about ${f7(today.premium)} of the ${f7(amt!, 0)} today</>}. A lower floor costs less.</>
+              {guard ? <>A seller locks the full amount first; SIDERIQ does not guarantee it. On this testnet the seller is our demo bot. It counts once, about a week after each purchase{today && <>, and costs about ${f7(today.premium)} of the ${f7(amt!, 0)} today</>}. A lower floor costs less.</>
                 : `If the price falls, your ${P.noun} is worth less and the loss is yours.`}
             </p>
           </Question>
@@ -267,8 +267,7 @@ export function AutoPlan() {
           )}
           <p className="text-xs text-mute">
             The contract checks these limits on every purchase and skips the day if one is not met. Anyone can start a due purchase, and SIDERIQ&apos;s bot does. Nobody but you can
-            stop the plan or take money out of it.{guard && <> A price floor is a cash-settled put, fully collateralized by its seller and checked once, on its date. It stays with you until then even after a sale. On this testnet the only seller
-            is our demo bot; if no floor is on sale, the plan waits.</>}
+            stop the plan or take money out of it.{guard && <> A price floor is a cash-settled put, fully collateralized by its seller and checked once, on its date. It stays with you until then even after a sale. If no floor is on sale, the plan waits.</>}
           </p>
         </Advanced>
       </Card>
