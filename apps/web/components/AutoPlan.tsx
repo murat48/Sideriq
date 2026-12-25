@@ -39,7 +39,11 @@ export function AutoPlan() {
   const { product: P } = useProduct();
   const [daily, setDaily] = useState("50");
   const [level, setLevel] = useState(0);
-  const [rise, setRise] = useState(500);
+  const [sells, setSells] = useState(true);
+  const [pct, setPct] = useState("5"); // the target, in %
+  const pctNum = /^\d{1,3}([.,]\d{1,2})?$/.test(pct.trim()) ? Math.round(Number(pct.trim().replace(",", ".")) * 100) : 0;
+  const riseOk = !sells || (pctNum >= 10 && pctNum <= 10_000);
+  const rise = sells && riseOk ? pctNum : 0; // bps, 0 keeps the asset
   const [thenId, setThen] = useState(""); // "" keeps the dollars
   const T = rise && D.auto_switch && thenId !== P.id ? productById(thenId) : undefined;
   const [days, setDays] = useState("7");
@@ -68,7 +72,7 @@ export function AutoPlan() {
   const maxBad = maxPrice === null || maxPrice < 0n;
   const amtOk = !!amt && amt >= S7 && amt <= 1_000n * S7;
   const daysOk = runs >= 1 && runs <= 90;
-  const ok = amtOk && daysOk && !maxBad;
+  const ok = amtOk && daysOk && riseOk && !maxBad;
   const terms = (l: number) => planTerms({ instrument: P.id, level: l, daily: amt!, runs, interval: every, takeProfitBps: rise, thenBuy: T?.id, maxPrice: maxPrice || 0n });
   const total = ok ? amt * BigInt(runs) : null;
   const floor = ok ? planFloor(terms(level)) : null;
@@ -98,6 +102,9 @@ export function AutoPlan() {
   // the sale at the target; moving on costs two pool fees of about 0.3% and SIDERIQ's 0.2%
   const atTarget = ok && rise ? ((today?.into ?? (amt * 985n) / 1_000n) * BigInt(10_000 + rise)) / 10_000n : null;
   const sold = atTarget && T ? (atTarget * 9_920n) / 10_000n : atTarget;
+  // a small target may not even cover the guarantee and the fees
+  const cost = today ? today.into + today.premium + (today.into * BigInt(FEE_BPS)) / 10_000n : amt;
+  const lossAtTarget = sold !== null && cost !== null && sold <= cost;
 
   const cap = useAsync(async () => (w.actAs !== "wallet" && w.actor ? evmSpendLimit(w.actor, D.testusd) : null), [w.actAs, w.actor, made], 30_000);
   const capMsg = cap.data && total !== null
@@ -185,17 +192,22 @@ export function AutoPlan() {
           </Question>
 
           <Question label="Sell when it rises?" note="optional">
-            <div className="flex gap-2" role="radiogroup" aria-label="Sell when it rises">
-              {([[0, "Keep it"], [500, "+5%"], [1000, "+10%"]] as const).map(([v, name]) => (
-                <Chip key={v} onClick={() => setRise(v)} active={rise === v}>{name}</Chip>
-              ))}
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sell when it rises">
+              <Chip onClick={() => setSells(false)} active={!sells}>Keep it</Chip>
+              {["1", "3", "5", "10"].map((v) => <Chip key={v} onClick={() => (setSells(true), setPct(v))} active={sells && pct.trim() === v}>+{v}%</Chip>)}
             </div>
+            <div className="relative mt-2 w-40">
+              <Input aria-label="Your own percentage" value={sells ? pct : ""} placeholder="your own" onChange={(e) => (setSells(true), setPct(e.target.value))} inputMode="decimal" className="pr-8" />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">%</span>
+            </div>
+            {!riseOk && <p className="mt-2 text-sm text-warn">Enter a percentage from 0.1 to 100, or choose Keep it.</p>}
             <p className="mt-2 text-sm text-mute">
-              {rise ? `Each day's ${P.noun} is sold once it is up ${rise / 100}%. You do not get what it gains after that.` : `The ${P.noun} stays in your account.`}
+              {!riseOk ? "" : rise ? `Each day's ${P.noun} is sold once it is up ${rise / 100}%. You do not get what it gains after that.` : `The ${P.noun} stays in your account.`}
             </p>
+            {lossAtTarget && <p className="mt-2 text-sm text-warn">At +{rise / 100}% a sale brings about ${f7(sold!)}, but the purchase costs ${f7(cost!)} with its guarantee and fees. You would lose a little; choose a higher target.</p>}
           </Question>
 
-          {rise > 0 && D.auto_switch && (
+          {sells && D.auto_switch && (
             <Question label="Buy something else with that money?" note="optional">
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Buy something else with that money">
                 <Chip onClick={() => setThen("")} active={!T}>Keep dollars</Chip>
@@ -247,7 +259,7 @@ export function AutoPlan() {
             <>
               <h2 className="display text-2xl sm:text-3xl">${f7(amt, 0)} of {P.noun} {runs === 1 ? "once" : each}</h2>
               <ul className="mt-5 divide-y divide-slab-line">
-                {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? 0n, 0)}{T && <span className="text-base"> in {T.id}</span>}</>} note={T ? `sold, and ${T.noun} bought with it` : "sold for you"} />
+                {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? 0n, rise < 500 ? 2 : 0)}{T && <span className="text-base"> in {T.id}</span>}</>} note={T ? `sold, and ${T.noun} bought with it` : "sold for you"} />
                   : <Outcome when="If it rises" what="all yours" note="no upper limit" />}
                 {runs > 1 && <Outcome when="If you stop" what="money back" note="for the days left" />}
                 <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" />

@@ -13,6 +13,13 @@ const DEX = "CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M"; // Stell
 const USTRY = "CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR"; // Etherfuse USTRY's mainnet contract
 const TO_7 = 10n ** 7n;
 const servers = ["https://mainnet.sorobanrpc.com", "https://soroban-rpc.mainnet.stellar.gateway.fm"].map((u) => new rpc.Server(u));
+/** These free servers sometimes stall instead of failing; after this long the next one is asked. */
+const PATIENCE_MS = 3_000;
+let first = 0; // the server that answered last is asked first
+const inTime = <T,>(p: Promise<T>) => {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("the price server did not answer in time")), PATIENCE_MS)))]).finally(() => clearTimeout(timer));
+};
 const other = (s: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol(s)]);
 // Reflector has no silver
 const FEED: Record<string, { oracle: string; asset: xdr.ScVal }> = {
@@ -30,14 +37,16 @@ async function call(fn: "price" | "lastprice", id: string, args: xdr.ScVal[] = [
     .addOperation(Operation.invokeContractFunction({ contract: oracle, function: fn, args: [asset, ...args] }))
     .setTimeout(30)
     .build();
-  for (const [i, s] of servers.entries()) {
+  const order = servers.map((_, i) => (first + i) % servers.length);
+  for (const [n, i] of order.entries()) {
     try {
-      const sim = await s.simulateTransaction(tx);
+      const sim = await inTime(servers[i].simulateTransaction(tx));
+      first = i;
       if (rpc.Api.isSimulationError(sim)) return null;
       const r = sim.result && (scValToNative(sim.result.retval) as { price: bigint; timestamp: bigint } | null);
       return r ? { t: Number(r.timestamp), price: r.price / TO_7 } : null;
     } catch (e) {
-      if (i === servers.length - 1) throw e;
+      if (n === servers.length - 1) throw e;
     }
   }
   return null;
