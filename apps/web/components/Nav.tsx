@@ -14,7 +14,7 @@ const LINKS = [
 
 // the two technologies come first; the rest is for people who want every setting or the evidence
 const MORE = [
-  ["/transfer", "LayerZero: buy from Ethereum", "Order from Arbitrum with MetaMask"],
+  ["/transfer", "LayerZero: buy from Ethereum", "Order from Arbitrum with an Ethereum wallet"],
   ["/security", "ML-DSA-65: post-quantum signatures", "A Stellar smart account you control"],
   ["/options", "All options", "Every offer, and write your own"],
   ["/trade", "Spot trading", "Market, limit and stop orders"],
@@ -95,7 +95,7 @@ function Mark() {
   );
 }
 
-/** Which Stellar account acts: the wallet's own, the ML-DSA smart account, or the MetaMask-controlled account. */
+/** Which Stellar account acts: the wallet's own, the ML-DSA smart account, or the account controlled by the Ethereum wallet. */
 function ActAsPicker() {
   const w = useWallet();
   const ev = useEvmWallet();
@@ -103,7 +103,7 @@ function ActAsPicker() {
   const opts: [ActAs, string][] = [];
   if (w.address) opts.push(["wallet", `Act as: ${w.walletName ?? "wallet"} account`]);
   if (w.smart && !w.smartPending) opts.push(["smart", "Act as: ML-DSA account"]);
-  if (evm) opts.push(["evm", "Act as: MetaMask account"]);
+  if (evm) opts.push(["evm", `Act as: ${ev.label} account`]);
   if (opts.length === 0) return null;
   if (opts.length === 1) {
     if (opts[0][0] === "wallet") return null;
@@ -114,7 +114,7 @@ function ActAsPicker() {
         </Link>
       );
     return (
-      <span className="rounded-md border border-accent/40 px-2 py-1 font-mono text-xs text-accent" title={`Stellar account controlled by your MetaMask key: ${ev.stellarAccount}`}>
+      <span className="rounded-md border border-accent/40 px-2 py-1 font-mono text-xs text-accent" title={`Stellar account controlled by your ${ev.label} key: ${ev.stellarAccount}`}>
         Stellar · {ev.stellarAccount!.slice(0, 5)}…{ev.stellarAccount!.slice(-4)}
       </span>
     );
@@ -135,7 +135,7 @@ function ActAsPicker() {
   );
 }
 
-/** Two side-by-side wallet buttons: a Stellar wallet and MetaMask. Each becomes a chip when connected. */
+/** Two side-by-side wallet buttons: a Stellar wallet and an Ethereum wallet. Each opens a list and becomes a chip when connected. */
 function Wallets() {
   const w = useWallet();
   const ev = useEvmWallet();
@@ -162,12 +162,12 @@ function Wallets() {
           kind="ghost"
           disabled={ev.connecting}
           onClick={async () => {
-            await ev.connect();
-            // Success or not, the cross-chain page shows the wallet card (and alternatives if MetaMask is missing).
-            router.push("/transfer");
+            const r = await ev.choose();
+            // without Arbitrum Sepolia the wallet cannot pay from Ethereum, but it can buy on Stellar
+            if (r) router.push(r === "arbitrum" ? "/transfer" : "/protected");
           }}
         >
-          {ev.connecting ? "Check MetaMask…" : "MetaMask"}
+          {ev.connecting ? "Check your wallet…" : "Ethereum wallet"}
         </Button>
       )}
     </div>

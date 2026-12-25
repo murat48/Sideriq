@@ -2,14 +2,15 @@
 /**
  * EVM wallet connection for the cross-chain page (Arbitrum Sepolia).
  *
- * Wallets are discovered with EIP-6963, so MetaMask is used even when another
- * extension (e.g. a Bitcoin/Stacks wallet) also injects `window.ethereum`;
- * `window.ethereum` is only the fallback. Connecting switches the wallet to
- * Arbitrum Sepolia and adds the network first if the wallet does not know it.
+ * Wallets are discovered with EIP-6963 and the user picks one (EvmWalletDialog);
+ * `window.ethereum` is only the fallback for an old MetaMask. Connecting asks the
+ * wallet to switch to Arbitrum Sepolia, adding the network first if it is unknown.
+ * A wallet that cannot (e.g. Phantom) still connects: its Stellar account only
+ * needs EIP-712 signatures without a chain id. Only paying from Arbitrum needs it.
  * Reads (balances, intent status) use a public RPC, so they work whatever
  * network the wallet is on.
  */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrowserProvider, Contract, JsonRpcProvider, type Eip1193Provider } from "ethers";
 import { EVM_ACCOUNTS_ENABLED, createEvmAccount, evmAccountAddress, evmAccountDeployed } from "./evmAccount";
 
@@ -57,17 +58,30 @@ function discover() {
   window.dispatchEvent(new Event("eip6963:requestProvider"));
 }
 
-export const METAMASK_RDNS = ["io.metamask", "io.metamask.flask"];
+const METAMASK_RDNS = ["io.metamask", "io.metamask.flask"];
 export interface DetectedWallet {
   rdns: string;
   name: string;
+  /** data: URI announced by the wallet */
+  icon?: string;
+}
+
+/** window.ethereum, if it says it is MetaMask without being Rabby. */
+function legacyMetaMask(): Eip1193 | null {
+  const eth = window.ethereum as (Eip1193 & { isMetaMask?: boolean; isRabby?: boolean }) | undefined;
+  return eth?.isMetaMask && !eth.isRabby ? eth : null;
 }
 
 /** EVM wallets that announced themselves through EIP-6963. */
 async function detectWallets(): Promise<DetectedWallet[]> {
   discover();
   await new Promise((r) => setTimeout(r, 300));
-  return [...announced.values()].map((a) => ({ rdns: a.info.rdns, name: a.info.name }));
+  if (announced.size === 0 && legacyMetaMask()) return [{ rdns: "io.metamask", name: "MetaMask" }];
+  return [...announced.values()].map((a) => ({
+    rdns: a.info.rdns,
+    name: a.info.name,
+    icon: a.info.icon?.startsWith("data:image/") ? a.info.icon : undefined,
+  }));
 }
 
 /**
@@ -83,8 +97,8 @@ async function providerFor(rdns: string): Promise<{ provider: Eip1193; name: str
     const a = announced.get(r);
     if (a) return { provider: a.provider, name: a.info.name, rdns: a.info.rdns };
   }
-  const eth = window.ethereum as (Eip1193 & { isMetaMask?: boolean; isRabby?: boolean }) | undefined;
-  if (rdns === "io.metamask" && announced.size === 0 && eth?.isMetaMask && !eth.isRabby) return { provider: eth, name: "MetaMask", rdns };
+  const eth = rdns === "io.metamask" && announced.size === 0 ? legacyMetaMask() : null;
+  if (eth) return { provider: eth, name: "MetaMask", rdns };
   return null;
 }
 
@@ -93,7 +107,8 @@ async function ensureArbSepolia(p: Eip1193) {
     await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: ARB_SEPOLIA.hex }] });
   } catch (e) {
     const code = (e as { code?: number; data?: { originalError?: { code?: number } } }).code ?? (e as { data?: { originalError?: { code?: number } } }).data?.originalError?.code;
-    if (code !== 4902) throw e;
+    // wallets disagree on the code for an unknown network, so try adding it unless the user said no
+    if (code === 4001 || code === -32002) throw e;
     await p.request({
       method: "wallet_addEthereumChain",
       params: [
@@ -107,6 +122,18 @@ async function ensureArbSepolia(p: Eip1193) {
       ],
     });
   }
+}
+
+/** Switches to Arbitrum Sepolia; a wallet that does not support it gets a message saying what still works. */
+async function toArbSepolia(p: Eip1193, name: string) {
+  try {
+    await ensureArbSepolia(p);
+    if (BigInt((await p.request({ method: "eth_chainId" })) as string) === ARB_SEPOLIA.chainId) return;
+  } catch (e) {
+    const code = (e as { code?: number })?.code;
+    if (code === 4001 || code === -32002) throw e;
+  }
+  throw new Error(`${name} did not switch to Arbitrum Sepolia; it may not support that network. You can still buy and sell on Stellar with it. To pay from Ethereum, use a wallet that supports Arbitrum Sepolia, such as MetaMask.`);
 }
 
 export const errText = (e: unknown) => {
@@ -134,6 +161,9 @@ export async function feeOverrides(): Promise<{ maxFeePerGas: bigint; maxPriorit
 /** rdns of the wallet the user connected, for a silent restore after reload. */
 const KEY = "sideriq.evm.wallet";
 
+/** Outcome of a connection: on Arbitrum Sepolia, or connected but on another network. */
+type Connected = "arbitrum" | "other-network";
+
 function useEvmWalletState() {
   const [provider, setProvider] = useState<Eip1193 | null>(null);
   const [name, setName] = useState<string | null>(null);
@@ -141,9 +171,11 @@ function useEvmWalletState() {
   const [chainId, setChainId] = useState<bigint | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [installed, setInstalled] = useState<boolean | null>(null);
-  /** Other EVM wallets found in the browser, offered when MetaMask is missing. */
-  const [others, setOthers] = useState<DetectedWallet[]>([]);
+  /** Wallets found in the browser, listed in the chooser. */
+  const [wallets, setWallets] = useState<DetectedWallet[]>([]);
+  const [choosing, setChoosing] = useState(false);
+  const chosen = useRef<((r: Connected | null) => void) | null>(null);
+  const label = name ?? "Ethereum wallet";
   /** This Ethereum address's Stellar account (SIDERIQ EVM account): address, deployed?, being created? */
   const [stellarAccount, setStellarAccount] = useState<string | null>(null);
   const [stellarDeployed, setStellarDeployed] = useState(false);
@@ -172,8 +204,7 @@ function useEvmWalletState() {
     (async () => {
       const found = await detectWallets();
       if (!alive) return;
-      setInstalled(found.some((x) => METAMASK_RDNS.includes(x.rdns)) || !!(await providerFor("io.metamask")));
-      setOthers(found.filter((x) => !METAMASK_RDNS.includes(x.rdns)));
+      setWallets(found);
       const saved = localStorage.getItem(KEY);
       const picked = saved ? await providerFor(saved) : null;
       if (!alive || !picked) return;
@@ -205,48 +236,71 @@ function useEvmWalletState() {
     };
   }, [provider]);
 
-  /** Connects MetaMask by default, or the wallet with the given EIP-6963 rdns (e.g. "io.rabby"). Returns true on success. */
-  const connect = useCallback(async (rdns: string = "io.metamask") => {
+  const connect = useCallback(async (rdns: string): Promise<Connected | null> => {
     setConnecting(true);
     setError(null);
     try {
       const picked = await providerFor(rdns);
-      if (!picked) {
-        const found = await detectWallets();
-        setOthers(found.filter((x) => !METAMASK_RDNS.includes(x.rdns)));
-        const names = found.map((x) => x.name).join(", ");
-        throw new Error(
-          rdns === "io.metamask"
-            ? `MetaMask was not found in this browser${names ? ` (found: ${names})` : ""}. Install or enable MetaMask, then reload the page.`
-            : "That wallet is no longer available. Reload the page and try again.",
-        );
-      }
+      if (!picked) throw new Error("That wallet is no longer available. Reload the page and try again.");
       const accts = (await picked.provider.request({ method: "eth_requestAccounts" })) as string[];
       if (!accts[0]) throw new Error("No account selected in the wallet.");
-      await ensureArbSepolia(picked.provider);
+      let onArb = true;
+      try {
+        await toArbSepolia(picked.provider, picked.name);
+      } catch (e) {
+        onArb = false;
+        setError(errText(e));
+      }
+      setChainId(BigInt((await picked.provider.request({ method: "eth_chainId" })) as string));
       setProvider(picked.provider);
       setName(picked.name);
       setAddress(accts[0]);
-      setChainId(BigInt((await picked.provider.request({ method: "eth_chainId" })) as string));
       localStorage.setItem(KEY, picked.rdns);
-      return true;
+      return onArb ? "arbitrum" : "other-network";
     } catch (e) {
       setError(errText(e));
-      return false;
+      return null;
     } finally {
       setConnecting(false);
     }
   }, []);
 
+  const finishChoosing = useCallback((r: Connected | null) => {
+    setChoosing(false);
+    chosen.current?.(r);
+    chosen.current = null;
+  }, []);
+  const closeChooser = useCallback(() => finishChoosing(null), [finishChoosing]);
+
+  /** Opens the wallet list. Resolves once a wallet is connected, or with null when the list is closed. */
+  const choose = useCallback(async () => {
+    setError(null);
+    setWallets(await detectWallets());
+    chosen.current?.(null);
+    return new Promise<Connected | null>((resolve) => {
+      chosen.current = resolve;
+      setChoosing(true);
+    });
+  }, []);
+
+  /** Connects the wallet picked in the list; on failure the list stays open and shows why. */
+  const pick = useCallback(
+    async (rdns: string) => {
+      const r = await connect(rdns);
+      if (r) finishChoosing(r);
+    },
+    [connect, finishChoosing],
+  );
+
   const switchNetwork = useCallback(async () => {
     if (!provider) return;
     setError(null);
     try {
-      await ensureArbSepolia(provider);
+      await toArbSepolia(provider, label);
     } catch (e) {
       setError(errText(e));
     }
-  }, [provider]);
+  }, [provider, label]);
 
   const disconnect = useCallback(() => {
     localStorage.removeItem(KEY);
@@ -256,9 +310,9 @@ function useEvmWalletState() {
     setName(null);
   }, [provider]);
 
-  /** Create this MetaMask account's Stellar account (no MetaMask prompt: the factory is permissionless). */
+  /** Create this Ethereum address's Stellar account (no wallet prompt: the factory is permissionless). */
   const createStellarAccount = useCallback(async () => {
-    if (!address) throw new Error("Connect MetaMask first.");
+    if (!address) throw new Error("Connect your Ethereum wallet first.");
     setError(null);
     try {
       const a = await createEvmAccount(address, setCreatingAccount);
@@ -276,7 +330,7 @@ function useEvmWalletState() {
   /** EIP-712 signature (eth_signTypedData_v4) authorising one action of the Stellar account. Works on any network. */
   const signTypedData = useCallback(
     async (typedDataJson: string) => {
-      if (!provider || !address) throw new Error("Connect MetaMask first.");
+      if (!provider || !address) throw new Error("Connect your Ethereum wallet first.");
       try {
         return (await provider.request({ method: "eth_signTypedData_v4", params: [address, typedDataJson] })) as string;
       } catch (e) {
@@ -290,20 +344,24 @@ function useEvmWalletState() {
   const signer = useCallback(async () => {
     if (!provider || !address) throw new Error("Connect an EVM wallet first.");
     const bp = new BrowserProvider(provider);
-    if ((await bp.getNetwork()).chainId !== ARB_SEPOLIA.chainId) await ensureArbSepolia(provider);
+    if ((await bp.getNetwork()).chainId !== ARB_SEPOLIA.chainId) await toArbSepolia(provider, label);
     return new BrowserProvider(provider).getSigner(address);
-  }, [provider, address]);
+  }, [provider, address, label]);
 
   return {
-    installed,
-    others,
+    wallets,
+    choosing,
+    choose,
+    pick,
+    closeChooser,
     name,
+    /** The connected wallet's name, or "Ethereum wallet". */
+    label,
     address,
     chainId,
     onArbSepolia: chainId === ARB_SEPOLIA.chainId,
     connecting,
     error,
-    connect,
     switchNetwork,
     disconnect,
     signer,
@@ -318,7 +376,7 @@ function useEvmWalletState() {
 type EvmWallet = ReturnType<typeof useEvmWalletState>;
 const EvmCtx = createContext<EvmWallet | null>(null);
 
-/** One MetaMask connection shared by the nav and every page. */
+/** One Ethereum wallet connection shared by the nav and every page. */
 export function EvmWalletProvider({ children }: { children: ReactNode }) {
   const v = useEvmWalletState();
   return <EvmCtx.Provider value={v}>{children}</EvmCtx.Provider>;

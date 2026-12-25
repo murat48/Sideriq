@@ -89,7 +89,7 @@ export default function Home() {
             href="/transfer"
             name="LayerZero"
             title="Pay from Ethereum, own on Stellar"
-            text="One MetaMask order on Arbitrum moves the money and the instructions together. Stellar buys, then reports back."
+            text="One order on Arbitrum moves the money and the instructions together. Stellar buys, then reports back."
             path={["Arbitrum", "LayerZero", "Stellar"]}
             action="Buy from Ethereum"
           />
@@ -109,7 +109,7 @@ export default function Home() {
         <h2 className="display text-2xl text-fg">How do you want to start?</h2>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo…" />
-          <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="MetaMask on Arbitrum Sepolia" />
+          <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
         </div>
         {path === "stellar" && <StellarGuide />}
         {path === "ethereum" && <EthereumGuide />}
@@ -324,7 +324,7 @@ function StellarGuide() {
   );
 }
 
-/** For someone arriving with MetaMask: funds on Arbitrum Sepolia, a Stellar account that receives the gold. */
+/** For someone arriving with an Ethereum wallet: funds on Arbitrum Sepolia, a Stellar account that receives the gold. */
 function EthereumGuide() {
   const w = useWallet();
   const ev = useEvmWallet();
@@ -338,7 +338,6 @@ function EthereumGuide() {
   const s = st.data;
   const usd = bal.data?.usd ?? 0n;
   const missing = missingTrust(s);
-  const noMetaMask = ev.installed === false;
 
   // the Stellar side is three small actions; show only the next one
   let stellarAction: ReactNode = null;
@@ -348,7 +347,7 @@ function EthereumGuide() {
   if (mldsa) {
     stellarText = "Your ML-DSA account is ready. Only your key file's key can authorize it.";
   } else if (evmAcct && ev.stellarDeployed) {
-    stellarText = "Your Stellar account is ready. Only your MetaMask key can authorize it.";
+    stellarText = `Your Stellar account is ready. Only your ${ev.label} key can authorize it.`;
   } else if (evmAcct) {
     stellarText = ev.creatingAccount
       ? ev.creatingAccount
@@ -356,7 +355,7 @@ function EthereumGuide() {
     stellarAction = (
       <div className="w-full max-w-lg text-left">
         <AccountChoice
-          normalSub="Your MetaMask key controls it. Nothing extra to keep."
+          normalSub={`Your ${ev.label} key controls it. Nothing extra to keep.`}
           normalAction={
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => run("acct", () => ev.createStellarAccount())} disabled={!!busy || !ev.address}>
@@ -394,30 +393,15 @@ function EthereumGuide() {
 
   const steps: StepDef[] = [
     {
-      title: ev.address && !ev.onArbSepolia ? "Switch MetaMask to Arbitrum Sepolia" : "Connect MetaMask",
-      text: noMetaMask
-        ? ev.others.length
-          ? "MetaMask is not installed in this browser, but another Ethereum wallet is."
-          : "MetaMask is not installed in this browser."
-        : "The test network (Arbitrum Sepolia) is added for you.",
+      title: ev.address && !ev.onArbSepolia ? `Switch ${ev.label} to Arbitrum Sepolia` : "Connect your Ethereum wallet",
+      text: "MetaMask, Rabby or another wallet that supports Arbitrum Sepolia. The network is added for you.",
       done: !!ev.address && ev.onArbSepolia,
       action:
         ev.address && !ev.onArbSepolia ? (
           <Button onClick={ev.switchNetwork}>Switch network</Button>
-        ) : noMetaMask ? (
-          <>
-            {ev.others.map((o) => (
-              <Button key={o.rdns} onClick={() => ev.connect(o.rdns)} disabled={ev.connecting}>
-                Use {o.name}
-              </Button>
-            ))}
-            <a href="https://metamask.io/download/" target="_blank" rel="noreferrer" className={secondary}>
-              Install MetaMask ↗
-            </a>
-          </>
         ) : (
-          <Button onClick={() => ev.connect()} disabled={ev.connecting}>
-            {ev.connecting ? "Connecting…" : "Connect MetaMask"}
+          <Button onClick={() => ev.choose()} disabled={ev.connecting}>
+            {ev.connecting ? "Connecting…" : "Choose a wallet"}
           </Button>
         ),
     },
@@ -463,7 +447,7 @@ function EthereumGuide() {
           <>
             <div className="text-lg font-medium text-fg">You are ready</div>
             <p className="mt-1 text-sm text-mute">
-              You have {f7(usd)} TESTUSD on Arbitrum Sepolia. Send an order: MetaMask asks for two confirmations, and it completes on Stellar in a
+              You have {f7(usd)} TESTUSD on Arbitrum Sepolia. Send an order: your wallet asks for two confirmations, and it completes on Stellar in a
               few minutes.
             </p>
             <Link href="/transfer" className={`mt-4 inline-block ${primary}`}>

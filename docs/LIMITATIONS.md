@@ -43,6 +43,7 @@ SIDERIQ is a hackathon build on public testnets. Read this before drawing conclu
 
 ## MetaMask-controlled Stellar account
 
+- Any Ethereum wallet that announces itself through EIP-6963 can be chosen, but only MetaMask has been used by hand. Others (Phantom, Rabby) were checked with simulated wallets in a browser test, not with the real extensions. Paying from Ethereum needs a wallet that supports Arbitrum Sepolia; Phantom lists Arbitrum as unsupported, so it is expected to work for buying and selling on Stellar only.
 - MetaMask cannot show what a Stellar authorization does. It displays the EIP-712 message with a 32-byte payload hash, so the user relies on the SIDERIQ page for the meaning of what they sign.
 - There is no recovery key. If the Ethereum key is lost, the account and its balances are lost. The owner can rotate to another Ethereum address while they still hold the key.
 - Fees are paid by a throwaway key in the browser's localStorage, funded with free testnet XLM by friendbot. This only works on testnet. Mainnet would need a fee sponsor or relayer.

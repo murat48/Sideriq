@@ -341,7 +341,7 @@ function SellOrders() {
                 </Button>
               ) : ev.address && !ev.stellarDeployed ? (
                 <p className="text-sm text-mute">
-                  Your MetaMask has no Stellar account yet, so there is nothing to sell.{" "}
+                  Your {ev.label} has no Stellar account yet, so there is nothing to sell.{" "}
                   <Link href="/protected" className="font-medium text-accent hover:underline">Buy {P.noun} first</Link>.
                 </p>
               ) : (

@@ -202,11 +202,11 @@ export default function Transfer() {
       throw new Error("That protection offer just ran out of capacity. The page has been updated: try a smaller amount or another offer.");
     }
     if (usingMm && !ev.stellarDeployed) {
-      st("Creating your Stellar account (no MetaMask prompt)…");
+      st("Creating your Stellar account (no wallet prompt)…");
       await ev.createStellarAccount();
     }
     {
-      st("Checking MetaMask network…");
+      st("Checking the wallet's network…");
       const signer = await ev.signer();
       const me = await signer.getAddress();
       const c = new Contract(addr, ABI, signer);
@@ -266,7 +266,7 @@ export default function Transfer() {
 
   return (
     <>
-      <PageHeader title={`Buy ${P.noun} from Ethereum`} sub="Pay with MetaMask on Arbitrum. LayerZero carries your money and your order to Stellar, where it is bought for you." />
+      <PageHeader title={`Buy ${P.noun} from Ethereum`} sub="Pay with your Ethereum wallet on Arbitrum. LayerZero carries your money and your order to Stellar, where it is bought for you." />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr] lg:items-start">
         <Card>
@@ -342,7 +342,7 @@ export default function Transfer() {
           <div className={`rounded-lg bg-field p-4`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-medium text-fg">Pay from: {ev.address && ev.name ? ev.name : "MetaMask"} (Arbitrum Sepolia)</div>
+                <div className="text-sm font-medium text-fg">Pay from: {ev.label} (Arbitrum Sepolia)</div>
                 <div className="text-xs text-mute">Pays the TESTUSD, and the LayerZero fee in ETH.</div>
               </div>
               {ev.address ? (
@@ -350,23 +350,14 @@ export default function Transfer() {
                   {ev.address.slice(0, 6)}…{ev.address.slice(-4)}
                 </button>
               ) : (
-                <Button onClick={() => ev.connect()} disabled={ev.connecting}>
-                  {ev.connecting ? "Check your wallet…" : "Connect MetaMask"}
+                <Button onClick={() => ev.choose()} disabled={ev.connecting}>
+                  {ev.connecting ? "Check your wallet…" : "Connect Ethereum wallet"}
                 </Button>
               )}
             </div>
-            {ev.installed === false && !ev.address && !ev.error && (
-              <p className="mt-2 text-xs text-warn">
-                MetaMask not detected.{" "}
-                <a className="underline" href="https://metamask.io/download/" target="_blank" rel="noreferrer">
-                  Install it
-                </a>
-                , then reload this page.
-              </p>
-            )}
             {ev.address && !ev.onArbSepolia && (
               <div className="mt-2 flex items-center gap-2 text-xs text-warn">
-                MetaMask is on another network.
+                {ev.label} is on another network.
                 <Button kind="ghost" onClick={ev.switchNetwork}>
                   Switch to Arbitrum Sepolia
                 </Button>
@@ -410,16 +401,6 @@ export default function Transfer() {
             )}
             {drip.msg && <p className={`mt-1 break-words text-xs ${drip.err ? "text-bad" : "text-ok"}`}>{drip.msg}</p>}
             {ev.error && <p className="mt-2 break-words text-xs text-bad">{ev.error}</p>}
-            {!ev.address && ev.installed === false && ev.others.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
-                Or use another EVM wallet found in this browser:
-                {ev.others.map((o) => (
-                  <Button key={o.rdns} kind="ghost" onClick={() => ev.connect(o.rdns)} disabled={ev.connecting}>
-                    Use {o.name}
-                  </Button>
-                ))}
-              </div>
-            )}
           </div>
               {ev.address && (
 ((usingMm && !ev.stellarDeployed) || w.smartPending) && !editOwner ? (
@@ -430,7 +411,7 @@ export default function Transfer() {
                   Use another address
                 </button>
               </div>
-              <AccountChoice normalSub="Your MetaMask key controls it. Nothing extra to keep. Created with your first order." />
+              <AccountChoice normalSub={`Your ${ev.label} key controls it. Nothing extra to keep. Created with your first order.`} />
             </div>
           ) : ownerValid && !ownerProblem && !editOwner ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-field px-4 py-3 text-sm">
@@ -440,7 +421,7 @@ export default function Transfer() {
                   {ownerInput.trim()
                     ? "the pasted Stellar address"
                     : usingMm
-                      ? "your Stellar account (controlled by MetaMask)"
+                      ? `your Stellar account (controlled by ${ev.label})`
                       : w.actAs === "smart"
                         ? "your ML-DSA smart account"
                         : `your ${w.walletName ?? "Stellar wallet"}`}

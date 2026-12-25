@@ -13,7 +13,7 @@ export function ConnectAccount() {
   return ev.address && EVM_ACCOUNTS_ENABLED && !ev.stellarDeployed ? (
     <Question label="How should your account be protected?">
       <AccountChoice
-        normalSub="Your MetaMask key controls it. Nothing extra to keep."
+        normalSub={`Your ${ev.label} key controls it. Nothing extra to keep.`}
         normalAction={
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => ev.createStellarAccount().catch(() => {})} disabled={!!ev.creatingAccount}>

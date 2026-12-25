@@ -77,7 +77,7 @@ export interface SmartSigner {
   secretKey: Uint8Array;
 }
 
-/** A SIDERIQ EVM account (C-address) whose authorizations are EIP-712 signatures from MetaMask. */
+/** A SIDERIQ EVM account (C-address) whose authorizations are EIP-712 signatures from an Ethereum wallet. */
 export interface EvmSigner {
   account: string;
   signTypedData: TypedDataSigner;
@@ -140,12 +140,12 @@ export async function submit(opts: {
   }
 
   if (opts.evm) {
-    status("Confirm in MetaMask: authorize this action for your Stellar account…");
+    status("Confirm in your Ethereum wallet: authorize this action for your Stellar account…");
     const latest = (await server.getLatestLedger()).sequence;
     const entries = sim.result?.auth ?? [];
     const signed = await signEvmAccountEntries(entries, opts.evm.account, opts.evm.signTypedData, PASSPHRASE, latest + 60);
     tx = await build(signed);
-    status("Re-simulating with your MetaMask signature…");
+    status("Re-simulating with your wallet's signature…");
     sim = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, { kind: "evm", account: opts.evm.account }, sim.events));
   }

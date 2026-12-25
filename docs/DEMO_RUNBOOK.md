@@ -89,7 +89,7 @@ The **Buy**, **Sell**, **All options**, **Spot trading** and **Buy from Ethereum
 
 ## 5a. Coming from Ethereum (web app)
 
-Click **MetaMask** in the top bar (EIP-6963: MetaMask is used even if Rabby or another wallet owns `window.ethereum`; other wallets are offered explicitly). The app adds/switches to Arbitrum Sepolia and opens the Cross-chain page. **Get 2,000 test TESTUSD** pays from the Arbitrum faucet (`/api/evm-faucet`, set up once with `scripts/ts/setup-evm-faucet.ts`, which bridges TESTUSD to a dedicated faucet wallet through the OFT; the OFT has no mint function). The gold goes to your own Stellar account, controlled by your MetaMask key. If that account does not exist yet, it is created automatically when you send (no extra MetaMask prompt). **Change** lets you connect a Stellar wallet or paste another address instead. Then **Send order + funds**.
+Click **Ethereum wallet** in the top bar and pick MetaMask from the list (every installed wallet that supports EIP-6963 is listed; MetaMask, Phantom and Rabby have install links). The app adds/switches to Arbitrum Sepolia and opens the Cross-chain page. **Get 2,000 test TESTUSD** pays from the Arbitrum faucet (`/api/evm-faucet`, set up once with `scripts/ts/setup-evm-faucet.ts`, which bridges TESTUSD to a dedicated faucet wallet through the OFT; the OFT has no mint function). The gold goes to your own Stellar account, controlled by your MetaMask key. If that account does not exist yet, it is created automatically when you send (no extra MetaMask prompt). **Change** lets you connect a Stellar wallet or paste another address instead. Then **Send order + funds**.
 
 ### 5b. Trade on Stellar with MetaMask only (no Stellar wallet)
 

@@ -70,7 +70,7 @@ export default function Portfolio() {
 
   return (
     <>
-      <PageHeader title="My gold" sub={<>Account <span className="break-all font-mono text-sm text-accent">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">protected with ML-DSA</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by MetaMask</Badge></>}</>} />
+      <PageHeader title="My gold" sub={<>Account <span className="break-all font-mono text-sm text-accent">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">protected with ML-DSA</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by your Ethereum wallet</Badge></>}</>} />
       {d && d.cr > 0n && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slab p-5 text-paper sm:p-6">
           <div>
