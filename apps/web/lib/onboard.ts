@@ -16,6 +16,8 @@ const assetOf = (code: string) => {
 };
 /** Every test asset the app uses, by code. Only deployed ones are listed. */
 export const TEST_ASSETS = [D.testusd_asset, D.tgold_asset, D.tsilver_asset, D.teur_asset, D.tbond_asset].filter(Boolean).map(assetOf);
+/** Not part of the setup: its trustline is added when somebody first buys it. */
+const ON_DEMAND = [D.tgoldsim_asset].filter(Boolean).map(assetOf);
 
 export interface AccountStatus {
   exists: boolean;
@@ -36,7 +38,7 @@ export async function accountStatus(address: string): Promise<AccountStatus> {
   return {
     exists: true,
     xlm: Number(a.balances.find((b) => b.asset_type === "native")?.balance ?? 0),
-    trust: Object.fromEntries(TEST_ASSETS.map((x) => [x.getCode(), !!line(x)])),
+    trust: Object.fromEntries([...TEST_ASSETS, ...ON_DEMAND].map((x) => [x.getCode(), !!line(x)])),
     testusd: Number(usd?.balance ?? 0),
     tgold: Number(gold?.balance ?? 0),
   };
@@ -77,4 +79,4 @@ export async function requestTestUsd(address: string): Promise<{ hash: string; a
 }
 
 /** Test assets this account cannot hold yet. */
-export const missingTrust = (s: AccountStatus | null | undefined) => TEST_ASSETS.filter((a) => !s?.trust[a.getCode()]);
+export const missingTrust = (s: AccountStatus | null | undefined, all = false) => [...TEST_ASSETS, ...(all ? ON_DEMAND : [])].filter((a) => !s?.trust[a.getCode()]);

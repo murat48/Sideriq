@@ -123,6 +123,15 @@ export async function priceAt(id: string, t: number): Promise<{ t: number; price
   return { t: at, price: f.decimals >= 7 ? r.price / 10n ** BigInt(f.decimals - 7) : r.price * 10n ** BigInt(7 - f.decimals) };
 }
 
+/** Every price the instrument's first oracle recorded in the last `secs` seconds, oldest first, 7 decimals. */
+export async function recentPrices(id: string, secs: number): Promise<{ t: number; price: number }[]> {
+  const f = (await read<Instrument>(D.registry, "instrument", [sym(id)])).oracle.feeds[0];
+  const now = Math.floor(Date.now() / 1000), end = now - (now % f.resolution);
+  const times = Array.from({ length: Math.floor(secs / f.resolution) }, (_, i) => end - i * f.resolution).reverse();
+  const got = await readStored<PriceData>(f.oracle, times.map((t) => enumVal("At", assetScVal(f.asset), u64(t))));
+  return got.flatMap((r, i) => (r ? [{ t: times[i], price: Number(r.price) / 10 ** (f.decimals - 7) }] : []));
+}
+
 function assetScVal(a: unknown) {
   // Sep40Asset::Other(Symbol) / ::Stellar(Address), decoded as ["Other","XAU"]
   const [k, v] = a as [string, string];

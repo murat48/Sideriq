@@ -2,7 +2,7 @@
 import { D, VENUES } from "./config";
 import { hasMarket, marketAt, marketNow } from "./marketPrice";
 import { productById } from "./products";
-import { ammQuote, priceAt, spotPrice } from "./protocol";
+import { ammQuote, priceAt, recentPrices, spotPrice } from "./protocol";
 
 const S7 = 10_000_000n;
 
@@ -70,11 +70,15 @@ export interface PricePoint {
   price: number; // 7 decimals
 }
 
+/** The simulated price of the FIXTURE product repeats every 10 minutes: its chart shows this many seconds. */
+export const SIM_WINDOW = 20 * 60;
+
 /**
  * Hourly prices from the same source as `priceNow`. The oracle keeps about a day, so the hours this browser has already read
  * are remembered (10 days): with regular visits the line covers the whole plan.
  */
-export const priceHistory = shared(300_000, async (id: string): Promise<PricePoint[]> => {
+export const priceHistory = (id: string) => (productById(id)?.fixture ? recentPrices(id, SIM_WINDOW) : marketHistory(id));
+const marketHistory = shared(300_000, async (id: string): Promise<PricePoint[]> => {
   const key = `sideriq.market.${id}`;
   const now = Math.floor(Date.now() / 1000);
   const known = new Map<number, number>();

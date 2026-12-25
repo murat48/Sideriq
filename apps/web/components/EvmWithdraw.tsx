@@ -118,7 +118,7 @@ export function EvmWithdraw({ account, balances, onDone }: { account: string; ba
             kind="ghost"
             disabled={tx.busy}
             onClick={() =>
-              tx.run((s) => addTrustlines(w.address!, w.sign, missingTrust(st.data), s)).then(() => st.refresh())
+              tx.run((s) => addTrustlines(w.address!, w.sign, missingTrust(st.data, token === "TGOLDSIM"), s)).then(() => st.refresh())
             }
           >
             Let my wallet hold the test tokens

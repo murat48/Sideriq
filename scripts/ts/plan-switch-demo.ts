@@ -4,6 +4,7 @@
  * needed) make the purchase and, once the target is reached, the switch.
  *
  *   npm run plan:switch [-- --level none --product TGOLD --then TBOND --target-bps 1]
+ * With `--product TGOLDSIM --target-bps 500 --wait 660` (and `npm run sim` running) it shows a full 5% rise at a simulated price.
  * The target is set very low on purpose so that a small price move reaches it; a real plan uses 5% or 10%.
  */
 import assert from "node:assert/strict";
@@ -30,7 +31,7 @@ const [usd0, bond0] = await Promise.all([bal("testusd"), bal(then)]);
 const made = await k.send(d.auto_buy, "create", [addr(me), sym(product), termsVal(t)]);
 const id = BigInt(made.value as bigint);
 console.log(`plan #${id}: 50 TESTUSD of ${product}, then ${then} at +${target / 100}% -> ${explorer(made.hash)}`);
-const end = Date.now() + 150_000;
+const end = Date.now() + Number(arg("wait", "150")) * 1000;
 type Run = Record<string, bigint>;
 type Switch = { owner: string; status: [string]; usd: bigint; fee: bigint; received: bigint; terms: { amount: bigint; trigger: bigint } };
 let run: Run | undefined, o: Switch | undefined;
@@ -59,5 +60,5 @@ for (const [c, args] of [[d.auto_buy, []], [d.auto_switch, [addr(d[product.toLow
   const [have, owed] = (await k.sim(c, "solvency", args)).value as [bigint, bigint];
   assert.ok(have >= owed);
 }
-evidence({ key: "plan_then_buy", summary: `Plan #${id}: with one signature by the user, the bot bought ${n(run.received)} ${product}${run.position ? " with its put" : ""}, then sold it at the target and bought ${n(o.received)} ${then} with the money in one transaction. The target was set to +${target / 100}% on purpose${arg("note", "") && `; ${arg("note", "")}`}`, plan: String(id), create_tx: made.hash, switch_order: String(run.order), spent: n(run.spent), sold_for: n(o.usd), fee: n(o.fee), received: n(o.received) });
+evidence({ key: product === "TGOLDSIM" ? "plan_then_buy_sim" : "plan_then_buy", summary: `Plan #${id}: with one signature by the user, the bot bought ${n(run.received)} ${product}${run.position ? " with its put" : ""}, then sold it at the target and bought ${n(o.received)} ${then} with the money in one transaction.${product === "TGOLDSIM" ? ` The price of ${product} is simulated (FIXTURE); the target was +${target / 100}%` : ` The target was set to +${target / 100}% on purpose`}${arg("note", "") && `; ${arg("note", "")}`}`, plan: String(id), create_tx: made.hash, switch_order: String(run.order), spent: n(run.spent), sold_for: n(o.usd), fee: n(o.fee), received: n(o.received) });
 console.log(`  sold for ${n(o.usd)} TESTUSD, received ${n(o.received)} ${then}`);

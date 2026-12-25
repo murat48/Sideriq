@@ -28,7 +28,7 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
   const dp = P.priceDp;
   const H = 210, T = 26, B = 26, R = 56, L = 8;
   const end = Math.max(...prices.map((p) => p.t), ...buys.map((b) => b.t));
-  const start = Math.min(end - 22 * HOUR, ...buys.map((b) => b.t - 2 * HOUR));
+  const start = P.fixture ? Math.min(...prices.map((p) => p.t), ...buys.map((b) => b.t)) : Math.min(end - 22 * HOUR, ...buys.map((b) => b.t - 2 * HOUR));
   const line = prices.filter((p) => p.t >= start);
   const all = [...line.map((p) => p.price), ...buys.map((b) => b.price)];
   const lo0 = Math.min(...all), hi0 = Math.max(...all);
@@ -64,7 +64,7 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
   return (
     <figure>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-mute">
-        <span className="flex items-center gap-2"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" stroke={P.tint} strokeWidth="2" /></svg>{P.name} price</span>
+        <span className="flex items-center gap-2"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" stroke={P.tint} strokeWidth="2" /></svg>{P.name} price{P.fixture && " (simulated)"}</span>
         <span className="flex items-center gap-2"><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" className="fill-fg" /></svg>You bought</span>
       </figcaption>
       <div ref={box} className="relative mt-2">
@@ -82,7 +82,7 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
           {grid.map((g) => (
             <g key={g}>
               <line x1={L} x2={W - R} y1={Y(g)} y2={Y(g)} className="stroke-line" opacity={0.6} />
-              <text x={W} y={Y(g) + 4} textAnchor="end" fontSize="12" className="fill-mute tabular-nums">{usd(g, P.id === "TGOLD" ? 0 : dp)}</text>
+              <text x={W} y={Y(g) + 4} textAnchor="end" fontSize="12" className="fill-mute tabular-nums">{usd(g, P.id.startsWith("TGOLD") ? 0 : dp)}</text>
             </g>
           ))}
           <text x={L} y={H - 6} fontSize="12" className="fill-mute">{when(start)}</text>
@@ -105,14 +105,14 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
             style={{ left: X(at.t) > W / 2 ? Math.max(0, X(at.t) - 152) : X(at.t) + 8 }}
           >
             <span className="block font-semibold tabular-nums">{usd(at.price, dp)}</span>
-            <span className="block text-slab-mute">{at.buy ? "You bought" : "Market price"}</span>
+            <span className="block text-slab-mute">{at.buy ? "You bought" : P.fixture ? "Simulated price" : "Market price"}</span>
             <span className="block text-slab-mute">{when(at.t)}</span>
           </div>
         )}
       </div>
       <div className="sr-only"><table>
         <caption>{P.name} prices and purchases</caption>
-        <tbody>{marks.map((m, i) => <tr key={i}><td>{when(m.t)}</td><td>{m.buy ? "You bought at" : "Market price"}</td><td>{usd(m.price, dp)}</td></tr>)}</tbody>
+        <tbody>{marks.map((m, i) => <tr key={i}><td>{when(m.t)}</td><td>{m.buy ? "You bought at" : P.fixture ? "Simulated price" : "Market price"}</td><td>{usd(m.price, dp)}</td></tr>)}</tbody>
       </table></div>
     </figure>
   );

@@ -8,7 +8,7 @@ export default function Buy() {
   const { product: P } = useProduct();
   return (
     <>
-      <PageHeader title={`Buy ${P.noun}`} sub={`A little every day, at the market price. ${P.blurb}`} />
+      <PageHeader title={`Buy ${P.noun}`} sub={P.fixture ? P.blurb : `A little every day, at the market price. ${P.blurb}`} />
       <AutoPlan />
     </>
   );

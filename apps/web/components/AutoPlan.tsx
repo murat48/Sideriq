@@ -15,8 +15,8 @@ import { LEVEL_NAMES, premiumOf, worthText } from "@/lib/guarantee";
 import { requestTestUsd } from "@/lib/onboard";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
 import { hasMarket } from "@/lib/marketPrice";
-import { priceHistory, priceNow } from "@/lib/price";
-import { Ingot, PRODUCTS, ProductPicker, productById, useProduct } from "@/lib/products";
+import { SIM_WINDOW, priceHistory, priceNow } from "@/lib/price";
+import { Ingot, ProductPicker, REAL_PRODUCTS, productById, useProduct } from "@/lib/products";
 import { allOffers, ammQuote, plansOf } from "@/lib/protocol";
 import { addr, balance, bool, i128, none, struct, sym, u32, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
@@ -39,7 +39,8 @@ export function AutoPlan() {
   const tx = useTx();
   const { product: P } = useProduct();
   const [daily, setDaily] = useState("50");
-  const [guard, setGuard] = useState(false); // buy a put with every purchase
+  const [wantGuard, setGuard] = useState(false);
+  const guard = wantGuard && !P.fixture; // buy a put with every purchase; nobody sells one on a simulated price
   const [level, setLevel] = useState(0);
   const [sells, setSells] = useState(true);
   const [pct, setPct] = useState("5"); // the target, in %
@@ -56,14 +57,14 @@ export function AutoPlan() {
 
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const plans = useAsync(async () => (w.actor ? plansOf(w.actor) : []), [w.actor], 15_000);
-  const ref = useAsync(() => priceNow(P.id), [P.id], 30_000);
+  const ref = useAsync(() => priceNow(P.id), [P.id], P.fixture ? 10_000 : 30_000);
   const now = ref.data?.id === P.id ? ref.data : null;
   const spot = now?.chain ?? null; // the contracts' price decides when the plan buys
-  const past = useAsync(() => priceHistory(P.id).then((points) => ({ id: P.id, points })), [P.id], 600_000);
+  const past = useAsync(() => priceHistory(P.id).then((points) => ({ id: P.id, points })), [P.id], P.fixture ? 30_000 : 600_000);
   const line = past.data?.id === P.id ? [...past.data.points, ...(now && (now.from === "market" || !hasMarket(P.id)) && now.from !== "pools" ? [{ t: now.t, price: Number(now.price) }] : [])] : [];
   // every purchase of this product in the last 10 days, whichever plan made it
   const dots = (plans.data ?? []).filter((p) => p.instrument === P.id).flatMap((p) => p.buys)
-    .filter((b) => Number(b.at) > Date.now() / 1000 - 10 * DAY).sort((a, b) => Number(a.at - b.at))
+    .filter((b) => Number(b.at) > Date.now() / 1000 - (P.fixture ? SIM_WINDOW : 10 * DAY)).sort((a, b) => Number(a.at - b.at))
     .map((b) => ({ t: Number(b.at), price: Number(((b.spent - b.premium - b.fee) * S7) / b.received) }));
   const [form, setForm] = useState(false);
   const offers = useAsync(allOffers, [], 60_000);
@@ -134,7 +135,7 @@ export function AutoPlan() {
         await act(who, "set_policy", [await policyWithRecipient(who, D.auto_buy, undefined, ["create", "stop"], orders)], (m) => st("Allow plans on your account: " + m));
       // a wallet must hold both assets' trustlines, or a purchase could not be delivered
       if (w.actAs === "wallet" && w.address) {
-        const need = missingTrust(await accountStatus(w.address)).filter((a) => a.getCode() === P.id || a.getCode() === T?.id);
+        const need = missingTrust(await accountStatus(w.address), true).filter((a) => a.getCode() === P.id || a.getCode() === T?.id);
         if (need.length) await addTrustlines(w.address, w.sign, need, (m) => st(`Allow ${need.map((a) => a.getCode()).join(" and ")} on your account: ` + m));
       }
       return act(D.auto_buy, "create", [addr(who), sym(P.id), struct({
@@ -162,10 +163,11 @@ export function AutoPlan() {
           <p className="flex items-center text-sm text-mute"><Ingot color={P.tint} />{P.name} price now, per {P.unit}</p>
           <p className="display mt-1 text-4xl tabular-nums text-fg">{now ? `$${f7(now.price, P.priceDp)}` : ref.loading ? "…" : "\u2014"}</p>
           <p className="mt-1 text-sm text-mute">{!now ? (ref.loading ? "Loading…" : "No price right now")
+            : P.fixture ? "FIXTURE: a simulated price for demonstrations, not the price of gold"
             : now.from === "market" ? now.still || Date.now() / 1000 - now.t > 1800 ? `Last market price, from Reflector. The market looks closed (weekend or holiday), so it is not moving.` : "Real market price from Reflector"
               : now.from === "oracle" ? `Live, ${P.source}` : "The market is closed. This is the price in the pools."}</p>
         </div>
-        <ProductPicker />
+        <ProductPicker fixtures />
       </div>
       {line.length > 0 && dots.length > 0 && <section className="rounded-xl bg-panel p-5" aria-label="Price and purchases"><PlanChart product={P} prices={line} buys={dots} /></section>}
       {made && (
@@ -218,13 +220,13 @@ export function AutoPlan() {
             <Question label="Buy something else with that money?" note="optional">
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Buy something else with that money">
                 <Chip onClick={() => setThen("")} active={!T}>Keep dollars</Chip>
-                {PRODUCTS.filter((x) => x.id !== P.id).toReversed().map((x) => <Chip key={x.id} onClick={() => setThen(x.id)} active={T?.id === x.id}>{x.name}</Chip>)}
+                {REAL_PRODUCTS.filter((x) => x.id !== P.id).toReversed().map((x) => <Chip key={x.id} onClick={() => setThen(x.id)} active={T?.id === x.id}>{x.name}</Chip>)}
               </div>
               {T && <p className="mt-2 text-sm text-mute">The sale and this purchase happen in one transaction: both or neither. {T.blurb}</p>}
             </Question>
           )}
 
-          <Question label="Add a price floor?" note="optional">
+          {!P.fixture && <Question label="Add a price floor?" note="optional">
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Add a price floor">
               <Chip onClick={() => setGuard(false)} active={!guard}>No</Chip>
               <Chip onClick={() => setGuard(true)} active={guard}>Yes, buy one from a seller</Chip>
@@ -240,7 +242,7 @@ export function AutoPlan() {
               {guard ? <>A seller locks the full amount first; SIDERIQ does not guarantee it. On this testnet the seller is our demo bot. It counts once, about a week after each purchase{today && <>, and costs about ${f7(today.premium)} of the ${f7(amt!, 0)} today</>}. A lower floor costs less.</>
                 : `If the price falls, your ${P.noun} is worth less and the loss is yours.`}
             </p>
-          </Question>
+          </Question>}
         </div>
 
         <Advanced title="Details & settings">

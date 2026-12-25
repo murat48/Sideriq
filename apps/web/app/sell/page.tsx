@@ -14,7 +14,7 @@ import { useAct } from "@/lib/act";
 import { useEvmWallet } from "@/lib/evm";
 import { DEFAULT_WITHDRAW_LIMITS, evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
-import { PRODUCTS, ProductPicker, productById, useProduct } from "@/lib/products";
+import { ProductPicker, REAL_PRODUCTS, productById, useProduct } from "@/lib/products";
 import { Chip, Line } from "@/components/Choices";
 
 type Dir = "falls" | "rises";
@@ -39,8 +39,8 @@ export default function Sell() {
   const { product: P } = useProduct();
   return (
     <>
-      <PageHeader title={`Sell ${P.noun}`} sub="Set your price now. You do not have to watch the market." />
-      <div className="mb-4 flex flex-wrap items-center gap-3"><ProductPicker /></div>
+      <PageHeader title={`Sell ${P.noun}`} sub={P.fixture ? P.blurb : "Set your price now. You do not have to watch the market."} />
+      <div className="mb-4 flex flex-wrap items-center gap-3"><ProductPicker fixtures /></div>
       <SellOrders />
     </>
   );
@@ -261,7 +261,7 @@ function SellOrders() {
                 <div className="mb-2 text-base font-semibold text-fg">What should happen with the money?</div>
                 <div className="flex flex-wrap gap-2">
                   <Chip onClick={() => setInto("")} active={!T}>Keep test dollars</Chip>
-                  {PRODUCTS.filter((x) => x.id !== P.id).map((x) => (
+                  {REAL_PRODUCTS.filter((x) => x.id !== P.id).map((x) => (
                     <Chip key={x.id} onClick={() => setInto(x.id)} active={T?.id === x.id}>Buy {x.noun}</Chip>
                   ))}
                 </div>

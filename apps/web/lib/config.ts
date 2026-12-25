@@ -20,6 +20,7 @@ export const TOKENS: Record<string, { symbol: string; decimals: number; label: s
   [D.tgold]: { symbol: "TGOLD", decimals: 7, label: "Test gold token, 1 unit = 1 oz reference (no backing)" },
   ...(D.tsilver ? { [D.tsilver]: { symbol: "TSILVER", decimals: 7, label: "Test silver token, 1 unit = 1 oz reference (no backing)" } } : {}),
   ...(D.tbond ? { [D.tbond]: { symbol: "TBOND", decimals: 7, label: "Test token that follows the price of USTRY, a US Treasury token (not a bond, pays nothing)" } } : {}),
+  ...(D.tgoldsim ? { [D.tgoldsim]: { symbol: "TGOLDSIM", decimals: 7, label: "FIXTURE: demo gold with a simulated price, not market data" } } : {}),
   ...(D.teur ? { [D.teur]: { symbol: "TEUR", decimals: 7, label: "Test euro money-market fund stand-in, 1 unit = 1 EUR reference (not a fund share)" } } : {}),
 };
 

@@ -16,7 +16,7 @@ export default function Trade() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
-  const { product: P } = useProduct();
+  const { product: P } = useProduct(true);
   // The TEST AMM is a single TESTUSD/TGOLD pool; Soroswap and Aquarius serve every product.
   const venues = VENUES.filter((v) => P.id === "TGOLD" || v.key !== "test_amm");
   const [side, setSide] = useState<"Buy" | "Sell" | "StopLoss">("Buy");

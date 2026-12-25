@@ -85,9 +85,28 @@ const ALL: Product[] = [
     glow: "#7fd8b8",
     blurb: "1 TBOND follows the price of USTRY, a US Treasury token on Stellar (test token, not a bond, pays no interest).",
   },
+  {
+    // scripts/add-demo-gold.sh; the price is computed by scripts/ts/sim-price.ts
+    id: "TGOLDSIM",
+    token: D.tgoldsim,
+    asset: D.tgoldsim_asset,
+    name: "Demo gold",
+    noun: "demo gold",
+    unit: "oz",
+    qtyDp: 4,
+    priceDp: 2,
+    fixture: true,
+    source: "FIXTURE: simulated price",
+    tint: "#9a5b3c",
+    glow: "#e0a184",
+    blurb: "Its price is simulated and moves about 8% up and down every 10 minutes, to show a whole plan quickly. Not market data. The contracts are the same.",
+  },
 ];
 
+/** Everything deployed, the FIXTURE product included. */
 export const PRODUCTS = ALL.filter((p) => !!p.token && !!p.asset);
+/** Products with real market prices. */
+export const REAL_PRODUCTS = PRODUCTS.filter((p) => !p.fixture);
 export const productById = (id: string) => PRODUCTS.find((p) => p.id === id);
 export const productByToken = (token: string) => PRODUCTS.find((p) => p.token === token);
 
@@ -109,10 +128,11 @@ export function ProductProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={{ product: productById(id) ?? PRODUCTS[0], setProduct }}>{children}</Ctx.Provider>;
 }
 
-export function useProduct() {
+/** `real`: pages that have nothing for the FIXTURE product show the first real one instead. */
+export function useProduct(real = false) {
   const c = useContext(Ctx);
   if (!c) throw new Error("useProduct outside ProductProvider");
-  return c;
+  return real && c.product.fixture ? { ...c, product: REAL_PRODUCTS[0] } : c;
 }
 
 /** A small cast bar in the product's metal colour. */
@@ -124,13 +144,14 @@ export function Ingot({ color, className = "mr-2 h-2.5 w-4" }: { color: string; 
   );
 }
 
-/** Segmented product picker. */
-export function ProductPicker({ className = "" }: { className?: string }) {
-  const { product, setProduct } = useProduct();
+/** Segmented product picker. `fixtures` adds the product with a simulated price. */
+export function ProductPicker({ className = "", fixtures = false }: { className?: string; fixtures?: boolean }) {
+  const { product, setProduct } = useProduct(!fixtures);
+  const shown = fixtures ? PRODUCTS : REAL_PRODUCTS;
   if (PRODUCTS.length < 2) return null;
   return (
     <div className={`inline-flex flex-wrap gap-1 rounded-lg bg-well p-1 ${className}`} role="radiogroup" aria-label="Product">
-      {PRODUCTS.map((p) => (
+      {shown.map((p) => (
         <button
           key={p.id}
           role="radio"
@@ -157,7 +178,7 @@ export function ProductPicker({ className = "" }: { className?: string }) {
 export function FixtureBadge() {
   return (
     <span
-      title="Test price set by the SIDERIQ deployer, not market data."
+      title="Simulated price for testing, set by a SIDERIQ key. Not market data."
       className="ml-1 inline-block rounded border border-warn/50 px-1 align-middle text-[10px] font-medium leading-4 tracking-wide text-warn"
     >
       FIXTURE PRICE

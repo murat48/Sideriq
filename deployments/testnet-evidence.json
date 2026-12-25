@@ -631,5 +631,24 @@
       "0.2983",
       "0.2983"
     ]
+  },
+  {
+    "at": "2026-12-25T21:21:06.041Z",
+    "key": "daily_plan",
+    "summary": "Plan #7: 50 TESTUSD of TGOLD every 24 hours for 7 days, no price floor, sold at +5% and turned into TBOND. Started once by the user; the order bot makes the purchases",
+    "plan": "7",
+    "create_tx": "4a0c37eb28f8e398bff8d5b7ea0baa9f9a21f29d9f44aae03a205b569796f791"
+  },
+  {
+    "at": "2026-12-25T21:30:54.185Z",
+    "key": "plan_then_buy_sim",
+    "summary": "Plan #8: with one signature by the user, the bot bought 0.0145 TGOLDSIM, then sold it at the target and bought 48.7371 TBOND with the money in one transaction. The price of TGOLDSIM is simulated (FIXTURE); the target was +5%",
+    "plan": "8",
+    "create_tx": "f32c7cb362b2cf96436d6170f4e002d2f00e9e5ab36c25e50763884af44b921a",
+    "switch_order": "7",
+    "spent": "50.0000",
+    "sold_for": "53.2640",
+    "fee": "0.1065",
+    "received": "48.7371"
   }
 ]

@@ -10,7 +10,7 @@ import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
 import { EvmWithdraw } from "@/components/EvmWithdraw";
-import { Ingot, PRODUCTS } from "@/lib/products";
+import { FixtureBadge, Ingot, PRODUCTS } from "@/lib/products";
 
 /** One thing that is running or waiting: what it does, when, and the button that ends it. */
 function Row({ title, sub, action, children }: { title: ReactNode; sub: ReactNode; action?: ReactNode; children?: ReactNode }) {
@@ -117,8 +117,8 @@ export default function Portfolio() {
     const px = d?.px[p.id];
     return { p, qty, waiting, worth: px ? (qty * px) / 10_000_000n : null };
   }).filter((x) => x.qty > 0n);
-  const unpriced = held.filter((x) => x.worth === null).map((x) => x.p.name.toLowerCase());
-  const total = held.reduce((a, x) => a + (x.worth ?? 0n), (d?.usd ?? 0n) + usdWaiting);
+  const unpriced = held.filter((x) => x.worth === null && !x.p.fixture).map((x) => x.p.name.toLowerCase());
+  const total = held.reduce((a, x) => a + (x.p.fixture ? 0n : (x.worth ?? 0n)), (d?.usd ?? 0n) + usdWaiting);
 
   const moveRow = (o: NonNullable<typeof d>["switches"][number]) => (
     <Row
@@ -176,10 +176,11 @@ export default function Portfolio() {
             <>
               <div className="display text-4xl tabular-nums text-fg">${f7(total)}</div>
               {unpriced.length > 0 && <p className="mt-1 text-sm text-warn">Without your {unpriced.join(" and ")}: no live price right now.</p>}
+              {held.some((x) => x.p.fixture) && <p className="mt-1 text-sm text-mute">Demo gold is not counted: its price is simulated.</p>}
               <ul className="mt-4 divide-y divide-line border-t border-line">
                 {held.map(({ p, qty, waiting, worth }) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 py-3">
-                    <span className="flex items-center font-medium text-fg"><Ingot color={p.tint} />{p.name}</span>
+                    <span className="flex items-center font-medium text-fg"><Ingot color={p.tint} />{p.name}{p.fixture && <>&nbsp;<FixtureBadge /></>}</span>
                     <span className="text-right tabular-nums">
                       <span className="block font-medium text-fg">{worth === null ? "no live price" : `$${f7(worth)}`}</span>
                       <span className="block text-sm text-mute">{f7(qty, p.qtyDp)} {p.id}</span>

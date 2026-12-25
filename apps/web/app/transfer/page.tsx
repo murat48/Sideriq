@@ -59,7 +59,7 @@ export default function Transfer() {
   const [spend, setSpend] = useState("");
   // "spot": just buy gold now; "protected": gold + protection until a set date
   const [limit, setLimit] = useState("");
-  const { product: P } = useProduct();
+  const { product: P } = useProduct(true);
   // max price defaults to 3% above the product's reference price; reset when the product changes
   const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 60_000);
   const [limitFor, setLimitFor] = useState("");

@@ -57,7 +57,7 @@ const log = (m: string) => {
   console.log(`[orders ${new Date().toISOString().slice(11, 19)}] ${m}`);
 };
 const k = new Keeper(cliKeypair(process.env.ORDER_BOT ?? "sideriq-orders"), () => {});
-const venuesFor = (instrument: string) => ["soroswap_adapter", "aquarius_adapter", ...(instrument === "TGOLD" ? ["test_amm"] : [])].filter((v) => d[v]);
+const venuesFor = (instrument: string) => ["soroswap_adapter", ...(instrument === "TGOLDSIM" ? [] : ["aquarius_adapter"]), ...(instrument === "TGOLD" ? ["test_amm"] : [])].filter((v) => d[v]);
 const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const reason = (m: string, kind: string) => {
   const code = m.match(/Error\(Contract, #(\d+)\)/)?.[1];

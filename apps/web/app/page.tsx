@@ -9,7 +9,7 @@ import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWall
 import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd } from "@/lib/onboard";
 import { spotPrice } from "@/lib/protocol";
 import { useWallet } from "@/lib/wallet";
-import { FixtureBadge, Ingot, PRODUCTS, useProduct } from "@/lib/products";
+import { FixtureBadge, Ingot, REAL_PRODUCTS, useProduct } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
 type Path = "stellar" | "ethereum";
@@ -19,7 +19,7 @@ const PATH_KEY = "sideriq.start.path";
 type StepDef = { title: string; text: string; done: boolean; action?: ReactNode };
 
 export default function Home() {
-  const prices = useAsync(() => Promise.all(PRODUCTS.map(async (p) => ({ p, d: await spotPrice(p.id).catch(() => null) }))), [], 60_000);
+  const prices = useAsync(() => Promise.all(REAL_PRODUCTS.map(async (p) => ({ p, d: await spotPrice(p.id).catch(() => null) }))), [], 60_000);
   const w = useWallet();
   const ev = useEvmWallet();
   const [path, setPathState] = useState<Path | null>(null);
@@ -35,7 +35,7 @@ export default function Home() {
     localStorage.setItem(PATH_KEY, p);
   }
 
-  const { product: P, setProduct } = useProduct();
+  const { product: P, setProduct } = useProduct(true);
 
   return (
     <div className="space-y-14 sm:space-y-20">
@@ -59,7 +59,7 @@ export default function Home() {
         </div>
 
         <ul className="min-w-0 space-y-3" aria-label="Live prices">
-          {(prices.data ?? PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
+          {(prices.data ?? REAL_PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
             <li key={p.id}>
               <Link
                 href="/protected"

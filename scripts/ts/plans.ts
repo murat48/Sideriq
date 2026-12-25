@@ -54,7 +54,7 @@ export const termsVal = (t: PlanTerms) => struct({
 /** What the test scripts need to run the bot's rounds themselves. */
 export const testCtx = (k: Keeper): Ctx => ({
   k, log: (m) => console.log("  " + m), maxFee: 30,
-  venuesFor: (instrument) => ["soroswap_adapter", "aquarius_adapter", ...(instrument === "TGOLD" ? ["test_amm"] : [])].filter((v) => d[v]),
+  venuesFor: (instrument) => ["soroswap_adapter", ...(instrument === "TGOLDSIM" ? [] : ["aquarius_adapter"]), ...(instrument === "TGOLD" ? ["test_amm"] : [])].filter((v) => d[v]),
   send: async (s) => {
     const a = rpc.assembleTransaction(s.tx, s.s as rpc.Api.SimulateTransactionSuccessResponse).build();
     a.sign(k.kp);

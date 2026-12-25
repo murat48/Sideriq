@@ -30,6 +30,8 @@ function run(name, cmd, args, { essential }) {
             ? `\n[demo] order bot stopped (exit ${code}). Auto-buy plans, switch orders, stop-loss and limit orders, and the results of expired options, wait until it runs again (npm run orders; needs the sideriq-orders identity, see docs/DEMO_RUNBOOK.md).\n`
           : name === "pool keeper"
             ? `\n[demo] pool keeper stopped (exit ${code}). When the market moves away from the test pools, purchases are refused until it runs again (npm run pools; needs the sideriq-pools identity, see scripts/deploy-auto-buy.sh).\n`
+          : name === "demo gold"
+            ? `\n[demo] the simulated price stopped (exit ${code}). Demo gold cannot be traded until it runs again (npm run sim; needs the sideriq-sim identity, see scripts/add-demo-gold.sh). Real products are not affected.\n`
           : `\n[demo] ${name} stopped (exit ${code}). Gold, silver and bond prices go stale after 15 minutes, and trading and guarantees wait, until it runs again (npm run relay).\n`,
       );
     }
@@ -50,6 +52,8 @@ run("price relay", process.execPath, ["--experimental-strip-types", "scripts/ts/
 run("quote bot", process.execPath, ["--experimental-strip-types", "scripts/ts/quote-bot.ts"], { essential: false });
 // Stop-loss and limit orders created on Stellar: executed when their price is reached.
 run("order bot", process.execPath, ["--experimental-strip-types", "scripts/ts/order-bot.ts"], { essential: false });
+// "Demo gold": a FIXTURE product with a simulated price, to show a whole plan in minutes.
+run("demo gold", process.execPath, ["--experimental-strip-types", "scripts/ts/sim-price.ts"], { essential: false });
 run("pool keeper", process.execPath, ["--experimental-strip-types", "scripts/ts/rebalance-pool.ts"], { essential: false });
 // Contract lifetimes: checked now and every 6 hours (after a failure, again in 15 minutes).
 let ttlTimer;

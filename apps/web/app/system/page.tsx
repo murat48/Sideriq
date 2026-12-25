@@ -133,6 +133,7 @@ export default function SystemPage() {
                 ["TSILVER (SAC)", D.tsilver],
                 ["TEUR (SAC)", D.teur],
                 ["TBOND (SAC)", D.tbond],
+                ["TGOLDSIM (SAC, FIXTURE)", D.tgoldsim],
                 ["EVM account factory", D.evm_account_factory],
               ] as const
             ).filter(([, v]) => !!v).map(([k, v]) => (

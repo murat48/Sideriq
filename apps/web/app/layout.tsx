@@ -27,13 +27,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <WalletProvider>
           <ProductProvider>
           <div className="bg-well px-4 py-1.5 text-center text-xs text-mute">
-            Testnet demo: TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value. Not a financial product.
+            Testnet demo: TESTUSD, TGOLD, TSILVER, TEUR, TBOND and TGOLDSIM are test tokens with no value. Not a financial product.
           </div>
           <Nav />
           <EvmWalletDialog />
           <main className="mx-auto max-w-6xl px-4 py-9 sm:px-6 sm:py-12">{children}</main>
           <footer className="mx-auto max-w-6xl px-4 pb-10 text-xs leading-5 text-mute sm:px-6">
-            SIDERIQ is unaudited hackathon software on Stellar testnet. Prices are real market prices from Reflector and gold-api.com; the gold, silver and bond prices reach the testnet contracts through a relay run by SIDERIQ. ML-DSA-65
+            SIDERIQ is unaudited hackathon software on Stellar testnet. Prices are real market prices from Reflector and gold-api.com, except demo gold, whose price is simulated; the gold, silver and bond prices reach the testnet contracts through a relay run by SIDERIQ. ML-DSA-65
             protects smart-account authorization only; it does not make the whole system post-quantum secure. See docs/LIMITATIONS.md.
           </footer>
           </ProductProvider>

@@ -17,7 +17,7 @@ export default function Options() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
-  const { product: P } = useProduct();
+  const { product: P } = useProduct(true);
   const offers = useAsync(allOffers, [], 20_000);
   const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 30_000);
   const cfg = useAsync(marketConfig, []);
