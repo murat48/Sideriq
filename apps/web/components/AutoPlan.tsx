@@ -40,7 +40,7 @@ export function AutoPlan() {
   const [daily, setDaily] = useState("50");
   const [level, setLevel] = useState(0);
   const [rise, setRise] = useState(500);
-  const [thenId, setThen] = useState("TBOND"); // "" keeps the dollars
+  const [thenId, setThen] = useState(""); // "" keeps the dollars
   const T = rise && D.auto_switch && thenId !== P.id ? productById(thenId) : undefined;
   const [days, setDays] = useState("7");
   const [every, setEvery] = useState(DAY);
@@ -196,10 +196,10 @@ export function AutoPlan() {
           </Question>
 
           {rise > 0 && D.auto_switch && (
-            <Question label="Then buy" note="with the money of the sale">
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Then buy">
+            <Question label="Buy something else with that money?" note="optional">
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Buy something else with that money">
+                <Chip onClick={() => setThen("")} active={!T}>Keep dollars</Chip>
                 {PRODUCTS.filter((x) => x.id !== P.id).toReversed().map((x) => <Chip key={x.id} onClick={() => setThen(x.id)} active={T?.id === x.id}>{x.name}</Chip>)}
-                <Chip onClick={() => setThen("")} active={!T}>Nothing, keep dollars</Chip>
               </div>
               {T && <p className="mt-2 text-sm text-mute">The sale and this purchase happen in one transaction: both or neither. {T.blurb}</p>}
             </Question>
