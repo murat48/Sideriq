@@ -31,8 +31,11 @@ function Figure({ label, value, note, tone = "text-fg" }: { label: string; value
   );
 }
 
-/** One auto-buy plan: what was paid, what it is worth now, when it buys next, and the button that ends it. */
-export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNow[] }; onChange: () => void }) {
+/**
+ * One auto-buy plan: what was paid, what it is worth now, when it buys next, and the button that ends it.
+ * `compact` is the row used in lists: the same facts in two lines, the rest under "Details".
+ */
+export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & { buys: PlanBuyNow[] }; onChange: () => void; compact?: boolean }) {
   const act = useAct();
   const tx = useTx();
   const P = productById(p.instrument);
@@ -66,12 +69,63 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
     : late < 120 ? "Buying now. This takes about half a minute."
       : "Waiting for a live market price and a guarantee that fits. It buys as soon as both are there.";
 
+  const title = `$${f7(p.terms.daily, 0)} of ${P?.noun ?? p.instrument} ${p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}`;
+  const costs = p.buys.length > 0 && (
+    <p className="mt-3 text-sm tabular-nums text-mute">
+      {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
+      You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.
+      {open && px?.chain && apart(px) && <> The testnet contracts use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
+    </p>
+  );
+  const purchases = (
+    <ul className="mt-2 divide-y divide-line">
+      {p.buys.toReversed().map((b) => (
+        <li key={String(b.position)} className="py-2 tabular-nums">
+          <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
+          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
+          <span className="block text-mute">
+            Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && p.terms.take_profit_bps > 0 && <>, to be sold at +{p.terms.take_profit_bps / 100}%</>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (compact)
+    return (
+      <section className="py-4" aria-label={`Plan ${p.id}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="font-medium tabular-nums text-fg">Buys {title}</h3>
+            <p className="mt-0.5 text-sm tabular-nums text-mute">
+              {p.runs_done} of {p.terms.runs} done{active ? <> · {next}</> : p.status[0] === "Done" ? " · finished" : " · stopped, the rest was returned"}
+            </p>
+            {p.buys.length > 0 && (
+              <p className="mt-0.5 text-sm tabular-nums text-mute">
+                Paid ${f7(paid)}{value === null ? " · no price right now" : <> · worth ${f7(value)} now{g && <> · <span className={g.up ? "text-ok" : "text-fg"}>{g.usd}</span></>}</>}
+              </p>
+            )}
+          </div>
+          {active && <Button kind="ghost" onClick={stop} disabled={tx.busy}>{tx.busy ? "Stopping…" : "Stop"}</Button>}
+        </div>
+        {(p.buys.length > 0 || active) && (
+          <details className="mt-1 text-sm">
+            <summary className="cursor-pointer font-medium text-accent">Details</summary>
+            {active && <p className="mt-2 tabular-nums text-mute">${f7(p.remaining)} is still in the plan. Stop returns it to you.</p>}
+            {costs}
+            {p.buys.length > 0 && purchases}
+          </details>
+        )}
+        <TxStatus s={tx} />
+      </section>
+    );
+
   return (
     <section className="rounded-xl bg-panel p-5" aria-label={`Plan ${p.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold tabular-nums text-fg">
-            ${f7(p.terms.daily, 0)} of {P?.noun ?? p.instrument} {p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}
+            {title}
           </h3>
           <p className="mt-0.5 text-sm text-mute">{active ? next : p.status[0] === "Done" ? (p.terms.runs === 1 ? `Bought ${p.buys[0] ? time(p.buys[0].at) : ""}` : "All purchases are made") : "Stopped, the rest of the deposit was returned"}</p>
         </div>
@@ -84,13 +138,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
           <Figure label="Profit or loss" value={g?.usd ?? "\u2014"} tone={g?.up ? "text-ok" : "text-fg"} note={g?.pct} />
         </dl>
       )}
-      {p.buys.length > 0 && (
-        <p className="mt-3 text-sm tabular-nums text-mute">
-          {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
-          You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.
-          {open && px?.chain && apart(px) && <> The testnet contracts use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
-        </p>
-      )}
+      {costs}
       {p.terms.runs > 1 && <div className="mt-5 flex gap-1" aria-hidden>
         {Array.from({ length: p.terms.runs }, (_, i) => <div key={i} className={`h-2 flex-1 rounded-full ${i < p.runs_done ? "bg-accent" : "bg-line"}`} />)}
       </div>}
@@ -101,17 +149,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
       {p.buys.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer font-medium text-accent">Each purchase and its guarantee</summary>
-          <ul className="mt-2 divide-y divide-line">
-            {p.buys.toReversed().map((b) => (
-              <li key={String(b.position)} className="py-2 tabular-nums">
-                <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
-                <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
-                <span className="block text-mute">
-                  Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && p.terms.take_profit_bps > 0 && <>, to be sold at +{p.terms.take_profit_bps / 100}%</>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {purchases}
         </details>
       )}
       <TxStatus s={tx} />

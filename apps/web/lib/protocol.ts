@@ -1,6 +1,6 @@
 "use client";
 import { D } from "./config";
-import { addr, i128, read, sym, tryRead, u32, u64 } from "./stellar";
+import { addr, enumVal, i128, read, readRecords, readStored, sym, tryRead, u32, u64 } from "./stellar";
 import type { PayoffNative } from "./format";
 
 export interface PriceData {
@@ -147,8 +147,7 @@ export async function allOffers(): Promise<Offer[]> {
 
 export async function allPositions(): Promise<Position[]> {
   const { positions } = await marketCounts();
-  const ids = Array.from({ length: Number(positions) }, (_, i) => BigInt(i + 1));
-  return Promise.all(ids.map((id) => read<Position>(D.options_market, "position", [u64(id)])));
+  return readRecords<Position>(D.options_market, "Position", Number(positions), "position");
 }
 
 export const quoteFill = (offerId: bigint, qty: bigint) => read<[bigint, bigint]>(D.options_market, "quote_fill", [u64(offerId), i128(qty)]);
@@ -160,11 +159,15 @@ export const credit = (who: string) => read<bigint>(D.options_market, "credit", 
 
 export async function allOrders(): Promise<(Order & { result: ExecResult | null })[]> {
   const n = Number(await read<bigint>(D.order_engine, "order_count"));
-  const ids = Array.from({ length: n }, (_, i) => BigInt(i + 1));
+  const ids = Array.from({ length: n }, (_, i) => i + 1);
+  const [orders, results] = await Promise.all([
+    readRecords<Order>(D.order_engine, "Order", n, "order"),
+    readStored<ExecResult>(D.order_engine, ids.map((id) => enumVal("Result", u64(id)))),
+  ]);
   return Promise.all(
-    ids.map(async (id) => ({
-      ...(await read<Order>(D.order_engine, "order", [u64(id)])),
-      result: await tryRead<ExecResult>(D.order_engine, "order_result", [u64(id)]),
+    orders.map(async (o, i) => ({
+      ...o,
+      result: results[i] ?? (o.status[0] === "Executed" ? await tryRead<ExecResult>(D.order_engine, "order_result", [u64(ids[i])]) : null),
     })),
   );
 }
@@ -206,7 +209,7 @@ async function outcomeOf(b: PlanBuy): Promise<PlanBuyNow> {
 export async function plansOf(owner: string): Promise<(Plan & { buys: PlanBuyNow[] })[]> {
   const all = (await Promise.all([D.auto_buy_v1, D.auto_buy].filter(Boolean).map(async (contract) => {
     const n = Number(await read<bigint>(contract, "plan_count"));
-    return Promise.all(Array.from({ length: n }, async (_, i) => ({ ...(await read<Plan>(contract, "plan", [u64(i + 1)])), contract })));
+    return (await readRecords<Plan>(contract, "Plan", n, "plan")).map((p) => ({ ...p, contract }));
   }))).flat();
   return Promise.all(
     all.filter((p) => p.owner === owner).reverse().map(async (p) => {
@@ -235,7 +238,7 @@ export interface SwitchOrder {
 export async function switchesOf(owner: string): Promise<SwitchOrder[]> {
   const all = (await Promise.all([D.auto_switch_v1, D.auto_switch].filter(Boolean).map(async (contract) => {
     const n = Number(await read<bigint>(contract, "order_count"));
-    return Promise.all(Array.from({ length: n }, async (_, i) => ({ ...(await read<SwitchOrder>(contract, "order", [u64(i + 1)])), contract })));
+    return (await readRecords<SwitchOrder>(contract, "Order", n, "order")).map((o) => ({ ...o, contract }));
   }))).flat();
   return all.filter((o) => o.owner === owner).reverse();
 }

@@ -57,6 +57,28 @@ export async function read<T = unknown>(contract: string, method: string, args: 
   return (rv ? scValToNative(rv) : undefined) as T;
 }
 
+/**
+ * Stored records read straight from the ledger, up to 200 per request, instead of one simulation each.
+ * A record the RPC does not return (missing or archived) comes back as null.
+ */
+export async function readStored<T>(contract: string, keys: xdr.ScVal[]): Promise<(T | null)[]> {
+  const wanted = keys.map((key) =>
+    xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: Address.fromString(contract).toScAddress(), key, durability: xdr.ContractDataDurability.persistent })),
+  );
+  const chunks = Array.from({ length: Math.ceil(wanted.length / 200) }, (_, i) => wanted.slice(i * 200, i * 200 + 200));
+  const found = new Map<string, T>();
+  for (const r of await Promise.all(chunks.map((x) => server.getLedgerEntries(...x))))
+    for (const e of r.entries) if (e.val.type === "contractData") found.set(e.key.toXDR("base64"), scValToNative(e.val.contractData.val) as T);
+  return wanted.map((k) => found.get(k.toXDR("base64")) ?? null);
+}
+
+/** Records 1..n kept under `Key::<variant>(u64)`; any the ledger read misses go through the contract's own getter. */
+export async function readRecords<T>(contract: string, variant: string, n: number, getter: string): Promise<T[]> {
+  const ids = Array.from({ length: n }, (_, i) => i + 1);
+  const got = await readStored<T>(contract, ids.map((id) => enumVal(variant, u64(id))));
+  return Promise.all(got.map((v, i) => v ?? read<T>(contract, getter, [u64(ids[i])])));
+}
+
 export async function tryRead<T>(contract: string, method: string, args: xdr.ScVal[] = []): Promise<T | null> {
   try {
     return await read<T>(contract, method, args);

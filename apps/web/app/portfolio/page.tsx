@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
+import type { ReactNode } from "react";
+import { Addr, Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
 import { PlanCard } from "@/components/PlanCard";
@@ -10,6 +11,27 @@ import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
 import { EvmWithdraw } from "@/components/EvmWithdraw";
 import { Ingot, PRODUCTS } from "@/lib/products";
+
+/** One thing that is running or waiting: what it does, when, and the button that ends it. */
+function Row({ title, sub, action, children }: { title: ReactNode; sub: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="font-medium tabular-nums text-fg">{title}</div>
+          <div className="mt-0.5 text-sm tabular-nums text-mute">{sub}</div>
+        </div>
+        {action}
+      </div>
+      {children && (
+        <details className="mt-1 text-sm">
+          <summary className="cursor-pointer font-medium text-accent">Details</summary>
+          <div className="divide-y divide-line">{children}</div>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export default function Portfolio() {
   const w = useWallet();
@@ -62,15 +84,71 @@ export default function Portfolio() {
     );
   const d = data.data;
   const nowS = Math.floor(Date.now() / 1000);
-  // running plans first, then every plan that bought something, newest first
-  const plans = (d?.plans ?? []).filter((p) => p.status[0] === "Active" || p.buys.length > 0).sort((a, b) => Number(b.status[0] === "Active") - Number(a.status[0] === "Active"));
-  const card = (p: (typeof plans)[number]) => <PlanCard key={`${p.contract}${p.id}`} plan={p} onChange={() => data.refresh()} />;
+  const running = (d?.plans ?? []).filter((p) => p.status[0] === "Active");
+  const ended = (d?.plans ?? []).filter((p) => p.status[0] !== "Active" && p.buys.length > 0);
   const bought = d?.mine.filter((p) => p.owner === who) ?? [];
-  const held = PRODUCTS.filter((p) => (d?.bal[p.id] ?? 0n) > 0n);
+  const isReady = (p: Position) => p.status[0] === "Open" && !!d?.settleAfter[String(p.id)] && nowS >= Number(d.settleAfter[String(p.id)]);
+  const ready = bought.filter(isReady);
+  const guarded = bought.filter((p) => p.status[0] === "Open" && !isReady(p)).sort((a, b) => Number(a.expiry - b.expiry));
+  const past = bought.filter((p) => p.status[0] !== "Open");
+  // a plan's take-profit orders are one row together; orders the user placed get a row each
+  const fromPlans = new Set((d?.plans ?? []).flatMap((p) => p.buys.map((b) => String(b.order))));
+  const planSales = d?.waiting.filter((o) => fromPlans.has(String(o.id))) ?? [];
+  const ownOrders = d?.waiting.filter((o) => !fromPlans.has(String(o.id))) ?? [];
+  const selling = (d?.mine ?? []).filter((p) => p.writer === who && p.status[0] === "Open");
+  const openOffers = d?.offers.filter((o) => o.status[0] === "Open") ?? [];
+  const locked = selling.reduce((a, p) => a + p.collateral, 0n) + openOffers.reduce((a, o) => a + o.collateral_total - o.collateral_assigned, 0n);
+  const nothing = running.length + (d?.waiting.length ?? 0) + (d?.switches.length ?? 0) + guarded.length + ready.length === 0 && locked === 0n;
+  const when = (t: bigint) => new Date(Number(t) * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+  // everything this account has: in the account, waiting in orders, and not yet spent by plans
+  const isSale = (o: { kind: readonly unknown[] }) => o.kind[0] === "StopLoss" || o.kind[0] === "Sell";
+  const inOrders = (id: string) =>
+    (d?.waiting ?? []).filter((o) => isSale(o) && o.instrument === id).reduce((a, o) => a + o.escrow_amount, 0n) +
+    (d?.switches ?? []).filter((o) => o.terms.from === id).reduce((a, o) => a + o.terms.amount, 0n);
+  const usdWaiting = running.reduce((a, p) => a + p.remaining, 0n) + (d?.waiting ?? []).filter((o) => !isSale(o)).reduce((a, o) => a + o.escrow_amount, 0n);
+  const held = PRODUCTS.map((p) => {
+    const waiting = inOrders(p.id);
+    const qty = (d?.bal[p.id] ?? 0n) + waiting;
+    const px = d?.px[p.id];
+    return { p, qty, waiting, worth: px ? (qty * px) / 10_000_000n : null };
+  }).filter((x) => x.qty > 0n);
+  const unpriced = held.filter((x) => x.worth === null).map((x) => x.p.name.toLowerCase());
+  const total = held.reduce((a, x) => a + (x.worth ?? 0n), (d?.usd ?? 0n) + usdWaiting);
+
+  const orderRow = (o: NonNullable<typeof d>["waiting"][number]) => {
+    const p = PRODUCTS.find((x) => x.id === o.instrument);
+    return (
+      <Row
+        key={`o${o.id}`}
+        title={isSale(o) ? `Sells ${f7(o.escrow_amount, p?.qtyDp ?? 4)} ${o.instrument} if it ${o.kind[0] === "Sell" ? "rises" : "falls"} to $${fpx(o.kind[2] as bigint)}` : `Buys ${o.instrument} with $${f7(o.escrow_amount)}`}
+        sub={`Waiting for the price · ends ${rel(o.deadline)}`}
+        action={<Button kind="ghost" onClick={() => cancelOrder(o.id)} disabled={tx.busy}>Cancel</Button>}
+      />
+    );
+  };
+  const guaranteeRow = (p: Position) => {
+    const pr = PRODUCTS.find((x) => x.id === p.instrument);
+    const st = p.status[0];
+    return (
+      <Row
+        key={`g${p.id}`}
+        title={`${f7(p.qty, pr?.qtyDp ?? 4)} ${p.instrument} at $${fpx(p.payoff[1])}${p.payoff[0] === "PutSpread" ? ` (covered down to $${fpx(p.payoff[2])})` : ""}`}
+        sub={
+          st === "Settled" ? `The price was $${fpx(p.settle_price)}. ${p.buyer_payout > 0n ? `Payment: $${f7(p.buyer_payout)}.` : "No payment was needed."}`
+            : st === "Voided" ? `No valid price that day. $${f7(p.buyer_payout)} refunded.`
+              : isReady(p) ? "The date has passed. This is settled and paid to you automatically; you can also do it now."
+                : nowS >= Number(p.expiry) ? "The date has passed. The result comes about 10 minutes later."
+                  : `Counts on ${when(p.expiry)} (${rel(p.expiry)})`
+        }
+        action={isReady(p) ? <Button onClick={() => collect(p.id)} disabled={tx.busy}>Get result</Button> : undefined}
+      />
+    );
+  };
 
   return (
     <>
-      <PageHeader title="My gold" sub={<>Account <span className="break-all font-mono text-sm text-accent">{who}</span>{w.actAs === "smart" && <> · <Badge tone="ok">protected with ML-DSA</Badge></>}{w.actAs === "evm" && <> · <Badge tone="ok">controlled by your Ethereum wallet</Badge></>}</>} />
+      <PageHeader title="My gold" sub={<span className="flex flex-wrap items-center gap-2">Account <Addr a={who} n={6} />{w.actAs === "smart" && <Badge tone="ok">protected with ML-DSA</Badge>}{w.actAs === "evm" && <Badge tone="ok">controlled by your Ethereum wallet</Badge>}</span>} />
       {d && d.cr > 0n && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slab p-5 text-paper sm:p-6">
           <div>
@@ -80,113 +158,85 @@ export default function Portfolio() {
           <Button onClick={() => collect()} disabled={tx.busy}>Get paid</Button>
         </div>
       )}
-      {plans.length > 0 && (
-        <div className="mb-4 grid gap-4 lg:grid-cols-2 lg:items-start">{plans.slice(0, 4).map(card)}</div>
-      )}
-      {plans.length > 4 && (
-        <details className="mb-4">
-          <summary className="cursor-pointer text-sm font-medium text-accent">{plans.length - 4} earlier plan{plans.length === 5 ? "" : "s"}</summary>
-          <div className="mt-3 grid gap-4 lg:grid-cols-2 lg:items-start">{plans.slice(4).map(card)}</div>
-        </details>
-      )}
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <Card title="You own">
+      <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
+        <Card title="What you have" className="lg:col-span-2">
           {!d ? <p className="text-sm text-mute">{data.error ?? "Loading…"}</p> : (
-            <ul className="divide-y divide-line">
-              {held.map((p) => {
-                const px = d.px[p.id];
-                const v = d.bal[p.id];
-                return (
+            <>
+              <div className="display text-4xl tabular-nums text-fg">${f7(total)}</div>
+              {unpriced.length > 0 && <p className="mt-1 text-sm text-warn">Without your {unpriced.join(" and ")}: no live price right now.</p>}
+              <ul className="mt-4 divide-y divide-line border-t border-line">
+                {held.map(({ p, qty, waiting, worth }) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 py-3">
                     <span className="flex items-center font-medium text-fg"><Ingot color={p.tint} />{p.name}</span>
-                    <span className="text-right">
-                      <span className="block font-medium tabular-nums text-fg">{f7(v, p.qtyDp)} {p.id}</span>
-                      <span className="block text-sm tabular-nums text-mute">{px ? `worth $${f7((v * px) / 10_000_000n)}` : "no live price"}</span>
+                    <span className="text-right tabular-nums">
+                      <span className="block font-medium text-fg">{worth === null ? "no live price" : `$${f7(worth)}`}</span>
+                      <span className="block text-sm text-mute">{f7(qty, p.qtyDp)} {p.id}</span>
+                      {waiting > 0n && <span className="block text-sm text-mute">{waiting === qty ? "all" : f7(waiting, p.qtyDp)} waiting in orders</span>}
                     </span>
                   </li>
-                );
-              })}
-              {d.switches.map((o) => {
-                const p = PRODUCTS.find((x) => x.id === o.terms.from);
-                return (
-                  <li key={`${o.contract}${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <span className="min-w-0">
-                      <span className="flex items-center font-medium tabular-nums text-fg">
-                        {p && <Ingot color={p.tint} />}
-                        {f7(o.terms.amount, p?.qtyDp ?? 4)} {o.terms.from}
-                      </span>
-                      <span className="block text-sm tabular-nums text-mute">
-                        Waiting to become {o.terms.to} if it {o.terms.above ? "rises" : "falls"} to ${fpx(o.terms.trigger)} · ends {rel(o.terms.deadline)}
-                      </span>
-                    </span>
-                    <Button kind="ghost" onClick={() => cancelSwitch(o.contract, o.id)} disabled={tx.busy}>Cancel</Button>
-                  </li>
-                );
-              })}
-              {d.waiting.map((o) => {
-                const p = PRODUCTS.find((x) => x.id === o.instrument);
-                const sells = o.kind[0] === "StopLoss" || o.kind[0] === "Sell";
-                return (
-                  <li key={`o${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <span className="min-w-0">
-                      <span className="flex items-center font-medium tabular-nums text-fg">
-                        {p && <Ingot color={p.tint} />}
-                        {f7(o.escrow_amount, sells ? (p?.qtyDp ?? 4) : 2)} {sells ? o.instrument : "TESTUSD"}
-                      </span>
-                      <span className="block text-sm tabular-nums text-mute">
-                        {sells ? `Waiting to be sold if it ${o.kind[0] === "Sell" ? "rises" : "falls"} to $${fpx(o.kind[2] as bigint)}` : `Waiting in a ${o.instrument} order`} · ends {rel(o.deadline)}
-                      </span>
-                    </span>
-                    <Button kind="ghost" onClick={() => cancelOrder(o.id)} disabled={tx.busy}>Cancel</Button>
-                  </li>
-                );
-              })}
-              <li className="flex items-center justify-between gap-3 py-3">
-                <span className="font-medium text-fg">Test dollars</span>
-                <span className="font-medium tabular-nums text-fg">{f7(d.usd)} TESTUSD</span>
-              </li>
-            </ul>
+                ))}
+                <li className="flex items-center justify-between gap-3 py-3">
+                  <span className="font-medium text-fg">Test dollars</span>
+                  <span className="text-right tabular-nums">
+                    <span className="block font-medium text-fg">${f7(d.usd + usdWaiting)}</span>
+                    {usdWaiting > 0n && <span className="block text-sm text-mute">${f7(usdWaiting)} of it in plans and orders</span>}
+                  </span>
+                </li>
+              </ul>
+            </>
           )}
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-            <Link href="/protected" className="text-accent hover:underline">Buy</Link>
-            <Link href="/sell" className="text-accent hover:underline">Sell</Link>
-          </div>
         </Card>
-        <Card title="Guaranteed prices">
-          {!d ? <p className="text-sm text-mute">Loading…</p> : bought.length === 0 ? <Empty>None yet. Every purchase on the Buy page comes with one.</Empty> : (
-            <ul className="divide-y divide-line">
-              {bought.map((p) => {
-                const pr = PRODUCTS.find((x) => x.id === p.instrument);
-                const st = p.status[0];
-                const sa = d.settleAfter[String(p.id)];
-                const ready = st === "Open" && !!sa && nowS >= Number(sa);
-                return (
-                  <li key={String(p.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <div className="font-medium tabular-nums text-fg">
-                        {f7(p.qty, pr?.qtyDp ?? 4)} {p.instrument} at ${fpx(p.payoff[1])}{p.payoff[0] === "PutSpread" ? ` (covered down to $${fpx(p.payoff[2])})` : ""}
-                      </div>
-                      <div className="mt-0.5 text-sm text-mute">
-                        {st === "Settled" ? `The price was $${fpx(p.settle_price)}. ${p.buyer_payout > 0n ? `Payment: $${f7(p.buyer_payout)}.` : "No payment was needed."}`
-                          : st === "Voided" ? `No valid price that day. $${f7(p.buyer_payout)} refunded.`
-                            : ready ? "The date has passed. This is settled and paid to you automatically; you can also do it now."
-                              : st === "Open" && nowS >= Number(p.expiry) ? "The date has passed. The result comes about 10 minutes later."
-                              : `Counts on ${ts(p.expiry)} (${rel(p.expiry)})`}
-                      </div>
-                    </div>
-                    {ready ? <Button onClick={() => collect(p.id)} disabled={tx.busy}>Get result</Button>
-                      : <Badge tone={st === "Settled" ? "ok" : st === "Voided" ? "warn" : "testnet"}>{st === "Open" ? "Active" : st === "Settled" ? "Finished" : "Refunded"}</Badge>}
-                  </li>
-                );
-              })}
-            </ul>
+        <Card title="Running now" className="lg:col-span-3">
+          {!d ? <p className="text-sm text-mute">{data.error ? "Could not be loaded." : "Loading…"}</p> : nothing ? (
+            <div className="text-sm text-mute">
+              <p>Nothing is running. No plan is buying and no order is waiting.</p>
+              <div className="mt-3 flex gap-5 font-semibold">
+                <Link href="/protected" className="text-accent hover:underline">Start a daily plan</Link>
+                <Link href="/sell" className="text-accent hover:underline">Set a selling price</Link>
+              </div>
+            </div>
+          ) : (
+            <div className="-my-4 divide-y divide-line">
+              {ready.map(guaranteeRow)}
+              {running.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}
+              {d.switches.map((o) => (
+                <Row
+                  key={`${o.contract}${o.id}`}
+                  title={`Turns ${f7(o.terms.amount, PRODUCTS.find((x) => x.id === o.terms.from)?.qtyDp ?? 4)} ${o.terms.from} into ${o.terms.to} if it ${o.terms.above ? "rises" : "falls"} to $${fpx(o.terms.trigger)}`}
+                  sub={`Waiting for the price · ends ${rel(o.terms.deadline)}`}
+                  action={<Button kind="ghost" onClick={() => cancelSwitch(o.contract, o.id)} disabled={tx.busy}>Cancel</Button>}
+                />
+              ))}
+              {ownOrders.map(orderRow)}
+              {planSales.length > 0 && (
+                <Row title={`${planSales.length} purchase${planSales.length === 1 ? "" : "s"} from your plans will be sold at your profit target`} sub="Waiting for the price">
+                  {planSales.map(orderRow)}
+                </Row>
+              )}
+              {guarded.length > 0 && (
+                <Row
+                  title={`${guarded.length} price guarantee${guarded.length === 1 ? "" : "s"} protect${guarded.length === 1 ? "s" : ""} your purchases`}
+                  sub={Number(guarded[0].expiry) > nowS ? `Next date: ${when(guarded[0].expiry)} (${rel(guarded[0].expiry)})` : "A result is on its way"}
+                >
+                  {guarded.map(guaranteeRow)}
+                </Row>
+              )}
+              {locked > 0n && <Row title={`$${f7(locked)} locked for guarantees you sell`} sub="Not counted in your total. Every offer is listed under History." />}
+            </div>
           )}
         </Card>
       </div>
       <TxStatus s={tx} />
-      {w.actAs !== "wallet" && <EvmWithdraw account={who} balances={d ? { ...d.bal, TESTUSD: d.usd } : null} onDone={() => data.refresh()} />}
+      {w.actAs !== "wallet" && (
+        <Advanced title="Withdraw to a Stellar wallet">
+          <EvmWithdraw account={who} balances={d ? { ...d.bal, TESTUSD: d.usd } : null} onDone={() => data.refresh()} />
+        </Advanced>
+      )}
 
-      <Advanced title="All positions and offers, in detail">
+      <Advanced title={`History${ended.length + past.length > 0 ? `: ${ended.length} finished plan${ended.length === 1 ? "" : "s"}, ${past.length} finished guarantee${past.length === 1 ? "" : "s"}` : ""}`}>
+      {ended.length > 0 && <Card title="Finished plans"><div className="-my-4 divide-y divide-line">{ended.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}</div></Card>}
+      {past.length > 0 && <Card title="Finished guarantees"><div className="-my-4 divide-y divide-line">{past.map(guaranteeRow)}</div></Card>}
+      <Advanced title="Technical tables: every position and offer">
       <Card title="Option positions">
         {!d ? <p className="text-sm text-mute">Loading…</p> : d.mine.length === 0 ? <Empty>No positions as buyer or writer.</Empty> : (
           <table>
@@ -246,6 +296,7 @@ export default function Portfolio() {
           </table>
         )}
       </Card>
+      </Advanced>
       </Advanced>
     </>
   );

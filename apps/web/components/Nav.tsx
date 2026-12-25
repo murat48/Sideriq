@@ -76,7 +76,7 @@ export function Nav() {
           })}
           <More path={path} />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ActAsPicker />
           <Wallets />
         </div>
