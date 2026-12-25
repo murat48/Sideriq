@@ -34,7 +34,8 @@ function shared<T>(ms: number, load: (id: string) => Promise<T>) {
     if (hit && Date.now() - hit.at < ms) return hit.value;
     const value = load(id);
     last.set(id, { at: Date.now(), value });
-    value.catch(() => last.delete(id));
+    // a failed read is not kept: the next one asks again
+    value.then((v) => v === null && last.delete(id), () => last.delete(id));
     return value;
   };
 }
@@ -48,9 +49,12 @@ async function market(id: string) {
   return kept && (m || Date.now() / 1000 - kept.t < 1800) ? kept : null;
 }
 
+/** The contracts' price; a busy public RPC is asked a second time before giving up. */
+const chainPrice = (id: string) => spotPrice(id).catch(() => new Promise((r) => setTimeout(r, 1_500)).then(() => spotPrice(id))).catch(() => null);
+
 /** The real market price where there is one; else the testnet oracle's, else the pools'. Null if nothing can be read. */
 export const priceNow = shared(20_000, async (id: string): Promise<PriceNow | null> => {
-  const [real, spot] = await Promise.all([market(id), spotPrice(id).catch(() => null)]);
+  const [real, spot] = await Promise.all([market(id), chainPrice(id)]);
   const chain = spot?.price ?? null;
   if (real) {
     const old = await Promise.all([1, 2].map((h) => marketAt(id, real.t - h * 3600).catch(() => null)));

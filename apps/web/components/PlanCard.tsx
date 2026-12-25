@@ -73,7 +73,9 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const title = `$${f7(p.terms.daily, 0)} of ${P?.noun ?? p.instrument} ${p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}`;
   const target = p.terms.take_profit_bps > 0 ? `+${p.terms.take_profit_bps / 100}%` : null;
   const T = p.terms.then_buy ? productById(p.terms.then_buy) : undefined;
-  const goal = target && (T ? `At ${target} it is sold and ${T.noun} bought with the money.` : `At ${target} it is sold.`);
+  const allSold = !active && p.buys.length > 0 && !open;
+  const got = sum((b) => b.bought); // of the second asset
+  const goal = target && allSold ? (T ? `Sold at ${target}, and ${T.noun} bought with the money, in one transaction.` : `Sold at ${target}.`) : target && (T ? `At ${target} it is sold and ${T.noun} bought with the money.` : `At ${target} it is sold.`);
   const costs = p.buys.length > 0 && (
     <p className="mt-3 text-sm tabular-nums text-mute">
       {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
@@ -110,7 +112,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
             {active && goal && <p className="mt-0.5 text-sm text-mute">{goal}</p>}
             {p.buys.length > 0 && (
               <p className="mt-0.5 text-sm tabular-nums text-mute">
-                Paid ${f7(paid)}{value === null ? " · no price right now" : <> · worth ${f7(value)} now{g && <> · <span className={g.up ? "text-ok" : "text-fg"}>{g.usd}</span></>}</>}
+                Paid ${f7(paid)}{value === null ? " · no price right now" : <> · {allSold ? "sold for" : "worth"} ${f7(value)}{allSold ? (T && got > 0n && <>, turned into {f7(got, T.qtyDp)} {T.id}</>) : " now"}{g && <> · <span className={g.up ? "text-ok" : "text-fg"}>{g.usd}</span></>}</>}
               </p>
             )}
           </div>
@@ -138,12 +140,12 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
           {goal && <p className="mt-0.5 text-sm text-fg">{goal}</p>}
           <p className="mt-0.5 text-sm text-mute">{active ? next : p.status[0] === "Done" ? (p.terms.runs === 1 ? `Bought ${p.buys[0] ? time(p.buys[0].at) : ""}` : "All purchases are made") : "Stopped, the rest of the deposit was returned"}</p>
         </div>
-        {active ? <Button kind="ghost" onClick={stop} disabled={tx.busy}>{tx.busy ? "Stopping…" : "Stop and get the rest back"}</Button> : <Badge tone={p.status[0] === "Done" ? "ok" : "mute"}>{p.status[0]}</Badge>}
+        {active ? <Button kind="ghost" onClick={stop} disabled={tx.busy}>{tx.busy ? "Stopping…" : "Stop and get the rest back"}</Button> : <Badge tone={p.status[0] === "Done" ? "ok" : "mute"}>{allSold ? "Sold" : p.status[0]}</Badge>}
       </div>
       {p.buys.length > 0 && (
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
           <Figure label="You paid" value={`$${f7(paid)}`} note={`${f7(total, P?.qtyDp ?? 4)} ${p.instrument}`} />
-          <Figure label="Worth now" value={value === null ? "\u2014" : `$${f7(value)}`} note={value === null ? "no price right now" : !open || !px ? undefined : px.from === "pools" ? "at the pool price" : px.from === "market" ? "at the market price" : undefined} />
+          <Figure label={allSold ? "Sold for" : "Worth now"} value={value === null ? "\u2014" : `$${f7(value)}`} note={allSold && T && got > 0n ? `turned into ${f7(got, T.qtyDp)} ${T.id}` : value === null ? "no price right now" : !open || !px ? undefined : px.from === "pools" ? "at the pool price" : px.from === "market" ? "at the market price" : undefined} />
           <Figure label="Profit or loss" value={g?.usd ?? "\u2014"} tone={g?.up ? "text-ok" : "text-fg"} note={g?.pct} />
         </dl>
       )}
