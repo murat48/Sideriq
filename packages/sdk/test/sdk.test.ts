@@ -130,7 +130,8 @@ test("auto-buy: worst case, offer choice and money split stay inside the signed 
   const u = 10_000_000n;
   const spot = 3570n * u;
   const t = planTerms({ instrument: "TGOLD", level: 0, daily: 50n * u, runs: 7 });
-  assert.equal(planFloor(t) / u, 47n); // what the screen promises for $50
+  assert.equal(planFloor(t), 469_633_663n); // $46.96 of every $50, after the 0.2% fee
+  assert.equal(planFloor(t, 0) / u, 47n);
   for (const id of Object.keys(PLAN_LEVELS)) {
     const f = [0, 1, 2].map((level) => planFloor(planTerms({ instrument: id, level, daily: 50n * u, runs: 1 })));
     assert.ok(f[0] > f[1] && f[1] > f[2] && f[2] > 40n * u);
@@ -156,9 +157,11 @@ test("auto-buy: worst case, offer choice and money split stay inside the signed 
     const out = (daily * u) / (3400n * u + i * u);
     const premium = i * 2_000_000n;
     const s = planSplit({ daily, max_premium_bps: 200 }, out, premium);
-    const cap = (daily * 200n) / 10_000n;
+    const cap = (daily * 200n) / 10_000n, fee = (daily * 20n) / 10_000n;
     if (s === null) { assert.ok(out * premium > cap * u * 98n / 100n); continue; }
     const pays = ((out * s) / daily * premium + u - 1n) / u;
-    assert.ok(s >= daily - cap && s < daily && pays <= cap && s + pays <= daily, `${i}`);
+    assert.ok(s >= daily - cap - fee && s < daily && pays <= cap && s + (s * 20n) / 10_000n + pays <= daily, `${i}`);
+    const free = planSplit({ daily, max_premium_bps: 200 }, out, premium, 0); // plans of the first contract
+    assert.ok(free === null || (free >= s && free >= daily - cap && free + ((out * free) / daily * premium + u - 1n) / u <= daily));
   }
 });

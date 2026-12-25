@@ -3,17 +3,21 @@
 //! "When gold rises 5%, sell it and buy bonds with the money." The owner signs
 //! once and deposits the asset. When the registry's reference price reaches the
 //! owner's price, anyone may call `execute`: it sells the whole amount and buys
-//! the other asset with everything received, in one Stellar transaction. Either
+//! the other asset with the money, less the fee, in one Stellar transaction. Either
 //! both trades happen or neither does, so the owner never ends up in between.
 //!
 //! Both trades must come within `max_slip_bps` of the reference prices. A stale
 //! or disputed price of either asset means no trade. The owner can cancel at any
 //! time; after the deadline anyone can send the deposit back to the owner. The
-//! admin can pause new orders and executions and manage the venue allowlist, but
-//! has no way to move a deposit.
+//! admin can pause new orders and executions, manage the venue allowlist and
+//! withdraw collected fees, but has no way to move a deposit.
+//!
+//! Fee: a fixed share of the money the sale brings, taken before the purchase.
+//! Nothing is charged for an order that is cancelled or expires. The rate is set
+//! at deployment and cannot be changed.
 #![no_std]
 
-use sideriq_math::{mul_div_ceil, BPS_DENOMINATOR};
+use sideriq_math::{mul_div_ceil, mul_div_floor, BPS_DENOMINATOR};
 use sideriq_types::{AssetClass, Instrument, RegistryClient, SwapAdapterClient};
 use soroban_sdk::auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation};
 use soroban_sdk::{
@@ -34,6 +38,8 @@ enum Key {
     Next,
     /// Deposits owed to owners, per token.
     Held,
+    FeeBps,
+    Fees,
     Order(u64),
 }
 
@@ -75,8 +81,10 @@ pub struct Order {
     pub terms: Terms,
     pub status: Status,
     pub created_at: u64,
-    /// Filled in by `execute`.
+    /// Filled in by `execute`: what the sale brought, the fee taken from it,
+    /// and the quantity bought with the rest.
     pub usd: i128,
+    pub fee: i128,
     pub received: i128,
     pub executed_at: u64,
 }
@@ -99,6 +107,8 @@ pub enum Error {
     DeliveryMismatch = 12,
     MathError = 13,
     Insolvent = 14,
+    FeeTooHigh = 15,
+    NoFees = 16,
 }
 
 impl From<sideriq_math::MathError> for Error {
@@ -127,6 +137,7 @@ pub struct SwitchDone {
     #[topic]
     pub owner: Address,
     pub usd: i128,
+    pub fee: i128,
     pub received: i128,
 }
 
@@ -146,6 +157,9 @@ pub const MAX_SECS: u64 = 90 * 86_400;
 /// Hard bound on what an owner can sign, so that a mistake in a client cannot
 /// create an order that accepts any price.
 const MAX_SLIP_BPS: u32 = 500;
+
+/// Highest fee this contract can be deployed with: 0.5%.
+pub const MAX_FEE_BPS: u32 = 50;
 
 #[contract]
 pub struct AutoSwitch;
@@ -182,6 +196,15 @@ fn add_held(env: &Env, t: &Address, delta: i128) {
     env.storage().instance().set(&Key::Held, &m);
 }
 
+fn fees(env: &Env) -> i128 {
+    env.storage().instance().get(&Key::Fees).unwrap_or(0)
+}
+
+/// Everything this contract owes in one token.
+fn owed(env: &Env, t: &Address) -> i128 {
+    held(env, t) + if *t == get::<Address>(env, &Key::Settlement) { fees(env) } else { 0 }
+}
+
 fn not_paused(env: &Env) -> Result<(), Error> {
     if env.storage().instance().get(&Key::Paused).unwrap_or(false) {
         return Err(Error::Paused);
@@ -194,7 +217,7 @@ fn bal(env: &Env, t: &Address) -> i128 {
 }
 
 fn check_solvent(env: &Env, t: &Address) -> Result<(), Error> {
-    if bal(env, t) < held(env, t) {
+    if bal(env, t) < owed(env, t) {
         return Err(Error::Insolvent);
     }
     Ok(())
@@ -237,7 +260,10 @@ fn swap(env: &Env, adapter: &Address, sell: &Address, buy: &Address, amount: i12
 
 #[contractimpl]
 impl AutoSwitch {
-    pub fn __constructor(env: Env, admin: Address, registry: Address, adapters: Vec<Address>) {
+    pub fn __constructor(env: Env, admin: Address, registry: Address, adapters: Vec<Address>, fee_bps: u32) {
+        if fee_bps > MAX_FEE_BPS {
+            soroban_sdk::panic_with_error!(&env, Error::FeeTooHigh);
+        }
         let mut m: Map<Address, bool> = Map::new(&env);
         for a in adapters.iter() {
             m.set(a, true);
@@ -249,9 +275,10 @@ impl AutoSwitch {
         s.set(&Key::Adapters, &m);
         s.set(&Key::Held, &Map::<Address, i128>::new(&env));
         s.set(&Key::Next, &1u64);
+        s.set(&Key::FeeBps, &fee_bps);
     }
 
-    // ----- admin: venue allowlist and pause (cannot touch deposits) -----------
+    // ----- admin: venue allowlist, pause, fees (cannot touch deposits) --------
 
     pub fn set_adapter(env: Env, adapter: Address, allowed: bool) {
         get::<Address>(&env, &Key::Admin).require_auth();
@@ -264,6 +291,20 @@ impl AutoSwitch {
     pub fn set_paused(env: Env, paused: bool) {
         get::<Address>(&env, &Key::Admin).require_auth();
         env.storage().instance().set(&Key::Paused, &paused);
+    }
+
+    /// Send the fees collected so far. Deposits are counted separately and
+    /// cannot leave this way.
+    pub fn withdraw_fees(env: Env, to: Address) -> Result<i128, Error> {
+        get::<Address>(&env, &Key::Admin).require_auth();
+        let amount = fees(&env);
+        if amount == 0 {
+            return Err(Error::NoFees);
+        }
+        env.storage().instance().set(&Key::Fees, &0i128);
+        token::Client::new(&env, &get(&env, &Key::Settlement)).transfer(&env.current_contract_address(), &to, &amount);
+        check_solvent(&env, &get(&env, &Key::Settlement))?;
+        Ok(amount)
     }
 
     // ----- views ---------------------------------------------------------------
@@ -286,9 +327,16 @@ impl AutoSwitch {
         )
     }
 
-    /// (balance, deposits owed to owners) in one token. Balance >= owed.
+    /// (fee in bps of the money that buys, fees collected and not withdrawn).
+    /// The rate is set at deployment and cannot be changed.
+    pub fn fee_info(env: Env) -> (u32, i128) {
+        (get(&env, &Key::FeeBps), fees(&env))
+    }
+
+    /// (balance, deposits owed to owners plus fees not withdrawn) in one token.
+    /// Balance >= owed.
     pub fn solvency(env: Env, token: Address) -> (i128, i128) {
-        (bal(&env, &token), held(&env, &token))
+        (bal(&env, &token), owed(&env, &token))
     }
 
     // ----- owner -----------------------------------------------------------------
@@ -327,7 +375,7 @@ impl AutoSwitch {
             amount: terms.amount,
         }
         .publish(&env);
-        save(&env, &Order { id, owner, token: from.token.clone(), terms, status: Status::Open, created_at: now, usd: 0, received: 0, executed_at: 0 });
+        save(&env, &Order { id, owner, token: from.token.clone(), terms, status: Status::Open, created_at: now, usd: 0, fee: 0, received: 0, executed_at: 0 });
         check_solvent(&env, &from.token)?;
         Ok(id)
     }
@@ -380,23 +428,28 @@ impl AutoSwitch {
 
         let worth = mul_div_ceil(t.amount, price, from.unit_scale())?;
         let money = swap(&env, &sell_on, &from.token, &usd, t.amount, mul_div_ceil(worth, keep, BPS_DENOMINATOR)?)?;
-        let fair = mul_div_ceil(money, to.unit_scale(), price_to)?;
-        let out = swap(&env, &buy_on, &usd, &to.token, money, mul_div_ceil(fair, keep, BPS_DENOMINATOR)?)?;
+        let fee = mul_div_floor(money, get::<u32>(&env, &Key::FeeBps) as i128, BPS_DENOMINATOR)?;
+        let money_in = money - fee;
+        let fair = mul_div_ceil(money_in, to.unit_scale(), price_to)?;
+        let out = swap(&env, &buy_on, &usd, &to.token, money_in, mul_div_ceil(fair, keep, BPS_DENOMINATOR)?)?;
 
         add_held(&env, &from.token, -t.amount);
+        env.storage().instance().set(&Key::Fees, &(fees(&env) + fee));
         token::Client::new(&env, &to.token).transfer(&env.current_contract_address(), &o.owner, &out);
-        if bal(&env, &usd) != start.0 || bal(&env, &to.token) != start.1 {
+        if bal(&env, &usd) != start.0 + fee || bal(&env, &to.token) != start.1 {
             return Err(Error::DeliveryMismatch);
         }
         o.status = Status::Done;
         o.usd = money;
+        o.fee = fee;
         o.received = out;
         o.executed_at = now;
         save(&env, &o);
         env.storage().instance().extend_ttl(THRESHOLD, BUMP);
         check_solvent(&env, &from.token)?;
         check_solvent(&env, &to.token)?;
-        SwitchDone { order_id: id, owner: o.owner.clone(), usd: money, received: out }.publish(&env);
+        check_solvent(&env, &usd)?;
+        SwitchDone { order_id: id, owner: o.owner.clone(), usd: money, fee, received: out }.publish(&env);
         Ok(o)
     }
 }

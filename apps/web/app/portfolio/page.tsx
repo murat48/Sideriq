@@ -47,7 +47,7 @@ export default function Portfolio() {
     }).then(() => data.refresh());
   const settle = (id: bigint) => tx.run((st) => act(D.options_market, "settle", [u64(id)], st, false)).then(() => data.refresh());
   const cancelOrder = (id: bigint) => tx.run((st) => act(D.order_engine, "cancel", [addr(who!), u64(id)], st)).then(() => data.refresh());
-  const cancelSwitch = (id: bigint) => tx.run((st) => act(D.auto_switch, "cancel", [u64(id)], st)).then(() => data.refresh());
+  const cancelSwitch = (contract: string, id: bigint) => tx.run((st) => act(contract, "cancel", [u64(id)], st)).then(() => data.refresh());
   const cancelOffer = (id: bigint) => tx.run((st) => act(D.options_market, "cancel_offer", [addr(who!), u64(id)], st)).then(() => data.refresh());
 
   if (!who)
@@ -64,7 +64,7 @@ export default function Portfolio() {
   const nowS = Math.floor(Date.now() / 1000);
   // running plans first, then every plan that bought something, newest first
   const plans = (d?.plans ?? []).filter((p) => p.status[0] === "Active" || p.buys.length > 0).sort((a, b) => Number(b.status[0] === "Active") - Number(a.status[0] === "Active"));
-  const card = (p: (typeof plans)[number]) => <PlanCard key={String(p.id)} plan={p} onChange={() => data.refresh()} />;
+  const card = (p: (typeof plans)[number]) => <PlanCard key={`${p.contract}${p.id}`} plan={p} onChange={() => data.refresh()} />;
   const bought = d?.mine.filter((p) => p.owner === who) ?? [];
   const held = PRODUCTS.filter((p) => (d?.bal[p.id] ?? 0n) > 0n);
 
@@ -109,7 +109,7 @@ export default function Portfolio() {
               {d.switches.map((o) => {
                 const p = PRODUCTS.find((x) => x.id === o.terms.from);
                 return (
-                  <li key={`s${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <li key={`${o.contract}${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <span className="min-w-0">
                       <span className="flex items-center font-medium tabular-nums text-fg">
                         {p && <Ingot color={p.tint} />}
@@ -119,7 +119,7 @@ export default function Portfolio() {
                         Waiting to become {o.terms.to} if it {o.terms.above ? "rises" : "falls"} to ${fpx(o.terms.trigger)} · ends {rel(o.terms.deadline)}
                       </span>
                     </span>
-                    <Button kind="ghost" onClick={() => cancelSwitch(o.id)} disabled={tx.busy}>Cancel</Button>
+                    <Button kind="ghost" onClick={() => cancelSwitch(o.contract, o.id)} disabled={tx.busy}>Cancel</Button>
                   </li>
                 );
               })}

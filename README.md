@@ -24,6 +24,7 @@ Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **
 |---|---|---|
 | **Auto-buy plans**: "every day, $50 of gold with its guaranteed price; sell it if it rises 5%". One signature and one deposit; each purchase, its put and its sell order are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); no plan has run over several real days yet | `auto_buy_plan`, `auto_buy_web` evidence; buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
 | **Switch orders**: "when gold rises 5%, sell it and buy the bond token with the money". One signature; the sale and the purchase happen in one transaction or not at all, each at most 1.5% from the market price (signed limit). Works between any two of the four products, for a rise or a fall; only gold to bond has been run. Cancel at any time | ✅ testnet: the order bot sold 0.01 TGOLD on one pool and bought 33.32 TBOND on Aquarius in one transaction, on a trigger set below the price on purpose; placed and cancelled from the web app with an ML-DSA account. No order has yet waited for a real price move | `auto_switch` evidence; tx `9937d36c…a266` |
+| **0.2% fee** on daily purchases and switches, fixed at deployment, shown before signing | ✅ testnet: two purchases (fee 0.0987 of 49.97 TESTUSD each) and a switch; the admin withdrew the collected switch fee | `fees` evidence |
 | **Gold price from two sources that must agree** (Reflector mainnet and gold-api.com, within 0.5% of their mean) | ✅ testnet, both relayed by one operator key | `gold_real_price` evidence |
 | Atomic Protected Order: escrow, AMM spot buy and put-spread fill in one tx | ✅ testnet (TEST AMM) | tx `ad89dc93…f442` |
 | Same Protected Order routed through live testnet DEXes | ✅ testnet: **Soroswap** router (tx `d7c9390f…fa49`) and **Aquarius** pool (tx `7049debf…8d16`) | `deployments/testnet-evidence.json` |
@@ -145,7 +146,7 @@ npm run demo                # web app at http://localhost:3000 + the always-on c
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 165 passing:
+Test totals at the time of writing are 170 passing:
 
 | Suite | Tests |
 |---|---|
@@ -153,8 +154,8 @@ Test totals at the time of writing are 165 passing:
 | registry | 9 |
 | options_market | 21 (includes a randomized conservation property) |
 | order_engine | 14 |
-| auto_buy | 14 (includes a randomized conservation property) |
-| auto_switch | 10 |
+| auto_buy | 17 (includes a randomized conservation property) |
+| auto_switch | 12 |
 | smart_account | 13 |
 | evm_account / evm_account_factory | 12 / 1 |
 | relay_oracle | 5 |
@@ -170,8 +171,8 @@ Test totals at the time of writing are 165 passing:
 |---|---|
 | Registry | `CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ` |
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
-| Auto-buy plans | `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY` |
-| Switch orders | `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4` |
+| Auto-buy plans | `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI` (first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
+| Switch orders | `CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2` (first version, no fee: `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4`) |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
 | Soroswap adapter / Aquarius adapter | `CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN` / `CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5` |
@@ -208,19 +209,18 @@ Anyone can write an offer (**Technology → All options**); the full maximum pay
 
 ## Fees
 
-| What | Now, on testnet | Proposed for a real product (not built) |
-|---|---|---|
-| Daily purchase | none | 0.2% |
-| Switch into another asset | none | 0.2% |
-| Guarantee | 1% of its price, taken from the seller's side; the contract caps it at 5% | 1% to 5% |
-| Waiting orders, cancelling, withdrawing | none | none |
+| What | Fee |
+|---|---|
+| Daily purchase | 0.2% of the money that goes to the purchase, inside the daily amount: about 10 cents of $50 |
+| Switch into another asset | 0.2% of what the sale brings, taken only when the order is carried out |
+| Guarantee | 1% of its price, taken from the seller's side; the contract caps it at 5% |
+| Plain sales, waiting orders, cancelling, stopping, withdrawing | none |
 
-Pools take about 0.3% per trade on top. The 0.2% is a starting assumption, not tested against the market; it would need new versions of the auto-buy and auto-switch contracts, and would be shown in dollars before signing.
+The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed (they accept at most 0.5%) and nobody can change it afterwards. The admin can withdraw collected fees; deposits are counted separately and cannot leave that way. The app shows the fee in dollars before signing. Pools take about 0.3% per trade on top. The rate is a starting assumption, not tested against the market. Plans and orders in the first versions of both contracts pay no such fee and keep working there.
 
 ## Not built yet
 
 - **Auto-buy plans without a guarantee**, chosen by the user, that keep buying when nobody sells one. This needs a new auto-buy contract.
-- The purchase and switch fees above.
 - Locking a buy or sell price ahead of time (calls), and getting paid to wait: selling a guarantee, or being paid to buy lower.
 - A cheaper guarantee that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
 - Gold price sources posted by independent operators. The two sources agree on chain today, but one key posts both.
@@ -260,7 +260,7 @@ Every price is **real market data**. Three of the four reach the testnet contrac
 
 ## Security summary
 
-- **No unrestricted server key over user funds.** Admin keys can pause, set fees (capped at 5%), list instruments and withdraw *protocol fees only*. Collateral, escrow and credits can only reach their owners. Solvency (balance ≥ liabilities) is asserted after every funds-moving call.
+- **No unrestricted server key over user funds.** Admin keys can pause, set fees (capped at 5%), list instruments and withdraw *protocol fees only* (the 0.2% purchase and switch fee cannot be changed at all). Collateral, escrow and credits can only reach their owners. Solvency (balance ≥ liabilities) is asserted after every funds-moving call.
 - **ML-DSA scope.** ML-DSA-65 protects authorization of the smart account's operations. It does **not** make Stellar consensus, Ed25519 fee-payer accounts, EVM accounts, LayerZero DVNs, issuer keys, oracles or the app as a whole post-quantum secure.
 - Secrets are never committed (`.gitignore` covers `.env*`, `.secrets/`), and no admin key is exposed via `NEXT_PUBLIC_*`.
 

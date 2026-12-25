@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { PLAN_MAX_DEV_BPS, planFloor, planOffers, planSplit, planTerms } from "@sideriq/sdk";
+import { FEE_BPS, PLAN_MAX_DEV_BPS, planFloor, planOffers, planSplit, planTerms } from "@sideriq/sdk";
 import { Chip, Line, Outcome, Question } from "./Choices";
 import { ConnectAccount } from "./ConnectAccount";
 import { PlanCard } from "./PlanCard";
@@ -55,7 +55,7 @@ export function AutoPlan() {
   // every purchase of this product in the last 10 days, whichever plan made it
   const dots = (plans.data ?? []).filter((p) => p.instrument === P.id).flatMap((p) => p.buys)
     .filter((b) => Number(b.at) > Date.now() / 1000 - 10 * DAY).sort((a, b) => Number(a.at - b.at))
-    .map((b) => ({ t: Number(b.at), price: Number(((b.spent - b.premium) * S7) / b.received) }));
+    .map((b) => ({ t: Number(b.at), price: Number(((b.spent - b.premium - b.fee) * S7) / b.received) }));
   const [form, setForm] = useState(false);
   const offers = useAsync(allOffers, [], 60_000);
 
@@ -208,7 +208,6 @@ export function AutoPlan() {
               {today && <Line k="First purchase at prices now" v={`${f7(today.qty, P.qtyDp)} ${P.id}`} />}
               {today && <Line k="Cost of its guarantee" v={usd(today.premium)} />}
               <Line k="The guarantee may cost at most" v={`${usd((amt * BigInt(terms(level).max_premium_bps)) / 10_000n)} a day`} />
-              <Line k="SIDERIQ fee" v="none on the purchase, 1% of the guarantee's cost" />
               <Line k="Price paid at most" v="1% above the market price" />
               <Line k="Guaranteed price at least" v={`${terms(level).min_strike_bps / 100}% of the market price`} />
               <Line k="Each guarantee ends" v="4 to 11 days after its purchase" />
@@ -252,6 +251,7 @@ export function AutoPlan() {
               </div>
             )}
             {drip && drip !== "…" && <p className="text-sm text-mute">{drip}</p>}
+            {ok && <p className="text-sm tabular-nums text-mute">SIDERIQ&apos;s fee: ${f7(amt * BigInt(FEE_BPS) / 10_000n)} {runs === 1 ? "" : "per purchase "}({FEE_BPS / 100}%), already inside the ${f7(amt, 0)}.</p>}
             {capMsg && <p className="text-sm text-warn">{capMsg}</p>}
             {w.canAct ? (
               <Button onClick={start} disabled={!w.actor || !ok || tx.busy || short || !!capMsg}>
@@ -263,7 +263,7 @@ export function AutoPlan() {
         </Card>
       </div>
     </div>}
-      {shown.map((p) => <PlanCard key={String(p.id)} plan={p} onChange={() => (plans.refresh(), bal.refresh())} />)}
+      {shown.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} onChange={() => (plans.refresh(), bal.refresh())} />)}
       {more > 0 && <p className="text-sm"><Link href="/portfolio" className="font-medium text-accent hover:underline">{more} earlier plan{more === 1 ? "" : "s"} in My gold</Link></p>}
     </div>
   );

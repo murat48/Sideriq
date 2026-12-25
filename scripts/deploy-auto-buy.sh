@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# auto_buy takes a 0.2% fee, fixed at deployment (auto_buy_v1, without a fee, still serves its plans).
 # Deploy the auto-buy contract to Stellar testnet (once) and prepare the
 # `sideriq-pools` identity, which holds TEST tokens only and keeps the test
 # pools near the market price (scripts/ts/rebalance-pool.ts). Safe to re-run.
@@ -14,7 +15,7 @@ if [ -z "$(get auto_buy)" ]; then
   ID=$(stellar contract deploy --network $NET --source "$DEPLOYER" \
     --wasm "$ROOT/contracts/stellar/target/wasm32v1-none/release/sideriq_auto_buy.wasm" -- \
     --admin "$(stellar keys address "$DEPLOYER")" --registry "$(get registry)" --options "$(get options_market)" \
-    --engine "$(get order_engine)" --adapters "[\"$(get soroswap_adapter)\",\"$(get aquarius_adapter)\",\"$(get test_amm)\"]")
+    --engine "$(get order_engine)" --adapters "[\"$(get soroswap_adapter)\",\"$(get aquarius_adapter)\",\"$(get test_amm)\"]" --fee_bps 20)
   python3 -I - "$OUT" "$ID" <<'PY'
 import json,sys
 p,v=sys.argv[1:]

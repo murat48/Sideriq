@@ -24,7 +24,7 @@ const MAX_FEE = 300e7; // stroops per transaction (hard limit: 429 XLM)
 const i = process.argv.indexOf("--days");
 const days = i > 0 ? Number(process.argv[i + 1]) : 0;
 const quiet = process.argv.includes("--quiet");
-const NAMES = ["registry", "options_market", "order_engine", "auto_buy", "auto_switch", "soroswap_adapter", "aquarius_adapter", "test_amm", "relay_oracle_xag", "relay_oracle_xau_reflector", "relay_oracle_xau_goldapi", "relay_oracle_ustry", "gateway", "testusd_oft", "evm_account_factory", "smart_account_demo", "testusd", "tgold", "tsilver", "teur", "tbond"];
+const NAMES = ["registry", "options_market", "order_engine", "auto_buy", "auto_buy_v1", "auto_switch", "auto_switch_v1", "soroswap_adapter", "aquarius_adapter", "test_amm", "relay_oracle_xag", "relay_oracle_xau_reflector", "relay_oracle_xau_goldapi", "relay_oracle_ustry", "gateway", "testusd_oft", "evm_account_factory", "smart_account_demo", "testusd", "tgold", "tsilver", "teur", "tbond"];
 
 const payer = Keypair.random();
 let funded = false;

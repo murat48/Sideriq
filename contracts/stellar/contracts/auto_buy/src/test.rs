@@ -69,7 +69,7 @@ fn setup<'a>() -> Ctx<'a> {
     gold.mint(&admin, u(10_000));
     amm.add_liquidity(&u(39_000_000), &u(10_000));
     let eng_id = env.register(OrderEngine, (admin.clone(), reg_id.clone(), mkt_id.clone(), vec![&env, amm_id.clone()]));
-    let auto_id = env.register(AutoBuy, (admin.clone(), reg_id, mkt_id.clone(), eng_id.clone(), vec![&env, amm_id]));
+    let auto_id = env.register(AutoBuy, (admin.clone(), reg_id, mkt_id.clone(), eng_id.clone(), vec![&env, amm_id], 20u32));
     let (user, writer) = (Address::generate(&env), Address::generate(&env));
     usd.mint(&user, u(1_000));
     usd.mint(&writer, u(100_000));
@@ -81,6 +81,12 @@ fn setup<'a>() -> Ctx<'a> {
     };
     price(&c, 3_900);
     c
+}
+
+/// (balance, owed) without the collected fees: what belongs to plan owners.
+fn books(c: &Ctx) -> (i128, i128) {
+    let ((have, owed), (_, fees)) = (c.auto.solvency(), c.auto.fee_info());
+    (have - fees, owed - fees)
 }
 
 fn price(c: &Ctx, whole: i128) {
@@ -140,20 +146,20 @@ fn one_signature_then_anyone_buys_gold_with_its_guarantee() {
     let offer = put(&c, u(3_800), u(39), 7);
     let id = plan(&c, &terms());
     assert_eq!(c.usd.balance(&c.user), u(650));
-    assert_eq!(c.auto.solvency(), (u(350), u(350)));
+    assert_eq!(books(&c), (u(350), u(350)));
 
     let r = run(&c, id, offer, u(49)).unwrap();
     // the asset and an equal guarantee, both the user's
     assert_eq!(c.gold.balance(&c.user), r.received);
     let pos = c.mkt.position(&r.position);
     assert_eq!((pos.owner, pos.qty, pos.payoff), (c.user.clone(), r.received, PayoffKind::Put(u(3_800))));
-    assert_eq!(r.spent, u(49) + r.premium);
+    assert_eq!((r.fee, r.spent), (u(49) * 20 / 10_000, u(49) + r.premium + r.fee));
     assert!(r.spent <= u(50));
     // worth at least ~47 whatever happens
     assert!(r.received * 3_800 / S7 >= 47);
     let p = c.auto.plan(&id);
     assert_eq!((p.remaining, p.runs_done, p.next_run), (u(350) - r.spent, 1, T0 + DAY));
-    assert_eq!(c.auto.solvency(), (p.remaining, p.remaining));
+    assert_eq!(books(&c), (p.remaining, p.remaining));
     assert_eq!(c.gold.balance(&c.auto.address), 0);
     assert_eq!(c.auto.runs(&id, &0, &10), vec![&c.env, r]);
 }
@@ -178,7 +184,7 @@ fn buys_once_per_interval_and_returns_what_is_left_at_the_end() {
     let p = c.auto.plan(&id);
     assert_eq!((p.status, p.remaining, p.runs_done), (PlanStatus::Done, 0, 3));
     assert_eq!(c.usd.balance(&c.user), u(1_000) - spent);
-    assert_eq!(c.auto.solvency(), (0, 0));
+    assert_eq!(books(&c), (0, 0));
     assert_eq!(c.auto.runs(&id, &1, &10).len(), 2);
     assert_eq!(c.auto.try_stop(&id), Err(Ok(Error::NotActive)));
 }
@@ -246,7 +252,7 @@ fn the_caller_cannot_shift_money_away_from_the_asset() {
     let c = setup();
     let id = plan(&c, &terms());
     let offer = put(&c, u(3_800), u(39), 7);
-    fails_untouched(&c, id, offer, u(48) - 1, Error::BadSplit);
+    fails_untouched(&c, id, offer, u(48) - u(1) / 10 - 1, Error::BadSplit); // 50 less 4% and 0.2%
     fails_untouched(&c, id, offer, u(50), Error::BadSplit);
     fails_untouched(&c, id, offer, -1, Error::BadSplit);
     run(&c, id, offer, u(48)).unwrap();
@@ -263,7 +269,7 @@ fn unlisted_and_dishonest_venues_are_refused() {
     // even allowlisted, a venue that delivers half cannot be used
     c.auto.set_adapter(&bad, &true);
     assert_eq!(c.auto.try_run(&id, &bad, &offer, &u(49)), Err(Ok(Error::PriceTooHigh)));
-    assert_eq!(c.auto.solvency(), (u(350), u(350)));
+    assert_eq!(books(&c), (u(350), u(350)));
 }
 
 #[test]
@@ -320,7 +326,7 @@ fn stop_returns_the_rest_even_while_paused_and_only_to_the_owner() {
     assert_eq!(c.auto.stop(&id), u(350) - r.spent);
     assert_eq!(c.env.auths()[0].0, c.user);
     assert_eq!(c.usd.balance(&c.user), u(1_000) - r.spent);
-    assert_eq!(c.auto.solvency(), (0, 0));
+    assert_eq!(books(&c), (0, 0));
     c.auto.set_paused(&false);
     fails_untouched(&c, id, offer, u(49), Error::NotActive);
 }
@@ -404,7 +410,7 @@ fn money_is_conserved_over_many_random_plans() {
                 spent += r.spent;
                 bought += 1;
             }
-            let (have, owed) = c.auto.solvency();
+            let (have, owed) = books(&c);
             assert_eq!(have, owed);
             c.mkt.cancel_offer(&c.writer, &offer);
             now += DAY;
@@ -415,8 +421,47 @@ fn money_is_conserved_over_many_random_plans() {
             c.auto.stop(&id);
         }
         assert_eq!(c.usd.balance(&c.user), start - spent);
-        assert_eq!(c.auto.solvency(), (0, 0));
+        assert_eq!(books(&c), (0, 0));
         assert_eq!(c.gold.balance(&c.auto.address), 0);
     }
     assert!(bought > 20, "only {bought} buys");
+}
+
+#[test]
+fn the_fee_is_fixed_small_and_all_the_admin_can_take() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    assert_eq!(c.auto.try_withdraw_fees(&c.admin), Err(Ok(Error::NoFees)));
+    let r = run(&c, id, put(&c, u(3_800), u(39), 7), u(49)).unwrap();
+    assert_eq!(c.auto.fee_info(), (20, r.fee));
+    let left = c.auto.plan(&id).remaining;
+    assert_eq!(c.auto.solvency(), (left + r.fee, left + r.fee));
+    c.env.set_auths(&[]);
+    assert!(c.auto.try_withdraw_fees(&c.user).is_err());
+    c.env.mock_all_auths();
+    let to = Address::generate(&c.env);
+    assert_eq!(c.auto.withdraw_fees(&to), r.fee);
+    assert_eq!(c.env.auths()[0].0, c.admin);
+    assert_eq!((c.usd.balance(&to), c.auto.solvency()), (r.fee, (left, left)));
+    assert_eq!(c.auto.try_withdraw_fees(&to), Err(Ok(Error::NoFees)));
+    assert_eq!(c.auto.stop(&id), left);
+}
+
+#[test]
+fn the_day_covers_the_fee_or_nothing_happens() {
+    let c = setup();
+    let id = plan(&c, &terms());
+    // swap and premium fit into 50, but not together with the fee
+    let spot = u(4_950) / 100;
+    let offer = put(&c, u(3_800), u(37), 7);
+    fails_untouched(&c, id, offer, spot, Error::PremiumTooHigh);
+    run(&c, id, offer, spot - u(1) / 10).unwrap();
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #16)")]
+fn cannot_be_deployed_with_a_high_fee() {
+    let c = setup();
+    let (admin, reg, opt, eng, _, _) = c.auto.config();
+    c.env.register(AutoBuy, (admin, reg, opt, eng, Vec::<Address>::new(&c.env), 51u32));
 }

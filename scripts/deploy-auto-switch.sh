@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Its 0.2% fee is fixed at deployment (auto_switch_v1 had none).
 # Deploy the auto-switch contract ("when gold reaches this price, sell it and buy the
 # bond") to Stellar testnet, once. It changes no existing contract. Safe to re-run.
 set -euo pipefail
@@ -13,7 +14,7 @@ if [ -z "$(get auto_switch)" ]; then
   ID=$(stellar contract deploy --network $NET --source "$DEPLOYER" \
     --wasm "$ROOT/contracts/stellar/target/wasm32v1-none/release/sideriq_auto_switch.wasm" -- \
     --admin "$(stellar keys address "$DEPLOYER")" --registry "$(get registry)" \
-    --adapters "[\"$(get soroswap_adapter)\",\"$(get aquarius_adapter)\",\"$(get test_amm)\"]")
+    --adapters "[\"$(get soroswap_adapter)\",\"$(get aquarius_adapter)\",\"$(get test_amm)\"]" --fee_bps 20)
   [ -n "$ID" ] || { echo "deploy failed" >&2; exit 1; }
   python3 -I - "$OUT" "$ID" <<'PY'
 import json,sys

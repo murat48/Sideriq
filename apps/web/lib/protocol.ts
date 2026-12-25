@@ -170,6 +170,8 @@ export async function allOrders(): Promise<(Order & { result: ExecResult | null 
 }
 
 export interface Plan {
+  /** The auto-buy contract that holds it: plans made before the fee stay in the first one. */
+  contract: string;
   id: bigint;
   owner: string;
   instrument: string;
@@ -185,6 +187,7 @@ export interface PlanBuy {
   spent: bigint;
   received: bigint;
   premium: bigint;
+  fee: bigint;
   position: bigint;
   strike: bigint;
   expiry: bigint;
@@ -197,15 +200,17 @@ async function outcomeOf(b: PlanBuy): Promise<PlanBuyNow> {
     b.order > 0n ? tryRead<ExecResult>(D.order_engine, "order_result", [u64(b.order)]) : null,
     Date.now() / 1000 > Number(b.expiry) ? tryRead<Position>(D.options_market, "position", [u64(b.position)]) : null,
   ]);
-  return { ...b, sold: sale?.received ?? 0n, paid: guarantee?.buyer_payout ?? 0n };
+  return { ...b, fee: b.fee ?? 0n, sold: sale?.received ?? 0n, paid: guarantee?.buyer_payout ?? 0n };
 }
 /** An account's auto-buy plans, newest first, each with the buys made so far. */
 export async function plansOf(owner: string): Promise<(Plan & { buys: PlanBuyNow[] })[]> {
-  const n = Number(await read<bigint>(D.auto_buy, "plan_count"));
-  const all = await Promise.all(Array.from({ length: n }, (_, i) => read<Plan>(D.auto_buy, "plan", [u64(i + 1)])));
+  const all = (await Promise.all([D.auto_buy_v1, D.auto_buy].filter(Boolean).map(async (contract) => {
+    const n = Number(await read<bigint>(contract, "plan_count"));
+    return Promise.all(Array.from({ length: n }, async (_, i) => ({ ...(await read<Plan>(contract, "plan", [u64(i + 1)])), contract })));
+  }))).flat();
   return Promise.all(
     all.filter((p) => p.owner === owner).reverse().map(async (p) => {
-      const pages = await Promise.all(Array.from({ length: Math.ceil(p.runs_done / 50) }, (_, i) => read<PlanBuy[]>(D.auto_buy, "runs", [u64(p.id), u32(i * 50), u32(50)])));
+      const pages = await Promise.all(Array.from({ length: Math.ceil(p.runs_done / 50) }, (_, i) => read<PlanBuy[]>(p.contract, "runs", [u64(p.id), u32(i * 50), u32(50)])));
       return { ...p, buys: await Promise.all(pages.flat().map(outcomeOf)) };
     }),
   );
@@ -214,19 +219,24 @@ export const planSolvency = () => read<[bigint, bigint]>(D.auto_buy, "solvency")
 
 /** "When gold reaches this price, sell it and buy the bond token": one order of the auto-switch contract. */
 export interface SwitchOrder {
+  /** The auto-switch contract that holds it. */
+  contract: string;
   id: bigint;
   owner: string;
   terms: { from: string; to: string; amount: bigint; trigger: bigint; above: boolean; max_slip_bps: number; deadline: bigint };
   status: [string];
   created_at: bigint;
   usd: bigint;
+  fee?: bigint;
   received: bigint;
   executed_at: bigint;
 }
 /** An account's switch orders, newest first. */
 export async function switchesOf(owner: string): Promise<SwitchOrder[]> {
-  const n = Number(await read<bigint>(D.auto_switch, "order_count"));
-  const all = await Promise.all(Array.from({ length: n }, (_, i) => read<SwitchOrder>(D.auto_switch, "order", [u64(i + 1)])));
+  const all = (await Promise.all([D.auto_switch_v1, D.auto_switch].filter(Boolean).map(async (contract) => {
+    const n = Number(await read<bigint>(contract, "order_count"));
+    return Promise.all(Array.from({ length: n }, async (_, i) => ({ ...(await read<SwitchOrder>(contract, "order", [u64(i + 1)])), contract })));
+  }))).flat();
   return all.filter((o) => o.owner === owner).reverse();
 }
 

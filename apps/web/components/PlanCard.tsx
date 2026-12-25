@@ -2,7 +2,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Badge, Button, TxStatus, useAsync, useTx } from "./ui";
 import { useAct } from "@/lib/act";
-import { D } from "@/lib/config";
 import { f7, fpx } from "@/lib/format";
 import { apart, priceNow } from "@/lib/price";
 import { productById } from "@/lib/products";
@@ -45,6 +44,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
   const total = sum((b) => b.received);
   const paid = sum((b) => b.spent);
   const premium = sum((b) => b.premium);
+  const fee = sum((b) => b.fee);
   // a purchase is worth what its sale brought, or the metal at today's price, plus what its guarantee paid
   const worth = (b: PlanBuyNow) => (b.sold > 0n ? b.sold : px ? (b.received * px.price) / S7 : null);
   const open = p.buys.some((b) => b.sold === 0n);
@@ -52,7 +52,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
   const floor = guarded.reduce((a, b) => a + (b.received * b.strike) / S7, 0n);
   const value = open && !px ? null : sum((b) => (worth(b) ?? 0n) + b.paid);
   const g = value !== null && paid > 0n ? gain(value, paid) : null;
-  const stop = () => tx.run((st) => act(D.auto_buy, "stop", [u64(p.id)], st)).then(onChange);
+  const stop = () => tx.run((st) => act(p.contract, "stop", [u64(p.id)], st)).then(onChange);
   // while a purchase is under way, look every 5 seconds so that it shows as soon as it is made
   const buying = active && late >= 0 && late < 120;
   const reload = useRef(onChange);
@@ -87,7 +87,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
       {p.buys.length > 0 && (
         <p className="mt-3 text-sm tabular-nums text-mute">
           {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
-          You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}.
+          You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.
           {open && px?.chain && apart(px) && <> The testnet contracts use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
         </p>
       )}
@@ -105,7 +105,7 @@ export function PlanCard({ plan: p, onChange }: { plan: Plan & { buys: PlanBuyNo
             {p.buys.toReversed().map((b) => (
               <li key={String(b.position)} className="py-2 tabular-nums">
                 <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
-                <span className="block text-mute">Bought at ${f7(((b.spent - b.premium) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
+                <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
                 <span className="block text-mute">
                   Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && p.terms.take_profit_bps > 0 && <>, to be sold at +{p.terms.take_profit_bps / 100}%</>}
                 </span>

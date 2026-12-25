@@ -29,7 +29,7 @@ const made = await create(price - price / 100n); // already reached
 const id = BigInt(made.value as bigint);
 console.log(`switch #${id}: ${n(amount)} ${from} (at ${n(price)}) into ${to} (at ${n(priceTo)}) -> ${explorer(made.hash)}`);
 const end = Date.now() + 180_000;
-let o: { status: [string]; usd: bigint; received: bigint };
+let o: { status: [string]; usd: bigint; fee: bigint; received: bigint };
 for (;;) {
   o = (await k.sim(d.auto_switch, "order", [u64(id)])).value as typeof o;
   if (o.status[0] !== "Open") break;
@@ -37,8 +37,9 @@ for (;;) {
   await new Promise((r) => setTimeout(r, 4000));
 }
 assert.equal(o.status[0], "Done");
+assert.equal(o.fee, (o.usd * 20n) / 10_000n);
 assert.equal((await bal(to)) - beforeTo, o.received);
-console.log(`  sold for ${n(o.usd)} TESTUSD, received ${n(o.received)} ${to} (${((Number(o.received) * Number(priceTo)) / (Number(amount) * Number(price)) * 100).toFixed(2)}% of the reference value)`);
+console.log(`  sold for ${n(o.usd)} TESTUSD (fee ${n(o.fee)}), received ${n(o.received)} ${to} (${((Number(o.received) * Number(priceTo)) / (Number(amount) * Number(price)) * 100).toFixed(2)}% of the reference value)`);
 
 const second = await create(price * 2n);
 const back = await k.send(d.auto_switch, "cancel", [u64(second.value as bigint)]);
@@ -46,5 +47,5 @@ assert.equal(BigInt(back.value as bigint), amount);
 assert.equal(before - (await bal(from)), amount);
 const [have, owed] = (await k.sim(d.auto_switch, "solvency", [addr(d[from.toLowerCase()])])).value as [bigint, bigint];
 assert.ok(have >= owed);
-evidence({ key: "auto_switch", summary: `Switch order #${id}: one signature, then the order bot sold ${n(amount)} ${from} and bought ${to} with the money in one transaction. A second order was cancelled and returned its deposit`, order: String(id), create_tx: made.hash, usd: n(o.usd), received: n(o.received), cancel_tx: back.hash, books: [n(have), n(owed)] });
+evidence({ key: "auto_switch", summary: `Switch order #${id}: one signature, then the order bot sold ${n(amount)} ${from} and bought ${to} with the money in one transaction. A second order was cancelled and returned its deposit`, order: String(id), create_tx: made.hash, usd: n(o.usd), fee: n(o.fee), received: n(o.received), cancel_tx: back.hash, books: [n(have), n(owed)] });
 console.log(`cancel returned ${n(amount)} ${from}; contract holds ${n(have)} and owes ${n(owed)} -> ${explorer(back.hash)}`);

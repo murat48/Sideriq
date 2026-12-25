@@ -117,7 +117,7 @@ export default function Home() {
 
       <section className="grid gap-8 sm:grid-cols-3 sm:gap-10">
         <Fact title="Who sells the guarantee?" text="Whoever wants the fee and accepts the risk. They set the price and lock the full amount first. On this testnet the only seller is our own demo bot." />
-        <Fact title="What does it cost?" text="SIDERIQ takes nothing from purchases, sales or switches here. Pools take about 0.3% per trade. Of what a guarantee costs, 1% goes to SIDERIQ and the rest to its seller." />
+        <Fact title="What does it cost?" text="SIDERIQ takes 0.2% of each daily purchase and each switch, and nothing for plain sales, waiting or cancelling. Pools take about 0.3% per trade. Of what a guarantee costs, 1% goes to SIDERIQ, the rest to its seller." />
         <Fact title="When does a guarantee count?" text="On its date, once. Before that your gold can be worth less than the guaranteed amount, and you can sell it at any time." />
       </section>
 

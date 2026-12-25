@@ -10,13 +10,16 @@
 //!   3. delivers the asset to the owner, or places it in a take-profit sell
 //!      order in the order engine that belongs to the owner.
 //!
-//! The two legs together never cost more than the daily amount. `run` picks
+//! The two legs and the fee together never cost more than the daily amount. `run` picks
 //! nothing the owner did not sign: it fails, and nothing is spent, when the
 //! reference price is stale, the venue is more expensive than the reference
 //! price allows, the premium is above its cap, or the put does not guarantee
 //! enough. The owner can stop at any time and gets the rest of the deposit
-//! back. The admin can pause new runs and manage the venue allowlist, but has
-//! no way to move a deposit.
+//! back. The admin can pause new runs, manage the venue allowlist and withdraw
+//! collected fees, but has no way to move a deposit.
+//!
+//! Fee: a fixed share of the money that goes to the swap, inside the daily
+//! amount. The rate is set at deployment and cannot be changed.
 #![no_std]
 
 use sideriq_math::{buy_within_limit, mul_div_ceil, mul_div_floor, premium_for, BPS_DENOMINATOR};
@@ -61,6 +64,8 @@ enum Key {
     Paused,
     NextPlan,
     Held,
+    FeeBps,
+    Fees,
     Plan(u64),
     Run(u64, u32),
 }
@@ -69,7 +74,7 @@ enum Key {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Terms {
-    /// Most one run may spend, premium included (settlement units).
+    /// Most one run may spend, premium and fee included (settlement units).
     pub daily: i128,
     /// How many times to buy.
     pub runs: u32,
@@ -118,9 +123,11 @@ pub struct Plan {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Run {
     pub at: u64,
+    /// Swap, premium and fee together.
     pub spent: i128,
     pub received: i128,
     pub premium: i128,
+    pub fee: i128,
     /// Option position owned by the plan owner.
     pub position: u64,
     pub strike: i128,
@@ -148,6 +155,8 @@ pub enum Error {
     DeliveryMismatch = 13,
     MathError = 14,
     Insolvent = 15,
+    FeeTooHigh = 16,
+    NoFees = 17,
 }
 
 impl From<sideriq_math::MathError> for Error {
@@ -177,6 +186,7 @@ pub struct PlanRun {
     pub spent: i128,
     pub received: i128,
     pub premium: i128,
+    pub fee: i128,
     pub position: u64,
     pub order: u64,
 }
@@ -204,6 +214,9 @@ const MAX_DEV_BPS: u32 = 300;
 const MAX_PREMIUM_BPS: u32 = 1_000;
 const MIN_STRIKE_BPS: u32 = 5_000;
 
+/// Highest fee this contract can be deployed with: 0.5%.
+pub const MAX_FEE_BPS: u32 = 50;
+
 #[contract]
 pub struct AutoBuy;
 
@@ -228,6 +241,10 @@ fn add_held(env: &Env, delta: i128) {
     env.storage().instance().set(&Key::Held, &(held(env) + delta));
 }
 
+fn fees(env: &Env) -> i128 {
+    env.storage().instance().get(&Key::Fees).unwrap_or(0)
+}
+
 fn not_paused(env: &Env) -> Result<(), Error> {
     if env.storage().instance().get(&Key::Paused).unwrap_or(false) {
         return Err(Error::Paused);
@@ -240,7 +257,7 @@ fn bal(env: &Env, t: &Address) -> i128 {
 }
 
 fn check_solvent(env: &Env) -> Result<(), Error> {
-    if bal(env, &get(env, &Key::Settlement)) < held(env) {
+    if bal(env, &get(env, &Key::Settlement)) < held(env) + fees(env) {
         return Err(Error::Insolvent);
     }
     Ok(())
@@ -294,7 +311,11 @@ impl AutoBuy {
         options: Address,
         engine: Address,
         adapters: Vec<Address>,
+        fee_bps: u32,
     ) {
+        if fee_bps > MAX_FEE_BPS {
+            soroban_sdk::panic_with_error!(&env, Error::FeeTooHigh);
+        }
         let settlement = RegistryClient::new(&env, &registry).settlement_token();
         let mut m: Map<Address, bool> = Map::new(&env);
         for a in adapters.iter() {
@@ -308,9 +329,10 @@ impl AutoBuy {
         s.set(&Key::Settlement, &settlement);
         s.set(&Key::Adapters, &m);
         s.set(&Key::NextPlan, &1u64);
+        s.set(&Key::FeeBps, &fee_bps);
     }
 
-    // ----- admin: venue allowlist and pause (cannot touch deposits) -----------
+    // ----- admin: venue allowlist, pause, fees (cannot touch deposits) --------
 
     pub fn set_adapter(env: Env, adapter: Address, allowed: bool) {
         get::<Address>(&env, &Key::Admin).require_auth();
@@ -323,6 +345,20 @@ impl AutoBuy {
     pub fn set_paused(env: Env, paused: bool) {
         get::<Address>(&env, &Key::Admin).require_auth();
         env.storage().instance().set(&Key::Paused, &paused);
+    }
+
+    /// Send the fees collected so far. Deposits are counted separately and
+    /// cannot leave this way.
+    pub fn withdraw_fees(env: Env, to: Address) -> Result<i128, Error> {
+        get::<Address>(&env, &Key::Admin).require_auth();
+        let amount = fees(&env);
+        if amount == 0 {
+            return Err(Error::NoFees);
+        }
+        env.storage().instance().set(&Key::Fees, &0i128);
+        token::Client::new(&env, &get(&env, &Key::Settlement)).transfer(&env.current_contract_address(), &to, &amount);
+        check_solvent(&env)?;
+        Ok(amount)
     }
 
     // ----- views ---------------------------------------------------------------
@@ -359,9 +395,16 @@ impl AutoBuy {
         )
     }
 
-    /// (settlement balance, deposits owed to plan owners). Balance >= owed.
+    /// (fee in bps of the money that buys, fees collected and not withdrawn).
+    /// The rate is set at deployment and cannot be changed.
+    pub fn fee_info(env: Env) -> (u32, i128) {
+        (get(&env, &Key::FeeBps), fees(&env))
+    }
+
+    /// (settlement balance, deposits owed to plan owners plus fees not
+    /// withdrawn). Balance >= owed.
     pub fn solvency(env: Env) -> (i128, i128) {
-        (bal(&env, &get(&env, &Key::Settlement)), held(&env))
+        (bal(&env, &get(&env, &Key::Settlement)), held(&env) + fees(&env))
     }
 
     // ----- owner -----------------------------------------------------------------
@@ -421,8 +464,8 @@ impl AutoBuy {
     // ----- anyone ----------------------------------------------------------------
 
     /// Make a plan's next buy. `spot_in` is the part of the daily amount that
-    /// goes to the swap; the rest must cover the premium of `offer_id` for the
-    /// whole quantity received. The caller chooses only within the owner's
+    /// goes to the swap; the rest must cover the fee and the premium of
+    /// `offer_id` for the whole quantity received. The caller chooses only within the owner's
     /// terms and receives nothing.
     pub fn run(env: Env, id: u64, adapter: Address, offer_id: u64, spot_in: i128) -> Result<Run, Error> {
         not_paused(&env)?;
@@ -450,11 +493,13 @@ impl AutoBuy {
         let usd: Address = get(&env, &Key::Settlement);
         let me = env.current_contract_address();
 
-        // at least everything the premium cannot need goes into the asset
+        // at least everything the premium and the fee cannot need goes into the asset
         let max_premium = share_floor(t.daily, t.max_premium_bps)?;
-        if spot_in < t.daily - max_premium || spot_in >= t.daily {
+        let fee_bps: u32 = get(&env, &Key::FeeBps);
+        if spot_in < t.daily - max_premium - share_floor(t.daily, fee_bps)? || spot_in >= t.daily {
             return Err(Error::BadSplit);
         }
+        let fee = share_floor(spot_in, fee_bps)?;
         // fails on a stale or disputed price: then there is no buy
         let reference = registry.spot_price(&p.instrument).price;
 
@@ -490,17 +535,19 @@ impl AutoBuy {
 
         // leg 2: the guarantee, for exactly the quantity received
         let premium = premium_for(received, offer.premium_per_unit, offer.unit_scale)?;
-        if premium > max_premium || premium > t.daily - spot_in {
+        if premium > max_premium || premium > t.daily - spot_in - fee {
             return Err(Error::PremiumTooHigh);
         }
         if premium > 0 {
             authorize_transfer(&env, &usd, &options_addr, premium);
         }
         let pos = options.fill_offer(&me, &p.owner, &offer_id, &received, &premium);
-        let spent = before.0 - bal(&env, &usd);
-        if pos.owner != p.owner || pos.qty != received || spent != spot_in + premium {
+        if pos.owner != p.owner || pos.qty != received || before.0 - bal(&env, &usd) != spot_in + premium {
             return Err(Error::DeliveryMismatch);
         }
+        // the fee stays here, but no longer belongs to the owner's deposit
+        let spent = spot_in + premium + fee;
+        env.storage().instance().set(&Key::Fees, &(fees(&env) + fee));
 
         // leg 3: to the owner, or into the owner's take-profit order
         let order = if t.take_profit_bps > 0 {
@@ -531,6 +578,7 @@ impl AutoBuy {
             spent,
             received,
             premium,
+            fee,
             position: pos.id,
             strike,
             expiry: offer.expiry,
@@ -546,6 +594,7 @@ impl AutoBuy {
             spent,
             received,
             premium,
+            fee,
             position: r.position,
             order,
         }

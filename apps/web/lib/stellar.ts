@@ -182,10 +182,10 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
     "Paused NotFound NotOwner NotOpen DeadlinePassed DeadlineNotPassed InvalidTerms SpotDisabled AdapterNotAllowed LimitNotMet MinOutNotMet TriggerNotMet OfferMismatch PremiumAboveMax DeliveryMismatch NotRwa MathError NotGateway EscrowMismatch",
   ),
   [D.auto_buy]: names(
-    "Paused NotFound NotActive TooEarly InvalidTerms NotRwa Disabled AdapterNotAllowed PriceTooHigh PremiumTooHigh OfferMismatch BadSplit DeliveryMismatch MathError Insolvent",
+    "Paused NotFound NotActive TooEarly InvalidTerms NotRwa Disabled AdapterNotAllowed PriceTooHigh PremiumTooHigh OfferMismatch BadSplit DeliveryMismatch MathError Insolvent FeeTooHigh NoFees",
   ),
   [D.auto_switch]: names(
-    "Paused NotFound NotOpen InvalidTerms NotRwa Disabled AdapterNotAllowed TriggerNotMet DeadlinePassed DeadlineNotPassed PriceTooFar DeliveryMismatch MathError Insolvent",
+    "Paused NotFound NotOpen InvalidTerms NotRwa Disabled AdapterNotAllowed TriggerNotMet DeadlinePassed DeadlineNotPassed PriceTooFar DeliveryMismatch MathError Insolvent FeeTooHigh NoFees",
   ),
   [D.registry]: {
     ...names("NotFound CryptoOptionsForbidden BadOraclePolicy FeedMetadataMismatch TokenDecimalsMismatch BadRiskSettings SettlementDecimals NoPendingAdmin"),
@@ -194,6 +194,7 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
   smart: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs NoRecoveryKey RecoveryNotAllowed NoPending TooEarly BadDelay"),
   evm: names("CallNotAllowed RecipientNotAllowed OverTxLimit OverDailyLimit UnsupportedContext MalformedArgs BadSignature WrongSigner"),
 };
+for (const k of ["auto_buy", "auto_switch"]) if (D[`${k}_v1`]) CONTRACT_ERRORS[D[`${k}_v1`]] = CONTRACT_ERRORS[D[k]];
 for (const k of ["aquarius_adapter", "soroswap_adapter"])
   if (D[k]) CONTRACT_ERRORS[D[k]] = { ...names("BadAmount BadToken Slippage DeliveryMismatch NoPool"), 3: "Slippage (the price moved; try again)" };
 // Stellar Asset Contract (TESTUSD, TGOLD) errors.

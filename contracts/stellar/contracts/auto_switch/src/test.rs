@@ -71,7 +71,7 @@ fn setup<'a>() -> Ctx<'a> {
         id
     };
     let (a, b) = (pool(&gold, u(40_000_000), u(10_000)), pool(&bond, u(40_000_000), u(40_000_000)));
-    let id = env.register(AutoSwitch, (admin, reg_id, vec![&env, a.clone(), b.clone()]));
+    let id = env.register(AutoSwitch, (admin, reg_id, vec![&env, a.clone(), b.clone()], 20u32));
     gold.mint(&user, u(2));
     let c = Ctx {
         sw: AutoSwitchClient::new(&env, &id),
@@ -126,11 +126,13 @@ fn one_signature_then_anyone_switches_gold_into_bonds() {
     let o = execute(&c, id).unwrap();
     // two pool fees of 0.3% and a little price impact
     assert!(o.usd > u(3_985) && o.usd < u(3_989), "{}", o.usd);
-    assert!(o.received > u(3_972) && o.received < u(3_978), "{}", o.received);
+    assert_eq!(o.fee, o.usd * 20 / 10_000); // 0.2% of what the sale brought
+    assert!(o.received > u(3_964) && o.received < u(3_970), "{}", o.received);
     assert_eq!((c.bond.balance(&c.user), o.status, o.executed_at), (o.received, Status::Done, T0));
-    for t in [&c.gold, &c.usd, &c.bond] {
+    for t in [&c.gold, &c.bond] {
         assert_eq!(c.sw.solvency(&t.id), (0, 0));
     }
+    assert_eq!(c.sw.solvency(&c.usd.id), (o.fee, o.fee));
     assert_eq!(execute(&c, id), Err(Error::NotOpen));
     assert_eq!(c.sw.try_cancel(&id), Err(Ok(Error::NotOpen)));
 }
@@ -269,4 +271,30 @@ fn rejects_terms_nobody_should_sign() {
     c.reg.set_instrument(&g);
     assert_eq!(c.sw.try_create(&c.user, &t), Err(Ok(Error::NotRwa)));
     assert_eq!(c.gold.balance(&c.user), u(2));
+}
+
+#[test]
+fn the_admin_can_take_fees_and_nothing_else() {
+    let c = setup();
+    let (a, b) = (c.sw.create(&c.user, &terms(&c)), c.sw.create(&c.user, &terms(&c)));
+    let to = Address::generate(&c.env);
+    assert_eq!(c.sw.try_withdraw_fees(&to), Err(Ok(Error::NoFees)));
+    let o = execute(&c, a).unwrap();
+    assert_eq!(c.sw.fee_info(), (20, o.fee));
+    c.env.set_auths(&[]);
+    assert!(c.sw.try_withdraw_fees(&to).is_err());
+    c.env.mock_all_auths();
+    assert_eq!(c.sw.withdraw_fees(&to), o.fee);
+    assert_eq!((c.usd.balance(&to), c.sw.solvency(&c.usd.id)), (o.fee, (0, 0)));
+    // the waiting deposit is untouched, and cancelling costs nothing
+    assert_eq!(c.sw.solvency(&c.gold.id), (u(1), u(1)));
+    assert_eq!(c.sw.cancel(&b), u(1));
+    assert_eq!(c.sw.try_withdraw_fees(&to), Err(Ok(Error::NoFees)));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #15)")]
+fn cannot_be_deployed_with_a_high_fee() {
+    let c = setup();
+    c.env.register(AutoSwitch, (c.user.clone(), c.reg.address.clone(), Vec::<Address>::new(&c.env), 51u32));
 }

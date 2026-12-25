@@ -68,7 +68,14 @@ The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The optio
 
 ## Protocol fees
 
-The options market charges `fee_bps` = 100 (1% of the premium, out of the writer's side; hard cap 500). The order engine, `auto_buy` and `auto_switch` charge nothing. The proposal for a real product is 0.2% of each purchase and switch; it is not implemented (see README "Fees").
+| Contract | Fee | Rounding |
+|---|---|---|
+| `options_market` | `floor(premium × 100 / 10 000)`, out of the writer's side; hard cap 500 bps | down |
+| `auto_buy` | `floor(spot_in × 20 / 10 000)`; swap, premium and fee together never exceed the daily amount | down |
+| `auto_switch` | `floor(sale proceeds × 20 / 10 000)`, taken before the purchase | down |
+| `order_engine` | none | |
+
+The rate of `auto_buy` and `auto_switch` is a constructor argument (at most 50 bps) without a setter. Their solvency check is `balance ≥ deposits + fees not withdrawn`, and `withdraw_fees` moves the second part only. "At least" amounts in the app include the fee.
 
 ## What the model does not do
 

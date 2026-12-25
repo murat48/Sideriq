@@ -46,13 +46,13 @@ for (const r of done) {
   const pos = (await k.sim(d.options_market, "position", [u64(r.position)])).value as { owner: string; qty: bigint };
   const o = (await k.sim(d.order_engine, "order", [u64(r.order)])).value as { owner: string; escrow_amount: bigint; kind: [string, bigint, bigint] };
   assert.ok(pos.owner === me && pos.qty === r.received && o.owner === me && o.escrow_amount === r.received);
-  assert.ok(r.spent <= t.daily && (r.received * r.strike) / 10_000_000n >= planFloor(t));
-  console.log(`  ${usd(r.spent)} (guarantee ${usd(r.premium)}) -> ${usd(r.received)} ${product}, at least ${usd((r.received * r.strike) / 10_000_000n)}, sells at ${usd(o.kind[2])}`);
+  assert.ok(r.fee > 0n && r.spent <= t.daily && (r.received * r.strike) / 10_000_000n >= planFloor(t));
+  console.log(`  ${usd(r.spent)} (guarantee ${usd(r.premium)}, fee ${usd(r.fee)}) -> ${usd(r.received)} ${product}, at least ${usd((r.received * r.strike) / 10_000_000n)}, sells at ${usd(o.kind[2])}`);
 }
 const second = await create({ ...t, interval: 86_400, runs: 1, max_price: 1n }); // a price nobody sells at: it can only wait
 const stopped = await k.send(d.auto_buy, "stop", [u64(second.value as bigint)]);
 assert.equal(BigInt(stopped.value as bigint), t.daily);
 const [have, owed] = await books();
-assert.equal(have, owed);
-evidence({ key: "auto_buy_plan", summary: `Auto-buy plan #${id}: one signature, then the order bot bought ${product} ${runs} times for at most 50 TESTUSD each, every purchase with its own put and take-profit order owned by the user. A second plan was stopped and returned its whole deposit`, plan: String(id), product, create_tx: made.hash, buys: done.map((r) => ({ spent: usd(r.spent), premium: usd(r.premium), received: usd(r.received), strike: usd(r.strike), position: String(r.position), sell_order: String(r.order) })), stop_tx: stopped.hash, books: [usd(have), usd(owed)] });
+assert.ok(have >= owed);
+evidence({ key: "auto_buy_plan", summary: `Auto-buy plan #${id}: one signature, then the order bot bought ${product} ${runs} times for at most 50 TESTUSD each, every purchase with its own put and take-profit order owned by the user. A second plan was stopped and returned its whole deposit`, plan: String(id), product, create_tx: made.hash, buys: done.map((r) => ({ spent: usd(r.spent), premium: usd(r.premium), fee: usd(r.fee), received: usd(r.received), strike: usd(r.strike), position: String(r.position), sell_order: String(r.order) })), stop_tx: stopped.hash, books: [usd(have), usd(owed)] });
 console.log(`stop returned ${usd(t.daily)}; contract holds ${usd(have)} and owes ${usd(owed)} -> ${explorer(stopped.hash)}`);

@@ -36,6 +36,8 @@ export const PLAN_LEVELS: Record<string, readonly (readonly [number, number])[]>
 /** Each guarantee runs about a week from its own purchase. */
 const TERM_MIN = 4 * DAY, TERM_MAX = 11 * DAY;
 export const PLAN_MAX_DEV_BPS = 100;
+/** SIDERIQ's fee on the money that goes to a purchase or a switch. Fixed in the deployed contracts (`fee_info`); the first versions had none. */
+export const FEE_BPS = 20;
 
 export function planTerms(p: { instrument: string; level: number; daily: bigint; runs: number; interval?: number; takeProfitBps?: number; maxPrice?: bigint }): PlanTerms {
   const [strike, premium] = (PLAN_LEVELS[p.instrument] ?? PLAN_LEVELS.TGOLD)[p.level];
@@ -46,11 +48,11 @@ export function planTerms(p: { instrument: string; level: number; daily: bigint;
 }
 
 /**
- * The least one day's purchase is worth on its guarantee's date, whatever happens: highest premium,
+ * The least one day's purchase is worth on its guarantee's date, whatever happens: highest premium, the fee,
  * highest price above the market and lowest strike the contract accepts. Rounded down.
  */
-export function planFloor(t: Pick<PlanTerms, "daily" | "min_strike_bps" | "max_premium_bps" | "max_dev_bps">): bigint {
-  const spot = t.daily - (t.daily * BigInt(t.max_premium_bps)) / BPS;
+export function planFloor(t: Pick<PlanTerms, "daily" | "min_strike_bps" | "max_premium_bps" | "max_dev_bps">, feeBps = FEE_BPS): bigint {
+  const spot = t.daily - (t.daily * BigInt(t.max_premium_bps)) / BPS - (t.daily * BigInt(feeBps)) / BPS;
   return (spot * BigInt(t.min_strike_bps)) / (BPS + BigInt(t.max_dev_bps));
 }
 
@@ -87,18 +89,18 @@ export function planOffers<O extends PlanOffer>(offers: O[], instrument: string,
 }
 
 /**
- * How much of the daily amount goes to the swap, so that the rest covers the premium for everything
+ * How much of the daily amount goes to the swap, so that the rest covers the fee and the premium for everything
  * received. `out` is a venue's quote for the whole daily amount. Null: the premium is above the
  * owner's cap. Leaves 0.05% of the day's money as room for the quote to move; it stays in the plan.
  */
-export function planSplit(t: Pick<PlanTerms, "daily" | "max_premium_bps">, out: bigint, premiumPerUnit: bigint): bigint | null {
+export function planSplit(t: Pick<PlanTerms, "daily" | "max_premium_bps">, out: bigint, premiumPerUnit: bigint, feeBps = FEE_BPS): bigint | null {
   if (out <= 0n) return null;
-  // spot + out * spot / daily * premium <= daily
-  const all = t.daily * S7 + out * premiumPerUnit;
-  const spot = (t.daily * t.daily * S7) / all - t.daily / 2_000n;
+  // spot + spot * fee + out * spot / daily * premium <= daily
+  const all = t.daily * S7 * (BPS + BigInt(feeBps)) + out * premiumPerUnit * BPS;
+  const spot = (t.daily * t.daily * S7 * BPS) / all - t.daily / 2_000n;
   const cap = (t.daily * BigInt(t.max_premium_bps)) / BPS;
   if (spot <= 0n || ceilDiv(out * spot * premiumPerUnit, t.daily * S7) > cap) return null;
-  const least = t.daily - cap;
+  const least = t.daily - cap - (t.daily * BigInt(feeBps)) / BPS;
   return spot < least ? least : spot;
 }
 

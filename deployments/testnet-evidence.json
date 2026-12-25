@@ -523,5 +523,44 @@
     "token": "CBOCSNRNNK6Q3UJRN4ANPHARGQ7AUWITCODBQBBAG3WXCRXIN2XNFRVP",
     "relay": "CBDVLNCFGEQVZCHMHV6ASCJQKDE32AYZEMSQBXYSZOQQ5SQITQO7TANG",
     "registry_price": "1.0832"
+  },
+  {
+    "at": "2026-12-25T10:52:12.626Z",
+    "key": "auto_switch",
+    "summary": "Switch order #1: one signature, then the order bot sold 0.0100 TGOLD and bought TBOND with the money in one transaction. A second order was cancelled and returned its deposit",
+    "order": "1",
+    "create_tx": "7b631817a1e17c2ba9ca4bb2db3c740abcc66fa1adffb0073729920c080cc1c0",
+    "usd": "36.2388",
+    "fee": "0.0725",
+    "received": "33.2500",
+    "cancel_tx": "838e273aab92243f40100aa632e1a2541c0ad8c17c95388c9eed2e7ff47b0269",
+    "books": [
+      "0.0000",
+      "0.0000"
+    ]
+  },
+  {
+    "at": "2026-12-25T10:54:38.149Z",
+    "key": "fees",
+    "summary": "0.2% fee, fixed at deployment, in new auto-buy and auto-switch contracts. Plan #1 made two purchases of at most 50 TESTUSD each, fee included; the admin withdrew the switch fee and nothing else",
+    "auto_buy": "CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI",
+    "auto_switch": "CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2",
+    "buy_txs": [
+      "ed9c9c345f4da3dc1b48942eac9f720e9bd00b085be8436940034431678cc707",
+      "73c9bb4c39830f1494e696655aa728011c79d697d73903f5ad891abb73ac9a5b"
+    ],
+    "buys": [
+      {
+        "spent": "49.9747",
+        "premium": "0.5278",
+        "fee": "0.0987"
+      },
+      {
+        "spent": "49.9747",
+        "premium": "0.5278",
+        "fee": "0.0987"
+      }
+    ],
+    "withdraw_tx": "c4e0acfbdaf1b2917b9f244b02154bcb7790488e77ad6c139d3d16dad15e3032"
   }
 ]

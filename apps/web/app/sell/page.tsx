@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { nativeToScVal } from "@stellar/stellar-sdk";
 import { Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
+import { FEE_BPS } from "@sideriq/sdk";
 import { limitMinOut, stopMinOut } from "@/lib/autosell";
 import { D, VENUES } from "@/lib/config";
 import { f7, fpx, rel, safeP7, S7 } from "@/lib/format";
@@ -175,8 +176,8 @@ function SellOrders() {
     switches.refresh();
     bal.refresh();
   }
-  const cancelSwitch = (id: bigint) =>
-    cancelTx.run((st) => act(D.auto_switch, "cancel", [u64(id)], st)).then(() => {
+  const cancelSwitch = (contract: string, id: bigint) =>
+    cancelTx.run((st) => act(contract, "cancel", [u64(id)], st)).then(() => {
       switches.refresh();
       bal.refresh();
     });
@@ -285,7 +286,7 @@ function SellOrders() {
             )}
             {T ? <p className="text-xs text-mute">
               Your price is compared with the {P.source} reference price. The sale and the purchase happen in one transaction: both or neither. Each may be at
-              most {SWITCH_SLIP_BPS / 100}% worse than the market price, pool fee included; otherwise the order waits. Both markets need a live price, so nothing happens while
+              most {SWITCH_SLIP_BPS / 100}% worse than the market price, pool fee included, SIDERIQ&apos;s fee not; otherwise the order waits. Both markets need a live price, so nothing happens while
               one of them is closed. The SIDERIQ order bot checks every 20 seconds. If the bot is down, anyone can execute the order; what is bought can only go to you.
             </p> : <p className="text-xs text-mute">
               &quot;Falls to&quot; follows the {P.source} reference price. That market is closed at weekends, so there is no sale then. &quot;Rises to&quot; follows
@@ -307,7 +308,7 @@ function SellOrders() {
                     <p key={l.dir} className="text-lg text-fg">
                       If {P.noun} {l.dir === "falls" ? "falls to" : "rises to"} <strong className="tabular-nums">${fpx(l.price)}</strong>, {f7(l.qty, P.qtyDp)} {P.id} is sold and{" "}
                       {T.noun} is bought with the money
-                      {toSpot ? <>: about <strong className="tabular-nums">{f7((l.worth * S7) / toSpot, T.qtyDp)} {T.id}</strong> at today&apos;s price of ${fpx(toSpot)}</> : null}.
+                      {toSpot ? <>: about <strong className="tabular-nums">{f7((l.worth * BigInt(10_000 - FEE_BPS) * S7) / (toSpot * 10_000n), T.qtyDp)} {T.id}</strong> at today&apos;s price of ${fpx(toSpot)}</> : null}.
                     </p>
                   ) : (
                     <p key={l.dir} className="text-lg text-fg">
@@ -325,10 +326,10 @@ function SellOrders() {
                 <div className="mt-4">
                   <Line k="Waits until" v={day(now + days * 86400)} />
                   <Line k="If the price is not reached" v={`Your ${P.id} comes back`} />
-                  <Line k="Fees" v={T ? "SIDERIQ: none. Pools: about 0.3% per trade" : "SIDERIQ: none. Pool: about 0.3%"} />
+                  <Line k="Fees" v={T ? `SIDERIQ: ${FEE_BPS / 100}%, about $${f7((legs.reduce((a, l) => a + l.worth, 0n) * BigInt(FEE_BPS)) / 10_000n)}. Pools: about 0.3% per trade` : "SIDERIQ: none. Pool: about 0.3%"} />
                 </div>
                 <p className="mt-3 text-sm text-mute">
-                  {T ? `One signature${legs.length > 1 ? " per order" : ""}. The sale and the purchase happen together or not at all.` : `After a sale you no longer own that ${P.noun}.`}
+                  {T ? `The fee is taken only when the order is carried out. One signature${legs.length > 1 ? " per order" : ""}. The sale and the purchase happen together or not at all.` : `After a sale you no longer own that ${P.noun}.`}
                 </p>
               </>
             )}
@@ -368,7 +369,7 @@ function SellOrders() {
                   const [f, t] = [productById(o.terms.from), productById(o.terms.to)];
                   const open = o.status[0] === "Open";
                   return (
-                    <li key={`s${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <li key={`${o.contract}${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
                       <div className="min-w-0">
                         <div className="font-medium text-fg">
                           {f7(o.terms.amount, f?.qtyDp ?? 4)} {o.terms.from} into {o.terms.to} if it {o.terms.above ? "rises" : "falls"} to ${fpx(o.terms.trigger)}
@@ -378,7 +379,7 @@ function SellOrders() {
                         </div>
                       </div>
                       {open ? (
-                        <Button kind="ghost" onClick={() => cancelSwitch(o.id)} disabled={cancelTx.busy}>Cancel</Button>
+                        <Button kind="ghost" onClick={() => cancelSwitch(o.contract, o.id)} disabled={cancelTx.busy}>Cancel</Button>
                       ) : (
                         <Badge tone={o.status[0] === "Done" ? "ok" : "mute"}>{o.status[0] === "Done" ? "Switched" : o.status[0]}</Badge>
                       )}
