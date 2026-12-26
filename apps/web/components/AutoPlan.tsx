@@ -12,7 +12,7 @@ import { D, VENUES } from "@/lib/config";
 import { f7, fpx, safeP7 } from "@/lib/format";
 import { evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { LEVEL_NAMES, premiumOf, worthText } from "@/lib/guarantee";
-import { requestTestUsd } from "@/lib/onboard";
+import { TopUp } from "@/components/TopUp";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
 import { hasMarket } from "@/lib/marketPrice";
 import { SIM_WINDOW, priceHistory, priceNow } from "@/lib/price";
@@ -59,7 +59,6 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
   const [every, setEvery] = useState(DAY);
   const [max, setMax] = useState("");
   const [made, setMade] = useState<{ hash: string; once: boolean } | null>(null);
-  const [drip, setDrip] = useState<string | null>(null);
 
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const plans = useAsync(async () => (w.actor ? plansOf(w.actor) : []), [w.actor], 15_000);
@@ -311,18 +310,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
           <div className="space-y-5">
             {wait && <p className="text-sm text-warn">{wait}</p>}
             {!wait && tooHigh && <p className="text-sm text-warn">The simulated price is high in its 10-minute wave, so +{rise / 100}% may not be reached. Wait a few minutes until it is low, then buy.</p>}
-            {short && (
-              <div className="flex flex-wrap items-center gap-3 text-sm text-warn">
-                <span>Not enough TESTUSD on this account.</span>
-                {w.actor?.startsWith("C") ? (
-                  <Button kind="ghost" disabled={drip === "…"} onClick={() => {
-                    setDrip("…");
-                    requestTestUsd(w.actor!).then(() => (setDrip("5,000 TESTUSD sent to your account."), bal.refresh()), (e: Error) => setDrip(e.message));
-                  }}>{drip === "…" ? "Sending…" : "Get 5,000 test TESTUSD"}</Button>
-                ) : <Link href="/#start" className="font-medium text-accent hover:underline">Get test dollars</Link>}
-              </div>
-            )}
-            {drip && drip !== "…" && <p className="text-sm text-mute">{drip}</p>}
+            <TopUp actor={w.actor} short={short} onSent={bal.refresh} />
             {ok && <p className="text-sm tabular-nums text-mute">SIDERIQ&apos;s fee: ${f7(amt * BigInt(FEE_BPS) / 10_000n)} {runs === 1 ? "" : "per purchase "}({FEE_BPS / 100}%), already inside the ${f7(amt, 0)}.{T && <> When {P.noun} is sold and {T.noun} bought, 0.2% of that sale too.</>}</p>}
             {capMsg && <p className="text-sm text-warn">{capMsg}</p>}
             {w.canAct ? (

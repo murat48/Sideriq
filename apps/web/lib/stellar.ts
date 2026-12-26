@@ -245,6 +245,8 @@ function errorOrigin(events?: unknown): string | undefined {
     const id = e.contractId;
     if (typeof id === "string") return id;
     if (id instanceof Uint8Array) return StrKey.encodeContract(Buffer.from(id));
+    // the SDK's ContractId object
+    if (typeof (id as { toXDR?: unknown }).toXDR === "function") return StrKey.encodeContract(Buffer.from((id as { toXDR(): Uint8Array }).toXDR()));
   }
   return undefined;
 }

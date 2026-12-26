@@ -7,7 +7,7 @@ import { putLevels, type Terms } from "./guarantee";
 import type { Offer } from "./protocol";
 
 const DAY = 86400;
-const MAX_COLLATERAL = 10_000n * S7; // registry cap per offer
+export const MAX_COLLATERAL = 10_000n * S7; // registry cap per offer
 const nowS = () => Math.floor(Date.now() / 1000);
 const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 

@@ -234,7 +234,7 @@ Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every 
 
 ## Who sells the protection, and at what price
 
-Anyone can write an offer (the **Price floors** page); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
+Anyone can write an offer (**Price floors → Sell a floor**; the buyer uses **Buy a floor** on the same page); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system. The same page also ran between two test accounts of ours with no bot in between: [offer](https://stellar.expert/explorer/testnet/tx/97ac2bbffd22d5a2dea22347306bd85622a03e963ce3a20e64cc86baae2e5647), [purchase of a third of it](https://stellar.expert/explorer/testnet/tx/5ad713320d1a3db88d9fd40471afb8514ac1a4537c75782f5abd7c5c46cafc17), [unsold part taken back](https://stellar.expert/explorer/testnet/tx/368f806ca1face70b9d7f98ec6db4d3826b8e0019724fb9811c1bf02be9969b9).
 
 **Who carries the risk:** the seller. In a sharp fall every guarantee pays at once, so fees that look like steady income can turn into a large loss. At the light level's price on 2026-12-24 (about 0.04% for a week), 7,000 open $50 purchases would bring a seller about $140, and a 20% fall would cost about $42,000. A real seller would probably ask for more than our bot does, and in a real product SIDERIQ would not sell guarantees itself.
 

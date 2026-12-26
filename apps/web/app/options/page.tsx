@@ -1,20 +1,34 @@
 "use client";
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
-import { expiryOn, nextExpiry } from "@sideriq/sdk";
+import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { TopUp } from "@/components/TopUp";
+import { DatePicker } from "@/components/DatePicker";
+import { Outcome } from "@/components/Choices";
+import { MAX_COLLATERAL, useGuaranteeDate } from "@/lib/quotes";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
 import { f7, fpx, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
 import { allOffers, marketConfig, quoteFill, spotPrice, type Offer } from "@/lib/protocol";
-import { addr, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
+import { addr, balance, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
 import { ProductPicker, useProduct, type Product } from "@/lib/products";
 
 const S7 = 10_000_000n;
 
-export default function Options() {
+/** `/options` buys a floor, `/options?sell=1` sells one. */
+export default function Page() {
+  return (
+    <Suspense>
+      <Options />
+    </Suspense>
+  );
+}
+
+function Options() {
+  const selling = useSearchParams().has("sell");
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
@@ -22,6 +36,7 @@ export default function Options() {
   const offers = useAsync(allOffers, [], 20_000);
   const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 30_000);
   const cfg = useAsync(marketConfig, []);
+  const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const [sel, setSel] = useState<bigint | null>(null);
   const [qty, setQty] = useState("0.1");
 
@@ -31,38 +46,48 @@ export default function Options() {
   const q = safeP7(qty);
   const quote = useAsync(async () => (selected && q && q > 0n ? quoteFill(selected.id, q).catch((e: Error) => e.message) : null), [selected?.id, qty]);
 
+  const refresh = () => { offers.refresh(); bal.refresh(); };
+  const poor = typeof quote.data === "object" && !!quote.data && bal.data != null && bal.data < quote.data[0];
+
   async function fill() {
     if (!selected || !q || !w.actor || typeof quote.data === "string" || !quote.data) return;
     const [premium, fee] = quote.data;
     const r = await tx.run((st) =>
       act(D.options_market, "fill_offer", [addr(w.actor!), addr(w.actor!), u64(selected.id), i128(q), i128(premium + fee)], st),
     );
-    if (r) offers.refresh();
+    if (r) refresh();
   }
 
   return (
     <>
       <PageHeader
-        title="Options: price protection for real-world assets"
-        sub="A market between users. One side pays a fee to be protected from a fall; the other earns that fee, takes the risk and locks the full payout first. SIDERIQ sets no prices and keeps 1% of the fee."
+        title="Price floors"
+        sub="A market between two users: one pays a fee for a floor, the other earns the fee and takes the risk. SIDERIQ sets no prices, pays nobody and keeps 1% of the fee."
       />
+      <nav aria-label="What do you want to do?" className="mb-6 grid gap-3 sm:grid-cols-2">
+        <Role href="/options" active={!selling} title="Buy a floor" text="You own something and fear a fall. Pay a fee once; if the price is below the floor on the date, you get the difference." />
+        <Role href="/options?sell=1" active={selling} title="Sell a floor" text="You think the price will hold. Earn the fee, but lock the full payout first and pay the difference if it falls." />
+      </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker />
         <span className="text-xs text-mute">
           {P.blurb} Reference price: {ref.data ? `$${fpx(ref.data.price)}` : "…"} ({P.source}).
         </span>
       </div>
+      {selling ? (
+        <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} mine={open.filter((o) => o.writer === w.actor)} usd={bal.data ?? null} onDone={refresh} />
+      ) : (
       <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
         <div className="min-w-0 space-y-4 lg:col-span-3">
-        <Card title="Available protection" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
+        <Card title="Floors on sale" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
           {offers.error && <p className="text-sm text-bad">{offers.error}</p>}
           {open.length === 0 ? (
-            <Empty>{offers.data ? `No protection offers for ${P.id} are open right now. You can publish one below.` : offers.error ? "The offers could not be loaded." : "Loading offers…"}</Empty>
+            <Empty>{offers.data ? `Nobody sells a floor for ${P.noun} right now.` : offers.error ? "The offers could not be loaded." : "Loading offers…"}</Empty>
           ) : (
             <table>
               <thead>
                 <tr>
-                  <th>Protection</th>
+                  <th>Floor</th>
                   <th>Seller</th>
                   <th className="num">Available ({P.unit})</th>
                   <th className="num">Price / {P.unit}</th>
@@ -95,9 +120,9 @@ export default function Options() {
         )}
         </div>
 
-        <Card title="Buy protection" className="lg:col-span-2">
+        <Card title="Buy this floor" className="lg:col-span-2">
           {!selected ? (
-            <Empty>Pick a protection level on the left.</Empty>
+            <Empty>Choose a floor from the list.</Empty>
           ) : (
             <>
               <p className="text-sm text-fg">{coverLabel(selected.payoff)}</p>
@@ -113,11 +138,12 @@ export default function Options() {
               </div>
               {typeof quote.data === "string" && <p className="mt-2 text-sm text-bad">{quote.data}</p>}
               <div className="mt-4 flex items-center gap-2">
-                <Button onClick={w.canAct ? fill : w.connect} disabled={w.canAct ? !w.actor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
-                  {w.canAct ? "Buy protection" : "Connect wallet"}
+                <Button onClick={w.canAct ? fill : w.connect} disabled={w.canAct ? !w.actor || selected.writer === w.actor || poor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
+                  {w.canAct ? "Buy this floor" : "Connect wallet"}
                 </Button>
-                {w.actAs === "smart" && <Badge tone="warn">smart-account policy must allow options_market.fill_offer</Badge>}
               </div>
+              <div className="mt-3 space-y-2"><TopUp actor={w.actor} short={poor} onSent={bal.refresh} /></div>
+              {selected.writer === w.actor && <p className="mt-2 text-sm text-mute">This is your own offer. Another account can buy it here.</p>}
               <TxStatus s={tx} />
               <Advanced title="Offer details">
                 <div className="grid grid-cols-2 gap-2 text-sm">
@@ -133,26 +159,17 @@ export default function Options() {
           )}
         </Card>
       </div>
-      <Suspense>
-        <SellSection>
-          <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} onDone={offers.refresh} />
-        </SellSection>
-      </Suspense>
+      )}
     </>
   );
 }
 
-/** Collapsed, unless the user came to sell a floor (`?sell=1` from the home page). */
-function SellSection({ children }: { children: ReactNode }) {
-  const open = useSearchParams().has("sell");
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) ref.current?.scrollIntoView();
-  }, [open]);
+function Role({ href, active, title, text }: { href: string; active: boolean; title: string; text: string }) {
   return (
-    <div ref={ref} className="scroll-mt-4">
-      <Advanced title="Sell protection: set your own price and lock your own money" defaultOpen={open}>{children}</Advanced>
-    </div>
+    <Link href={href} scroll={false} aria-current={active ? "page" : undefined} className={`rounded-xl border-2 bg-panel p-5 ${active ? "border-accent" : "border-transparent hover:border-line"}`}>
+      <span className="block text-xl font-semibold text-fg">{title}</span>
+      <span className="mt-1 block text-base text-mute">{text}</span>
+    </Link>
   );
 }
 
@@ -173,101 +190,103 @@ function Info({ k, v }: { k: string; v: React.ReactNode }) {
 /** Plain decimal string (no thousands separators) for an input field. */
 const dec = (v: bigint) => fpx(v).replace(/,/g, "");
 
-function WriteOffer({ product: P, refPrice, feeBps, onDone }: { product: Product; refPrice: bigint | null; feeBps: number; onDone: () => void }) {
+function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { product: Product; refPrice: bigint | null; feeBps: number; mine: Offer[]; usd: bigint | null; onDone: () => void }) {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
-  const [kind, setKind] = useState<"Put" | "PutSpread">("Put");
-  const [k1, setK1] = useState("3900");
-  const [k2, setK2] = useState("3500");
-  const [qty, setQty] = useState("1");
-  const [prem, setPrem] = useState("40");
-  const [hours, setHours] = useState("168");
-  // Defaults around the live reference price of the chosen product: strikes 5% and 10% below, premium about 0.5%, about a week
-  // (auto-buy plans take full puts that end 4 to 11 days ahead).
+  const date = useGuaranteeDate();
+  const [floor, setFloor] = useState("");
+  const [qty, setQty] = useState("");
+  const [prem, setPrem] = useState("");
+  // Starting values around the live price: a floor 5% below it, a fee of 0.5%, about $200 worth.
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
     if (!refPrice || seeded) return;
     setSeeded(true);
-    setK1(dec((refPrice * 95n) / 100n));
-    setK2(dec((refPrice * 90n) / 100n));
+    setFloor(dec((refPrice * 95n) / 100n));
     setPrem(dec((refPrice * 5n) / 1000n));
+    setQty(String(Number((2_000_000_000 / Number(refPrice)).toPrecision(1))));
   }, [refPrice, seeded]);
-  useEffect(() => {
-    const now = Math.floor(Date.now() / 1000);
-    setHours(String(Math.floor((nextExpiry(now, 7) - now) / 3600)));
-  }, []);
 
-  const payoff = useMemo<PayoffNative | null>(() => {
-    const a = safeP7(k1);
-    const b = safeP7(k2);
-    if (!a) return null;
-    return kind === "Put" ? ["Put", a] : b ? ["PutSpread", a, b] : null;
-  }, [kind, k1, k2]);
-  const q = safeP7(qty);
-  const p7 = safeP7(prem);
-  const earn = p7 && q ? (((q * p7) / S7) * BigInt(10_000 - feeBps)) / 10_000n : null;
-  const end = Math.floor(Date.now() / 1000) + Number(hours) * 3600;
-  const shut = Number.isFinite(end) && new Date(expiryOn(end) * 1000).getUTCDate() !== new Date(end * 1000).getUTCDate();
-  const collateral = payoff && q ? (q * maxPayoutPerUnit(payoff) + S7 - 1n) / S7 : null;
+  const [k, q, p] = [safeP7(floor), safeP7(qty), safeP7(prem)];
+  const terms = useMemo(() => {
+    if (!k || !q || !p || k <= 0n || q <= 0n || p <= 0n) return null;
+    const locked = (q * k + S7 - 1n) / S7;
+    const earn = (((q * p) / S7) * BigInt(10_000 - feeBps)) / 10_000n;
+    return { locked, earn, after10: earn - (locked + 9n) / 10n };
+  }, [k, q, p, feeBps]);
+  const tooMuch = !!terms && terms.locked > MAX_COLLATERAL;
+  const poor = !!terms && usd !== null && usd < terms.locked;
+  const above = !!k && !!refPrice && k >= refPrice;
+  const net = (v: bigint) => (v < 0n ? `−$${f7(-v)}` : `+$${f7(v)}`);
 
   async function create() {
-    if (!payoff || !q || !w.actor) return;
-    const p = safeP7(prem);
-    if (!p) return;
-    // Align expiry to the 5-minute oracle resolution.
-    const now = Math.floor(Date.now() / 1000);
-    const expiry = BigInt(Math.ceil((now + Number(hours) * 3600) / 300) * 300);
-    const pv = payoff[0] === "Put" ? enumVal("Put", i128(payoff[1])) : enumVal("PutSpread", i128(payoff[1]), i128(payoff[2]));
+    if (!terms || !k || !q || !p || !w.actor || !date.expiry) return;
+    const expiry = BigInt(date.expiry);
     const r = await tx.run((st) =>
-      act(D.options_market, "create_offer", [addr(w.actor!), sym(P.id), pv, i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
+      act(D.options_market, "create_offer", [addr(w.actor!), sym(P.id), enumVal("Put", i128(k)), i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
     );
     if (r) onDone();
   }
+  const cancel = (id: bigint) => tx.run((st) => act(D.options_market, "cancel_offer", [addr(w.actor!), u64(id)], st)).then(onDone);
 
   return (
-    <Card title="Sell protection">
-      <div className="grid gap-3 md:grid-cols-6">
-        <Field label="Payoff">
-          <Select value={kind} onChange={(e) => setKind(e.target.value as "Put" | "PutSpread")}>
-            <option value="PutSpread">Put spread</option>
-            <option value="Put">Put</option>
-          </Select>
-        </Field>
-        <Field label={kind === "Put" ? "Strike" : "Upper strike"}>
-          <Input value={k1} onChange={(e) => setK1(e.target.value)} />
-        </Field>
-        {kind === "PutSpread" && (
-          <Field label="Lower strike">
-            <Input value={k2} onChange={(e) => setK2(e.target.value)} />
-          </Field>
-        )}
-        <Field label={`Quantity (${P.id})`}>
-          <Input value={qty} onChange={(e) => setQty(e.target.value)} />
-        </Field>
-        <Field label="Premium / unit">
-          <Input value={prem} onChange={(e) => setPrem(e.target.value)} />
-        </Field>
-        <Field label="Expiry (hours)">
-          <Input value={hours} onChange={(e) => setHours(e.target.value)} />
-        </Field>
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <Card title="Your offer">
+          <div className="space-y-5">
+            <Field label={`You pay the buyer if ${P.noun} is below ($ per ${P.unit})`} hint={refPrice ? `Now $${fpx(refPrice)}. A higher floor earns more and is riskier.` : undefined}>
+              <Input inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} />
+            </Field>
+            {above && <p className="text-sm text-warn">This floor is above today&apos;s price: you would already owe the difference.</p>}
+            <Field label={`How much ${P.noun} do you cover? (${P.unit})`} hint="Buyers can take a part of it.">
+              <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+            </Field>
+            <Field label={`The fee you ask ($ per ${P.unit})`} hint={terms && q && p ? `$${f7((q * p) / S7)} for all of it. The buyer pays it once, when they buy.` : undefined}>
+              <Input inputMode="decimal" value={prem} onChange={(e) => setPrem(e.target.value)} />
+            </Field>
+            <DatePicker d={date} any shown={null} note="only the price on this day counts" />
+          </div>
+        </Card>
+        <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
+          <h2 className="text-lg font-semibold">If all of it is sold</h2>
+          <ul className="mt-2 divide-y divide-paper/15">
+            <Outcome when="You lock now" what={terms ? `$${f7(terms.locked)}` : "—"} note="test dollars; the full payout" bad />
+            <Outcome when={`${P.name} is at or above $${k ? fpx(k) : "—"}`} what={terms ? net(terms.earn) : "—"} note={`you keep the fee, after our ${feeBps / 100}%`} />
+            <Outcome when="It is 10% below the floor" what={terms ? net(terms.after10) : "—"} note="you pay the difference" bad />
+            <Outcome when="It falls to zero" what={terms ? net(terms.earn - terms.locked) : "—"} note="the most you can lose" bad />
+          </ul>
+          <div className="mt-4">
+            <Button onClick={w.canAct ? create : w.connect} disabled={w.canAct ? !w.actor || !terms || !date.expiry || tooMuch || poor || tx.busy : w.connecting}>
+              {w.canAct ? `Lock $${terms ? f7(terms.locked) : "—"} and publish` : "Connect wallet"}
+            </Button>
+          </div>
+          {tooMuch && <p className="mt-3 text-sm">One offer can lock at most $10,000. Cover less {P.noun}.</p>}
+          <p className="mt-4 text-sm text-slab-mute">
+            The contract holds the money, not SIDERIQ. It can only go to the buyer or back to you. You can take back the unsold part at any time; a sold part stays until its date.
+          </p>
+        </section>
       </div>
-      {collateral !== null && earn !== null && (
-        <p className="mt-4 text-sm text-fg">
-          If all of it is sold you earn {f7(earn)} TESTUSD, after SIDERIQ&apos;s {feeBps / 100}%. If {P.noun} falls below ${payoff && fpx(payoff[1])} on the date you pay the difference: at worst you lose {f7(collateral > earn ? collateral - earn : 0n)} TESTUSD.
-          What is already sold cannot be taken back before its date.
-        </p>
-      )}
-      {shut && P.id !== "TBOND" && <p className="mt-2 text-sm text-warn">That day has no market prices (weekend or holiday), so the floor would be void. Choose another number of hours.</p>}
-      <div className="mt-4 flex flex-wrap items-center gap-4">
-        <Button onClick={create} disabled={!w.actor || !collateral || tx.busy}>
-          Lock {collateral ? f7(collateral) : "—"} TESTUSD & publish offer
-        </Button>
-        <span className="text-xs text-mute">
-          Collateral = qty × max payout, rounded up. It is locked in the market contract and can only go to the buyer&apos;s payout or back to you.
-        </span>
-      </div>
+      <TopUp actor={w.actor} short={poor && !tooMuch} onSent={onDone} />
       <TxStatus s={tx} />
-    </Card>
+      {mine.length > 0 && (
+        <Card title={`Your ${P.noun} offers on sale`}>
+          <ul className="-my-3 divide-y divide-line">
+            {mine.map((o) => (
+              <li key={String(o.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span>
+                  <span className="block text-fg">{coverLabel(o.payoff)}, {day(o.expiry)}</span>
+                  <span className="block text-sm text-mute">
+                    {f7(o.qty_filled, P.qtyDp)} of {f7(o.qty_total, P.qtyDp)} {P.unit} sold · ${fpx(o.premium_per_unit)} per {P.unit}
+                  </span>
+                </span>
+                <Button kind="ghost" onClick={() => cancel(o.id)} disabled={tx.busy}>Take back the unsold part</Button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-sm text-mute">Another account can buy these under <Link href="/options" className="font-medium text-accent hover:underline">Buy a floor</Link>.</p>
+        </Card>
+      )}
+    </div>
   );
 }
