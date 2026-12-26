@@ -18,6 +18,8 @@ Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verif
 
 Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **TEUR** (a euro money-market fund stand-in) and **TBOND** (a token that follows the price of USTRY, Etherfuse's US Treasury token on Stellar mainnet). The same contracts, payload and keeper handle all of them; the web app has a product picker. A fifth entry, **Demo gold** (TGOLDSIM), is a FIXTURE with a simulated price, for [showing a whole plan in minutes](#prices).
 
+> **TESTUSD stands in for USDT0.** USDT0 exists only on mainnet, so everything here is paid, locked and settled in TESTUSD, a test token with no value. It crosses from Arbitrum as a LayerZero OFT, the token standard USDT0 is built on. It is not USDT0 and is never labelled as it; using the real one is the mainnet plan and has not been tested.
+
 > **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value; TBOND is not a bond and pays nothing. Prices are real market data (except Demo gold, a FIXTURE), but the gold, silver and bond prices are **relayed by one SIDERIQ operator key**, not a decentralized oracle. Offers and positions keep the oracle policy they were created with, so older gold guarantees still settle on Reflector's testnet feed, and offers #1–#2 on the **FIXTURE** oracles. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## See it run

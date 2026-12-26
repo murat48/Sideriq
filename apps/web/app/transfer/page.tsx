@@ -273,7 +273,7 @@ export default function Transfer() {
 
   return (
     <>
-      <PageHeader title={`Buy ${P.noun} from Ethereum`} sub="Pay with your Ethereum wallet on Arbitrum. LayerZero carries your money and your order to Stellar, where it is bought for you." />
+      <PageHeader title={`Buy ${P.noun} from Ethereum`} sub="Pay with your Ethereum wallet on Arbitrum. LayerZero carries your money and your order to Stellar, where it is bought for you. You pay in TESTUSD, which stands in for USDT0 and travels the same way, as a LayerZero OFT." />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr] lg:items-start">
         <Card>
@@ -405,7 +405,7 @@ export default function Transfer() {
                       </a>
                     </>
                   ) : (
-                    "Free testnet faucet, once a day. No value."
+                    "Free testnet faucet, once a day. Stands in for USDT0. No value."
                   )}
                 </span>
               </div>

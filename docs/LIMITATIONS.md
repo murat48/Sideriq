@@ -9,7 +9,7 @@ SIDERIQ is a hackathon build on public testnets. Read this before drawing conclu
 
 ## Test stand-ins
 
-- **TESTUSD** is a test asset, not USDT0. USDT0 is mainnet-only, and no stand-in is named or styled as USDT0.
+- **TESTUSD** is a test asset that stands in for USDT0. It is not USDT0: USDT0 is mainnet-only, no token here is named or styled as USDT0, and nothing has been tested with the real one.
 - **TGOLD** is a test asset, not Matrixdock XAUm. It has no backing, redemption or value.
 - **Gold prices come from two sources but one operator.** Since 2026-12-24 the TGOLD policy needs Reflector mainnet and gold-api.com XAU/USD, both fresh and within 0.5% of their mean. Testnet contracts cannot read either, so one SIDERIQ key posts both (`scripts/ts/price-relay.ts`). The check stops a frozen or wrong source, not a dishonest or stolen operator key. If either source or the relay is down for 15 minutes, there is no gold price and everything that needs one waits. Guarantees sold before the change keep Reflector's testnet feed and settle on it, whatever the market price is.
 - **No gold, silver or euro prices at weekends and on holidays.** The 15-minute freshness check then fails, so purchases by plans, switch orders, stop triggers and settlement wait. Expiries are only created on open days. gold-api.com can keep repeating its last price; the 2-source rule still needs Reflector.

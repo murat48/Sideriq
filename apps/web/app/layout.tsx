@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <WalletProvider>
           <ProductProvider>
           <div className="bg-well px-4 py-1.5 text-center text-xs text-mute">
-            Testnet demo: TESTUSD, TGOLD, TSILVER, TEUR, TBOND and TGOLDSIM are test tokens with no value. Not a financial product.
+            Testnet demo: TESTUSD, TGOLD, TSILVER, TEUR, TBOND and TGOLDSIM are test tokens with no value. <strong className="font-semibold">TESTUSD stands in for USDT0</strong>, which exists only on mainnet; it is not USDT0. Not a financial product.
           </div>
           <Nav />
           <EvmWalletDialog />

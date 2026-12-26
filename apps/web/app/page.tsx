@@ -284,7 +284,7 @@ function StellarGuide() {
     },
     {
       title: "Get test dollars",
-      text: "5,000 TESTUSD, free, once a day. No value.",
+      text: "5,000 TESTUSD, free, once a day. They stand in for USDT0, which exists only on mainnet. No value.",
       done: (s?.testusd ?? 0) >= 100,
       action: (
         <Button onClick={() => run("usd", () => requestTestUsd(w.address!))} disabled={!!busy}>
@@ -414,7 +414,7 @@ function EthereumGuide() {
     },
     {
       title: "Get test dollars",
-      text: "2,000 TESTUSD on Arbitrum Sepolia, free, once a day. No value.",
+      text: "2,000 TESTUSD on Arbitrum Sepolia, free, once a day. They stand in for USDT0, which exists only on mainnet. No value.",
       done: usd >= 100n * 10_000_000n,
       action: (
         <Button onClick={() => run("usd", () => requestArbTestUsd(ev.address!), true)} disabled={!!busy}>
