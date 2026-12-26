@@ -283,7 +283,7 @@ export default function Transfer() {
             </Question>
           </div>
           <Advanced title="Details & settings">
-            <Field label="Guarantee" hint="The least your purchase is worth on the date below. A lower one costs less.">
+            <Field label="Price floor" hint="The least your purchase is worth on the date below. A lower one costs less.">
               <Select value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
                 {LEVEL_NAMES.map((name, i) => {
                   const x = levels[i];
@@ -293,7 +293,7 @@ export default function Transfer() {
                     </option>
                   );
                 })}
-                <option value={-1}>No guarantee</option>
+                <option value={-1}>No price floor</option>
               </Select>
             </Field>
             {level >= 0 && <DatePicker d={until} any={quotes.any} shown={offer?.expiry ?? null} />}
@@ -324,7 +324,7 @@ export default function Transfer() {
               <ul className="mt-5 divide-y divide-slab-line">
                 {mode === "protected" && at !== null && <Outcome when="If it falls" what={<>at least ${worthText(at)}</>} note={`on ${new Date(Number(offer!.expiry) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`} />}
                 <Outcome when="If it rises" what="all yours" note="no upper limit" />
-                {(mode === "spot" || offer) && <Outcome when="You pay" what={`$${f7(pays)}`} note={mode === "spot" ? "without a guarantee" : "guarantee included"} />}
+                {(mode === "spot" || offer) && <Outcome when="You pay" what={`$${f7(pays)}`} note={mode === "spot" ? "without a price floor" : "price floor included"} />}
               </ul>
             )}
             <p className="mt-4 text-sm text-slab-mute">It usually takes a few minutes. Anything not used is returned to your Stellar account.</p>
@@ -335,7 +335,7 @@ export default function Transfer() {
               {!ref.loading && !ref.data && <p className="text-sm text-warn">There is no live {P.noun} price right now (markets close on weekends and holidays).</p>}
               {mode === "protected" && !offer && amt && needQty > 0n && !quotes.loading && !offers.loading && (
                 <p className="text-sm text-warn">
-                  No guarantee is on sale for this amount right now. Try a smaller amount, or{" "}
+                  No price floor is on sale for this amount right now. Try a smaller amount, or{" "}
                   <button className="font-medium underline" onClick={() => setLevel(-1)}>buy without one</button>.
                 </p>
               )}
@@ -488,7 +488,7 @@ export default function Transfer() {
           {shortFunds && o && bal.data && (
             <div className="mt-2 text-sm text-warn">
               {sent ? "Order sent. For another order: " : ""}
-              {o.maxPremium > 0n ? `${f7(o.amountIn)} TESTUSD plus up to ${f7(o.maxPremium)} for the guarantee needs ${f7(o.amountIn + o.maxPremium)}` : `This order needs ${f7(o.amountIn)} TESTUSD`}, and you have{" "}
+              {o.maxPremium > 0n ? `${f7(o.amountIn)} TESTUSD plus up to ${f7(o.maxPremium)} for the price floor needs ${f7(o.amountIn + o.maxPremium)}` : `This order needs ${f7(o.amountIn)} TESTUSD`}, and you have{" "}
               {f7(bal.data.usd)} on Arbitrum Sepolia.
               {(() => {
                 // The premium scales with the amount, so the affordable spend is balance × amountIn / (amountIn + premium), rounded down to whole TESTUSD.

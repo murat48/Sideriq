@@ -51,7 +51,7 @@ export const termsVal = (t: PlanTerms) => struct({
   take_profit_bps: xdr.ScVal.scvU32(t.take_profit_bps), then_buy: t.then_buy ? sym(t.then_buy) : xdr.ScVal.scvVoid(),
 });
 
-/** What the test scripts need to run the bot's rounds themselves. */
+/** What the test scripts need to run the bot's rounds themselves. Pass the bot's own key, never the plan owner's: the point is that the owner signs once. */
 export const testCtx = (k: Keeper): Ctx => ({
   k, log: (m) => console.log("  " + m), maxFee: 30,
   venuesFor: (instrument) => ["soroswap_adapter", ...(instrument === "TGOLDSIM" ? [] : ["aquarius_adapter"]), ...(instrument === "TGOLD" ? ["test_amm"] : [])].filter((v) => d[v]),

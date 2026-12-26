@@ -573,7 +573,8 @@
     "spent": "49.9747",
     "sold_for": "49.3100",
     "fee": "0.0986",
-    "received": "45.1247"
+    "received": "45.1247",
+    "correction": "In this run the test script sent the bot transactions with the user's own key, so it does not show by itself that the user signs only once. The contract asks for no authorization from the owner after `create`"
   },
   {
     "at": "2026-12-25T19:48:07.420Z",
@@ -606,7 +607,8 @@
     "books": [
       "0.1996",
       "0.1996"
-    ]
+    ],
+    "correction": "In this run the test script sent the bot transactions with the user's own key, so it does not show by itself that the user signs only once. The contract asks for no authorization from the owner after `create`"
   },
   {
     "at": "2026-12-25T19:48:46.426Z",
@@ -630,7 +632,8 @@
     "books": [
       "0.2983",
       "0.2983"
-    ]
+    ],
+    "correction": "In this run the test script sent the bot transactions with the user's own key, so it does not show by itself that the user signs only once. The contract asks for no authorization from the owner after `create`"
   },
   {
     "at": "2026-12-25T21:21:06.041Z",
@@ -649,7 +652,8 @@
     "spent": "50.0000",
     "sold_for": "53.2640",
     "fee": "0.1065",
-    "received": "48.7371"
+    "received": "48.7371",
+    "correction": "In this run the test script sent the bot transactions with the user's own key, so it does not show by itself that the user signs only once. The contract asks for no authorization from the owner after `create`"
   },
   {
     "at": "2026-12-26T08:34:13.634Z",
@@ -657,5 +661,53 @@
     "summary": "Web app, ML-DSA account: plan #11 bought 0.0149 TGOLDSIM (simulated price, FIXTURE) for 50.00 TESTUSD; at +5% it was sold for 52.29 TESTUSD and 47.79 TBOND bought in one transaction",
     "buy_tx": "4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5",
     "tx": "6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e"
+  },
+  {
+    "at": "2026-12-26T08:56:03.912Z",
+    "key": "plan_then_buy",
+    "summary": "Plan #12: with one signature by the user, the bot bought 0.0136 TGOLD with its put, then sold it at the target and bought 45.1509 TBOND with the money in one transaction. The target was set to +0.01% on purpose; the pool price was moved down 0.7% by us beforehand",
+    "plan": "12",
+    "create_tx": "548ffcff7cb65c0ee7414f26ff70f55ce7482499ca5013dd3db518c8760eecb2",
+    "buy_tx": "5f7a0f76c62718cef7565d6f5cfbc4471061f341d109bd47e695663b1ec7e950",
+    "tx": "bc24d985051fbeecd554a6299bb136a2d9913320ddcf6298607e54a89179d72b",
+    "sent_by": "GAYLHXGEYVCL4FLKB6ECVFXQWNM5WKLMD4TIC54N3AWSAXOKQ57MLQTX",
+    "switch_order": "11",
+    "spent": "49.9747",
+    "sold_for": "49.3956",
+    "fee": "0.0988",
+    "received": "45.1509"
+  },
+  {
+    "at": "2026-12-26T08:58:31.245Z",
+    "key": "plan_no_guarantee",
+    "summary": "Auto-buy plan #13: one signature, then the order bot bought TGOLD 2 times for at most 50 TESTUSD each, without a guarantee, every purchase with its own take-profit order owned by the user. A second plan was stopped and returned its whole deposit",
+    "plan": "13",
+    "product": "TGOLD",
+    "create_tx": "0d6fa91775a8f9848afe85ea0e7cf728a159d7b0bd51c3a40018fffbd20c51e7",
+    "buys": [
+      {
+        "spent": "50.0000",
+        "premium": "0.0000",
+        "fee": "0.0998",
+        "received": "0.0138",
+        "strike": "0.0000",
+        "position": "0",
+        "sell_order": "75"
+      },
+      {
+        "spent": "50.0000",
+        "premium": "0.0000",
+        "fee": "0.0998",
+        "received": "0.0137",
+        "strike": "0.0000",
+        "position": "0",
+        "sell_order": "76"
+      }
+    ],
+    "stop_tx": "d9bee9b74baaa3f0f59f62280a4e8dff607df30fb2b1d1c67c77b3a46736b970",
+    "books": [
+      "301.2952",
+      "301.2952"
+    ]
   }
 ]

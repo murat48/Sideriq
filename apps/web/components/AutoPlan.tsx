@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { FEE_BPS, ORDER_DAYS, PLAN_MAX_DEV_BPS, planFloor, planOffers, planSpend, planSplit, planTerms } from "@sideriq/sdk";
-import { Chip, Line, Outcome, Question } from "./Choices";
+import { Chip, Line, Outcome, Question, Step } from "./Choices";
 import { ConnectAccount } from "./ConnectAccount";
 import { PlanCard } from "./PlanCard";
 import { PlanChart } from "./PlanChart";
@@ -26,7 +26,7 @@ const DAY = 86_400;
 const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
 
 /**
- * "$50 of gold every day; if it rises 5%, sell it and buy the bond token."
+ * Buy, protect, rotate: "$50 of gold every day, with a price floor if I want one; if it rises 5%, sell it and buy the bond token."
  *
  * One signature creates the plan and deposits the money for all its days in the auto-buy
  * contract. A price floor is optional and off by default: it is a put bought from whoever
@@ -180,7 +180,8 @@ export function AutoPlan() {
       {shown.length > 0 && <Button kind="ghost" onClick={() => setForm(!form)}>{form ? "Close" : "Buy more"}</Button>}
       {showForm && <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr] lg:items-start">
       <Card>
-        <div className="space-y-7">
+        <div className="space-y-8">
+          <Step n={1} title="Buy">
           <Question label="How much every day?" note={bal.data != null ? `You have ${usd(bal.data)}` : undefined}>
             <div className="relative">
               <Input aria-label="How much every day" value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
@@ -200,7 +201,32 @@ export function AutoPlan() {
             {!daysOk && <p className="mt-2 text-sm text-warn">Choose from 1 to 90.</p>}
           </Question>
 
-          <Question label="Sell when it rises?" note="optional">
+          </Step>
+
+          <Step n={2} title="Protect" optional>
+            {P.fixture ? <p className="text-sm text-mute">Not available for {P.noun}: nobody sells a price floor on a simulated price. Choose another product to add one.</p> : (
+              <Question label="Add a price floor?">
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Add a price floor">
+                  <Chip onClick={() => setGuard(false)} active={!guard}>No</Chip>
+                  <Chip onClick={() => setGuard(true)} active={guard}>Yes, buy one from a seller</Chip>
+                </div>
+                {guard && (
+                  <div className="mt-3">
+                    <Select aria-label="Price floor" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
+                      {LEVEL_NAMES.map((name, i) => <option key={name} value={i}>{ok ? `At least $${worthText(planFloor(terms(i)))} of every $${f7(amt, 0)}` : name}</option>)}
+                    </Select>
+                  </div>
+                )}
+                <p className="mt-2 text-sm text-mute">
+                  {guard ? <>A seller locks the full amount first; SIDERIQ does not guarantee it. On this testnet the seller is our demo bot. It counts once, about a week after each purchase{today && <>, and costs about ${f7(today.premium)} of the ${f7(amt!, 0)} today</>}. A lower floor costs less.</>
+                    : `If the price falls, your ${P.noun} is worth less and the loss is yours.`}
+                </p>
+              </Question>
+            )}
+          </Step>
+
+          <Step n={3} title="Rotate" optional>
+          <Question label="Sell when it rises?">
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sell when it rises">
               <Chip onClick={() => setSells(false)} active={!sells}>Keep it</Chip>
               {["1", "3", "5", "10"].map((v) => <Chip key={v} onClick={() => (setSells(true), setPct(v))} active={sells && pct.trim() === v}>+{v}%</Chip>)}
@@ -217,7 +243,7 @@ export function AutoPlan() {
           </Question>
 
           {sells && D.auto_switch && (
-            <Question label="Buy something else with that money?" note="optional">
+            <Question label="Buy something else with that money?">
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Buy something else with that money">
                 <Chip onClick={() => setThen("")} active={!T}>Keep dollars</Chip>
                 {REAL_PRODUCTS.filter((x) => x.id !== P.id).toReversed().map((x) => <Chip key={x.id} onClick={() => setThen(x.id)} active={T?.id === x.id}>{x.name}</Chip>)}
@@ -225,26 +251,10 @@ export function AutoPlan() {
               {T && <p className="mt-2 text-sm text-mute">The sale and this purchase happen in one transaction: both or neither. {T.blurb}</p>}
             </Question>
           )}
+          </Step>
         </div>
 
         <Advanced title="Details & settings">
-          {!P.fixture && <Question label="Add a price floor?" note="optional">
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Add a price floor">
-              <Chip onClick={() => setGuard(false)} active={!guard}>No</Chip>
-              <Chip onClick={() => setGuard(true)} active={guard}>Yes, buy one from a seller</Chip>
-            </div>
-            {guard && (
-              <div className="mt-3">
-                <Select aria-label="Price floor" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
-                  {LEVEL_NAMES.map((name, i) => <option key={name} value={i}>{ok ? `At least $${worthText(planFloor(terms(i)))} of every $${f7(amt, 0)}` : name}</option>)}
-                </Select>
-              </div>
-            )}
-            <p className="mt-2 text-sm text-mute">
-              {guard ? <>A seller locks the full amount first; SIDERIQ does not guarantee it. On this testnet the seller is our demo bot. It counts once, about a week after each purchase{today && <>, and costs about ${f7(today.premium)} of the ${f7(amt!, 0)} today</>}. A lower floor costs less.</>
-                : `If the price falls, your ${P.noun} is worth less and the loss is yours.`}
-            </p>
-          </Question>}
           <Field label={`Do not buy above ($ per ${P.unit})`} hint="Optional. On days above this price the plan waits.">
             <Input value={max} onChange={(e) => setMax(e.target.value)} placeholder="not used" inputMode="decimal" />
           </Field>
@@ -281,8 +291,8 @@ export function AutoPlan() {
               <ul className="mt-5 divide-y divide-slab-line">
                 {rise ? <Outcome when={`If it rises ${rise / 100}%`} what={<>about ${f7(sold ?? 0n, rise < 500 ? 2 : 0)}{T && <span className="text-base"> in {T.id}</span>}</>} note={T ? `sold, and ${T.noun} bought with it` : "sold for you"} />
                   : <Outcome when="If it rises" what="all yours" note="no upper limit" />}
-                {runs > 1 && <Outcome when="If you stop" what="money back" note="for the days left" />}
                 {floor !== null ? <Outcome when="If it falls" what={<>at least ${worthText(floor)}</>} note="a week later" /> : <Outcome when="If it falls" what="worth less" note="the loss is yours" bad />}
+                {runs > 1 && <Outcome when="If you stop" what="money back" note="for the days left" />}
               </ul>
               {runs > 1 && <p className="mt-4 text-sm text-slab-mute">Amounts are for each day&apos;s ${f7(amt, 0)}.</p>}
             </>

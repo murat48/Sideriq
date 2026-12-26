@@ -226,13 +226,13 @@ export default function Portfolio() {
               )}
               {guarded.length > 0 && (
                 <Row
-                  title={`${guarded.length} price guarantee${guarded.length === 1 ? "" : "s"} protect${guarded.length === 1 ? "s" : ""} your purchases`}
+                  title={`${guarded.length} price floor${guarded.length === 1 ? "" : "s"} protect${guarded.length === 1 ? "s" : ""} your purchases`}
                   sub={Number(guarded[0].expiry) > nowS ? `Next date: ${when(guarded[0].expiry)} (${rel(guarded[0].expiry)})` : "A result is on its way"}
                 >
                   {guarded.map(guaranteeRow)}
                 </Row>
               )}
-              {locked > 0n && <Row title={`$${f7(locked)} locked for guarantees you sell`} sub="Not counted in your total. Every offer is listed under History." />}
+              {locked > 0n && <Row title={`$${f7(locked)} locked for price floors you sell`} sub="Not counted in your total. Every offer is listed under History." />}
             </div>
           )}
         </Card>
@@ -244,9 +244,9 @@ export default function Portfolio() {
         </Advanced>
       )}
 
-      <Advanced title={`History${ended.length + past.length > 0 ? `: ${ended.length} finished plan${ended.length === 1 ? "" : "s"}, ${past.length} finished guarantee${past.length === 1 ? "" : "s"}` : ""}`}>
+      <Advanced title={`History${ended.length + past.length > 0 ? `: ${ended.length} finished plan${ended.length === 1 ? "" : "s"}, ${past.length} finished price floor${past.length === 1 ? "" : "s"}` : ""}`}>
       {ended.length > 0 && <Card title="Finished plans"><div className="-my-4 divide-y divide-line">{ended.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}</div></Card>}
-      {past.length > 0 && <Card title="Finished guarantees"><div className="-my-4 divide-y divide-line">{past.map(guaranteeRow)}</div></Card>}
+      {past.length > 0 && <Card title="Finished price floors"><div className="-my-4 divide-y divide-line">{past.map(guaranteeRow)}</div></Card>}
       <Advanced title="Technical tables: every position and offer">
       <Card title="Option positions">
         {!d ? <p className="text-sm text-mute">Loading…</p> : d.mine.length === 0 ? <Empty>No positions as buyer or writer.</Empty> : (

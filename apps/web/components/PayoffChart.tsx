@@ -101,14 +101,14 @@ export function PayoffChart({
       <div className="mt-3 min-h-[5.5rem]" aria-live="off">
         <div className={`display text-3xl tabular-nums sm:text-4xl ${tone(saves ? r - a : r)}`}>{money(saves ? r - a : r)}</div>
         <div className="mt-1 text-sm">
-          {mode === "option" ? "from the guarantee, after its cost" : saves ? "saved by the guaranteed price, after its cost" : r < 0n ? "your result" : "your profit"}
+          {mode === "option" ? "from the price floor, after its cost" : saves ? "saved by the price floor, after its cost" : r < 0n ? "your result" : "your profit"}
         </div>
         {mode === "protected" && (
           <p className="mt-1 text-sm tabular-nums text-slab-mute">
             {saves
               ? <>Your result: <span className="font-semibold text-paper">{money(r)}</span> instead of {money(a)}</>
-              : r > 0n ? <>After the ${f7(premium)} you paid for the guarantee. The gain is yours, with no upper limit.</>
-                : <>This includes the ${f7(premium)} you paid for the guarantee.</>}
+              : r > 0n ? <>After the ${f7(premium)} you paid for the price floor. The gain is yours, with no upper limit.</>
+                : <>This includes the ${f7(premium)} you paid for the price floor.</>}
           </p>
         )}
       </div>
@@ -169,7 +169,7 @@ export function PayoffChart({
         />
       </div>
       <figcaption className="mt-1 text-sm text-slab-mute">
-        Drag to try a price. Amounts in TESTUSD.{mode === "protected" ? " Dashed: without the guarantee." : ""}{even !== null && even >= high ? ` Above about $${fpx(even)} you are in profit.` : ""}{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
+        Drag to try a price. Amounts in TESTUSD.{mode === "protected" ? " Dashed: without the price floor." : ""}{even !== null && even >= high ? ` Above about $${fpx(even)} you are in profit.` : ""}{mode === "protected" && low !== null ? ` Below $${fpx(low)} the cover stops and losses grow again.` : ""}
         {note && <> {note}</>}
       </figcaption>
     </figure>

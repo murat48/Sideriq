@@ -239,7 +239,7 @@ function WriteOffer({ product: P, refPrice, feeBps, onDone }: { product: Product
           What is already sold cannot be taken back before its date.
         </p>
       )}
-      {shut && P.id !== "TBOND" && <p className="mt-2 text-sm text-warn">That day has no market prices (weekend or holiday), so the guarantee would be void. Choose another number of hours.</p>}
+      {shut && P.id !== "TBOND" && <p className="mt-2 text-sm text-warn">That day has no market prices (weekend or holiday), so the floor would be void. Choose another number of hours.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <Button onClick={create} disabled={!w.actor || !collateral || tx.busy}>
           Lock {collateral ? f7(collateral) : "—"} TESTUSD & publish offer

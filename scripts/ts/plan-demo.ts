@@ -18,6 +18,7 @@ const arg = (n: string, f: string) => (process.argv.includes(`--${n}`) ? process
 const d = deployments();
 const k = new Keeper(cliKeypair("sideriq-user"), () => {});
 const me = k.kp.publicKey();
+const bot = new Keeper(cliKeypair(process.env.ORDER_BOT ?? "sideriq-orders"), () => {}); // sends the purchases; the user signs only the plan
 const u32 = (v: number) => xdr.ScVal.scvU32(v);
 const product = arg("product", "TGOLD"), runs = Number(arg("runs", "2"));
 const usd = (v: bigint) => (Number(v) / 1e7).toFixed(4);
@@ -37,7 +38,7 @@ for (;;) {
   if (plan.status[0] !== "Active") break;
   if (Date.now() > end) throw new Error(`only ${plan.runs_done} of ${runs} buys after 4 minutes`);
   await new Promise((r) => setTimeout(r, 5000));
-  await planRound(testCtx(k));
+  await planRound(testCtx(bot));
 }
 const done = (await k.sim(d.auto_buy, "runs", [u64(id), u32(0), u32(50)])).value as Record<string, bigint>[];
 assert.equal(done.length, runs);

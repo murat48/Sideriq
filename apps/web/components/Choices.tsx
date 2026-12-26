@@ -64,6 +64,20 @@ export function Question({ label, note, children }: { label: ReactNode; note?: R
   );
 }
 
+/** One of the numbered parts of the plan form: buy, protect, rotate. */
+export function Step({ n, title, optional = false, children }: { n: number; title: string; optional?: boolean; children: ReactNode }) {
+  return (
+    <section aria-label={title} className={n > 1 ? "border-t border-line pt-6" : ""}>
+      <h2 className="mb-5 flex items-baseline gap-2.5">
+        <span className="display text-2xl text-accent">{n}</span>
+        <span className="display text-2xl text-fg">{title}</span>
+        {optional && <span className="text-sm text-mute">optional</span>}
+      </h2>
+      <div className="space-y-7">{children}</div>
+    </section>
+  );
+}
+
 /** One row of the dark result box: what may happen, and what it means in dollars. */
 export function Outcome({ when, what, note, bad = false }: { when: string; what: ReactNode; note: string; bad?: boolean }) {
   return (

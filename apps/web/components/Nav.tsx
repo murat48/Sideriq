@@ -9,14 +9,14 @@ import { Badge, Button } from "./ui";
 const LINKS = [
   ["/protected", "Buy"],
   ["/sell", "Sell"],
+  ["/options", "Price floors"],
   ["/portfolio", "My gold"],
 ] as const;
 
-// everything outside "buy, sell, my gold". /trade and /activity still work; System & evidence links to them
+// everything that supports the plans. /trade and /activity still work; System & evidence links to them
 const MORE = [
   ["/transfer", "LayerZero: buy from Ethereum", "Order from Arbitrum with an Ethereum wallet"],
   ["/security", "ML-DSA-65: post-quantum signatures", "A Stellar smart account you control"],
-  ["/options", "Price floors: the options market", "Optional: buy a floor, or sell one"],
   ["/system", "System & evidence", "Contracts, oracle guard, proofs"],
 ] as const;
 

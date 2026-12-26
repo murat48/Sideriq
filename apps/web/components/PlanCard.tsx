@@ -70,7 +70,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const next = late < 0 ? `Next purchase ${time(p.next_run)}`
     : late < 120 ? "Buying now. This takes about half a minute."
       : p.terms.with_put === false ? "Waiting for a live market price and a pool close to it. It buys as soon as both are there."
-        : "Waiting for a live market price and a guarantee that fits. It buys as soon as both are there.";
+        : "Waiting for a live market price and a price floor that fits. It buys as soon as both are there.";
 
   const title = `$${f7(p.terms.daily, 0)} of ${P?.noun ?? p.instrument} ${p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}`;
   const target = p.terms.take_profit_bps > 0 ? `+${p.terms.take_profit_bps / 100}%` : null;
@@ -80,8 +80,8 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const goal = target && allSold ? (T ? `Sold at ${target}, and ${T.noun} bought with the money, in one transaction.` : `Sold at ${target}.`) : target && (T ? `At ${target} it is sold and ${T.noun} bought with the money.` : `At ${target} it is sold.`);
   const costs = p.buys.length > 0 && (
     <p className="mt-3 text-sm tabular-nums text-mute">
-      {guarded.length > 0 && <>Guaranteed: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
-      {premium > 0n ? <>You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the guarantee" : "the guarantees"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.</>
+      {guarded.length > 0 && <>Price floor: at least ${f7(floor)} {guarded.length === 1 ? `on ${day(guarded[0].expiry)}` : "in total, each purchase on its own date"}. </>}
+      {premium > 0n ? <>You paid ${f7(premium)} of the total for {p.buys.length === 1 ? "the price floor" : "the price floors"}{fee > 0n && <> and ${f7(fee)} as SIDERIQ&apos;s fee</>}.</>
         : fee > 0n && <>${f7(fee)} of the total was SIDERIQ&apos;s fee.</>}
       {open && px?.chain && apart(px) && <> The testnet contracts use ${fpx(px.chain)} per {P?.unit}, so a sale here would bring about that.</>}
     </p>
@@ -91,7 +91,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       {p.buys.toReversed().map((b) => (
         <li key={String(b.at)} className="py-2 tabular-nums">
           <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
-          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(b.sold > 0n ? b.sold : worth(b))}</>}{b.bought > 0n && <>, turned into {f7(b.bought, T?.qtyDp ?? 2)} {p.terms.then_buy}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
+          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(b.sold > 0n ? b.sold : worth(b))}</>}{b.bought > 0n && <>, turned into {f7(b.bought, T?.qtyDp ?? 2)} {p.terms.then_buy}</>}{b.paid > 0n && <> · price floor paid ${f7(b.paid)}</>}</span>
           {b.position > 0n ? (
             <span className="block text-mute">
               Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && target && <>, to be sold at {target}{T && <>, then {T.id}</>}</>}
@@ -161,7 +161,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       </p>
       {p.buys.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-accent">{p.terms.with_put === false ? "Each purchase" : "Each purchase and its guarantee"}</summary>
+          <summary className="cursor-pointer font-medium text-accent">{p.terms.with_put === false ? "Each purchase" : "Each purchase and its price floor"}</summary>
           {purchases}
         </details>
       )}

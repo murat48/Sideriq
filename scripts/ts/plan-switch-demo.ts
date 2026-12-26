@@ -1,7 +1,7 @@
 /**
  * End-to-end check of "buy gold, sell it at the target, buy the bond token with the money" on testnet, with the
  * `sideriq-user` identity: one signature creates the plan; the order bot's own rounds (run here, so no bot is
- * needed) make the purchase and, once the target is reached, the switch.
+ * needed, sent with the bot's key and not the user's) make the purchase and, once the target is reached, the switch.
  *
  *   npm run plan:switch [-- --level none --product TGOLD --then TBOND --target-bps 1]
  * With `--product TGOLDSIM --target-bps 500 --wait 660` (and `npm run sim` running) it shows a full 5% rise at a simulated price.
@@ -23,7 +23,11 @@ const u32 = (v: number) => xdr.ScVal.scvU32(v);
 const product = arg("product", "TGOLD"), then = arg("then", "TBOND"), target = Number(arg("target-bps", "1"));
 const n = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const bal = async (id: string) => BigInt((await k.sim(d[id.toLowerCase()], "balance", [addr(me)])).value as bigint);
-const ctx = testCtx(k);
+const bot = new Keeper(cliKeypair(process.env.ORDER_BOT ?? "sideriq-orders"), () => {});
+const lines: string[] = [];
+const ctx = { ...testCtx(bot), log: (m: string) => (lines.push(m), console.log("  " + m)) };
+/** The transaction the bot logged for this purchase or switch. */
+const sent = (what: string) => lines.find((l) => l.startsWith(what) && l.includes("/tx/"))?.split("/tx/")[1];
 const level = arg("level", "none"); // 0, 1 or 2: with a guarantee
 
 const t = planTerms({ instrument: product, level: level === "none" ? null : Number(level), daily: 500_000_000n, runs: 1, interval: 60, takeProfitBps: target, thenBuy: then });
@@ -60,5 +64,5 @@ for (const [c, args] of [[d.auto_buy, []], [d.auto_switch, [addr(d[product.toLow
   const [have, owed] = (await k.sim(c, "solvency", args)).value as [bigint, bigint];
   assert.ok(have >= owed);
 }
-evidence({ key: product === "TGOLDSIM" ? "plan_then_buy_sim" : "plan_then_buy", summary: `Plan #${id}: with one signature by the user, the bot bought ${n(run.received)} ${product}${run.position ? " with its put" : ""}, then sold it at the target and bought ${n(o.received)} ${then} with the money in one transaction.${product === "TGOLDSIM" ? ` The price of ${product} is simulated (FIXTURE); the target was +${target / 100}%` : ` The target was set to +${target / 100}% on purpose`}${arg("note", "") && `; ${arg("note", "")}`}`, plan: String(id), create_tx: made.hash, switch_order: String(run.order), spent: n(run.spent), sold_for: n(o.usd), fee: n(o.fee), received: n(o.received) });
+evidence({ key: product === "TGOLDSIM" ? "plan_then_buy_sim" : "plan_then_buy", summary: `Plan #${id}: with one signature by the user, the bot bought ${n(run.received)} ${product}${run.position ? " with its put" : ""}, then sold it at the target and bought ${n(o.received)} ${then} with the money in one transaction.${product === "TGOLDSIM" ? ` The price of ${product} is simulated (FIXTURE); the target was +${target / 100}%` : ` The target was set to +${target / 100}% on purpose`}${arg("note", "") && `; ${arg("note", "")}`}`, plan: String(id), create_tx: made.hash, buy_tx: sent(`plan #${id}: buy`), tx: sent(`switch #${run.order}:`), sent_by: bot.kp.publicKey(), switch_order: String(run.order), spent: n(run.spent), sold_for: n(o.usd), fee: n(o.fee), received: n(o.received) });
 console.log(`  sold for ${n(o.usd)} TESTUSD, received ${n(o.received)} ${then}`);

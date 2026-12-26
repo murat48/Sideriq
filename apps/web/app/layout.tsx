@@ -16,7 +16,7 @@ const archivo = localFont({
 
 export const metadata: Metadata = {
   title: "SIDERIQ: Stellar testnet",
-  description: "Buy a little gold every day, sell it when it is up, and keep the dollars or buy a bond token. Stellar testnet build.",
+  description: "Buy gold every day, protect it with a price floor if you want, and rotate into a bond token at your target. Stellar testnet build.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

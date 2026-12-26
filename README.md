@@ -1,16 +1,16 @@
 # SIDERIQ
 
-**Buy a little gold every day. Sell when it is up.**
+**Buy gold every day, protect it if you want, and rotate into bonds. One signature.**
 
-SIDERIQ automates saving in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*. One signature starts a plan:
+SIDERIQ automates investing in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*. One signature starts a plan with up to three steps:
 
-1. **Buy every day.** Choose an amount and a number of days. Stop at any time and the money for the days left comes back.
-2. **Sell when it is up.** Choose your profit, for example 5%. Each purchase is sold by itself when it gets there.
-3. **Keep the dollars, or buy a bond token.** The sale and the bond purchase are one transaction: both happen, or neither.
+1. **Buy.** Choose an amount and a number of days. Stop at any time and the money for the days left comes back.
+2. **Protect (optional).** Add a price floor to each purchase. It is a fully collateralized put, bought from another user in the same transaction as the gold.
+3. **Rotate (optional).** Choose your target, for example 5%. When a purchase reaches it, it is sold and all of the money buys a bond token, in one transaction: both happen, or neither. Or keep the dollars.
 
-Contracts hold the money for the user's account only, and refuse to buy when a price is stale, when the two gold sources disagree, or when a pool is more than 1% above the market. If the price falls, the loss is the user's.
+Contracts hold the money for the user's account only, and refuse to buy when a price is stale, when the two gold sources disagree, or when a pool is more than 1% above the market. Without a price floor, a fall is the user's loss.
 
-**Optional: a price floor.** Behind the plans is an options market between users. Whoever wants a floor under a purchase buys a fully collateralized put; whoever sells it locks the full payout first. SIDERIQ is the venue, not the insurer. The only regular seller on testnet is our own demo bot.
+**The options venue.** The floors come from an options market between users. Whoever wants a floor buys a put; whoever sells it locks the full payout first and can lose it. SIDERIQ is the venue, not the insurer, and guarantees nothing itself. A floor counts once, on its date. The only regular seller on testnet is our own demo bot.
 
 Underneath is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
 
@@ -20,17 +20,31 @@ Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **
 
 > **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value; TBOND is not a bond and pays nothing. Prices are real market data (except Demo gold, a FIXTURE), but the gold, silver and bond prices are **relayed by one SIDERIQ operator key**, not a decentralized oracle. Offers and positions keep the oracle policy they were created with, so older gold guarantees still settle on Reflector's testnet feed, and offers #1–#2 on the **FIXTURE** oracles. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
-## See one plan from start to finish
+## See it run
 
-Run on Stellar testnet on 2026-12-26 from the web app, with an ML-DSA account and one signature for the plan. It uses **Demo gold**, whose price is **simulated** (FIXTURE): real gold rarely moves 5% in minutes. The plan and switch contracts are the ones that serve real gold prices.
+### All three steps, one signature
 
-**1. The user answers four questions and signs.**
+Run on Stellar testnet on 2026-12-26 at the relayed market price of gold, from a script. The user signed only the first transaction; a separate bot account sent the other two.
 
-![The Buy page: how much, how many days, when to sell, and what to buy with the money](docs/images/plan.png)
+| Step | What happened | Transaction |
+|---|---|---|
+| The user signs | A plan for 50 TESTUSD of TGOLD, with a price floor, then TBOND at the target | [`548ffcff…ecb2`](https://stellar.expert/explorer/testnet/tx/548ffcff7cb65c0ee7414f26ff70f55ce7482499ca5013dd3db518c8760eecb2) |
+| Buy + protect | 0.0136 TGOLD bought together with a put at 3,600 until 2026-12-31, for 49.97 in total | [`5f7a0f76…e950`](https://stellar.expert/explorer/testnet/tx/5f7a0f76c62718cef7565d6f5cfbc4471061f341d109bd47e695663b1ec7e950) |
+| Rotate | The gold sold for 49.40 and 45.15 TBOND bought with the money | [`bc24d985…d72b`](https://stellar.expert/explorer/testnet/tx/bc24d985051fbeecd554a6299bb136a2d9913320ddcf6298607e54a89179d72b) |
 
-**2. The purchase is made:** 50.00 TESTUSD for 0.0149 TGOLDSIM. [Transaction](https://stellar.expert/explorer/testnet/tx/4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5)
+**This run shows the mechanism, not a profit.** The target was set to +0.01% on purpose, and we moved the test pool 0.7% below the market beforehand so that it would be reached at once. After the floor's price and the fees, the bond tokens were worth about 1 TESTUSD less than the 49.97 paid.
 
-**3. Under three minutes later the price is up 5%.** The demo gold is sold for 52.29 TESTUSD and 47.79 TBOND are bought, in [one transaction](https://stellar.expert/explorer/testnet/tx/6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e). The user did nothing in between.
+The same plan in the web app:
+
+![The Buy page in three steps: how much and how long, a price floor, and when to sell and what to buy with the money](docs/images/plan.png)
+
+### A 5% rise, on a simulated price
+
+Real gold rarely moves 5% in minutes, so this run uses **Demo gold**, whose price is **simulated** (FIXTURE). It was started from the web app with an ML-DSA account and one signature. The plan and switch contracts are the ones that serve real gold prices. Nobody sells a price floor on a simulated price, so this run has none.
+
+**1. Buy:** 50.00 TESTUSD for 0.0149 TGOLDSIM. [Transaction](https://stellar.expert/explorer/testnet/tx/4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5)
+
+**2. Rotate, under three minutes later, when the price is up 5%.** The demo gold is sold for 52.29 TESTUSD and 47.79 TBOND are bought, in [one transaction](https://stellar.expert/explorer/testnet/tx/6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e). The user did nothing in between.
 
 ![The finished plan: paid 49.99 dollars, now worth 51.77 dollars as 47.79 TBOND](docs/images/sold.png)
 
@@ -42,8 +56,8 @@ The bot that sends these transactions cannot choose the terms: the contracts che
 
 | Feature | Status | Evidence |
 |---|---|---|
-| **Auto-buy plans**: "every day, $50 of gold; sell it if it rises 5%", with a guaranteed price for each purchase only if the user asks for it. One signature and one deposit; each purchase and its sell order (and its put, if chosen) are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); a 7-day plan at real 24-hour intervals was started on 2026-12-26 (`daily_plan` evidence) and has not finished | without a guarantee: `plan_no_guarantee` evidence, buys `db9ef931…7311`, `7c9164b4…b302`; with one: `auto_buy_plan`, `auto_buy_web` evidence, buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
-| **The two in one plan**: "every day, $50 of gold; when a purchase is up 5%, sell it and buy the US bond token with the money". Optional, set on the Buy page (**Buy something else with that money?**; the default keeps the dollars), one signature; every purchase places its own switch order, which only the user can cancel | ✅ testnet: bought 0.0136 TGOLD, sold it at the target and bought 45.12 TBOND, with no further signature. The target was +0.01% and the test pool was moved by us beforehand, because the gold market was closed; no plan has yet waited for a real 5% rise. On **Demo gold**, whose price is simulated (FIXTURE), the whole sequence ran at a +5% target in about four minutes: bought for 50.00, sold for 53.26, 48.74 TBOND received. Started, cancelled and stopped from the web app with an ML-DSA account | `plan_then_buy` evidence, tx `1ec26888…d258`; simulated price: `plan_then_buy_sim` |
+| **Auto-buy plans**: "every day, $50 of gold; sell it if it rises 5%", with a guaranteed price for each purchase only if the user asks for it. One signature and one deposit; each purchase and its sell order (and its put, if chosen) are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); a 7-day plan at real 24-hour intervals was started on 2026-12-26 (`daily_plan` evidence) and has not finished | without a guarantee: `plan_no_guarantee` evidence, buys `b85036ec…dfb3`, `dca91bfa…05b8`; with one: `auto_buy_plan`, `auto_buy_web` evidence, buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
+| **The two in one plan**: "every day, $50 of gold; when a purchase is up 5%, sell it and buy the US bond token with the money". Optional, set on the Buy page (step 3, **Rotate**; the default keeps the dollars), one signature; every purchase places its own switch order, which only the user can cancel | ✅ testnet: bought 0.0136 TGOLD with its price floor, sold it at the target and bought 45.15 TBOND, with no further signature by the user. The target was +0.01% and the test pool was moved by us beforehand; no plan has yet waited for a real 5% rise. On **Demo gold**, whose price is simulated (FIXTURE), the whole sequence ran at a +5% target in about four minutes: bought for 50.00, sold for 53.26, 48.74 TBOND received. Started, cancelled and stopped from the web app with an ML-DSA account | `plan_then_buy` evidence, tx `bc24d985…d72b`; simulated price: `plan_then_buy_sim` |
 | **Switch orders**: "when gold rises 5%, sell it and buy the bond token with the money". One signature; the sale and the purchase happen in one transaction or not at all, each at most 1.5% from the market price (signed limit). Works between any two of the four products, for a rise or a fall; only gold to bond has been run. Cancel at any time | ✅ testnet: the order bot sold 0.01 TGOLD on one pool and bought 33.32 TBOND on Aquarius in one transaction, on a trigger set below the price on purpose; placed and cancelled from the web app with an ML-DSA account. No order has yet waited for a real price move | `auto_switch` evidence; tx `9937d36c…a266` |
 | **0.2% fee** on daily purchases and switches, fixed at deployment, shown before signing | ✅ testnet: two purchases (fee 0.0987 of 49.97 TESTUSD each) and a switch; the admin withdrew the collected switch fee | `fees` evidence |
 | **Gold price from two sources that must agree** (Reflector mainnet and gold-api.com, within 0.5% of their mean) | ✅ testnet, both relayed by one operator key | `gold_real_price` evidence |
@@ -160,7 +174,7 @@ npm run pools               # pool keeper only: moves the TEST pools to the mark
 npm run relay               # price relay only: gold, silver and bond prices, every 5 minutes
 npm run switch:test         # end-to-end check of switch orders (needs the order bot running)
 npm run sim                 # the simulated price of Demo gold (FIXTURE); also part of npm run demo
-npm run plan:test           # end-to-end check of auto-buy plans (add `-- --level 0` for a plan with a guarantee)
+npm run plan:test           # end-to-end check of auto-buy plans (add `-- --level 0` for a plan with a price floor)
 npm run short               # opens one real guaranteed-price position with a chosen date (6 minutes by default), to show a settlement
 npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
 npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the price relay (gold, silver, bond) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
@@ -220,7 +234,7 @@ Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every 
 
 ## Who sells the protection, and at what price
 
-Anyone can write an offer (**More → Price floors**); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
+Anyone can write an offer (the **Price floors** page); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
 
 **Who carries the risk:** the seller. In a sharp fall every guarantee pays at once, so fees that look like steady income can turn into a large loss. At the light level's price on 2026-12-24 (about 0.04% for a week), 7,000 open $50 purchases would bring a seller about $140, and a 20% fall would cost about $42,000. A real seller would probably ask for more than our bot does, and in a real product SIDERIQ would not sell guarantees itself.
 
