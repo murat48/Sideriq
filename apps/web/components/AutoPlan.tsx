@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FEE_BPS, ORDER_DAYS, PLAN_MAX_DEV_BPS, planFloor, planOffers, planSpend, planSplit, planTerms } from "@sideriq/sdk";
 import { Chip, Line, Outcome, Question, Step } from "./Choices";
 import { ConnectAccount } from "./ConnectAccount";
@@ -25,6 +25,9 @@ const S7 = 10_000_000n;
 const DAY = 86_400;
 const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
 
+/** What the user picked on the home page; the form opens with that answer filled in and everything can still be changed. */
+export type Goal = "daily" | "floor" | "bond" | "demo";
+
 /**
  * Buy, protect, rotate: "$50 of gold every day, with a price floor if I want one; if it rises 5%, sell it and buy the bond token."
  *
@@ -33,13 +36,16 @@ const usd = (v: bigint, dp = 2) => `${f7(v, dp)} TESTUSD`;
  * sells one, never from SIDERIQ. "At least" is then the worst case the contract accepts
  * (`planFloor`), not today's better quote.
  */
-export function AutoPlan() {
+export function AutoPlan({ goal }: { goal?: Goal }) {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
-  const { product: P } = useProduct();
+  const { product: P, setProduct } = useProduct();
+  useEffect(() => {
+    if (goal) setProduct(goal === "demo" ? "TGOLDSIM" : "TGOLD");
+  }, [goal, setProduct]);
   const [daily, setDaily] = useState("50");
-  const [wantGuard, setGuard] = useState(false);
+  const [wantGuard, setGuard] = useState(goal === "floor");
   const guard = wantGuard && !P.fixture; // buy a put with every purchase; nobody sells one on a simulated price
   const [level, setLevel] = useState(0);
   const [sells, setSells] = useState(true);
@@ -47,9 +53,9 @@ export function AutoPlan() {
   const pctNum = /^\d{1,3}([.,]\d{1,2})?$/.test(pct.trim()) ? Math.round(Number(pct.trim().replace(",", ".")) * 100) : 0;
   const riseOk = !sells || (pctNum >= 10 && pctNum <= 10_000);
   const rise = sells && riseOk ? pctNum : 0; // bps, 0 keeps the asset
-  const [thenId, setThen] = useState(""); // "" keeps the dollars
+  const [thenId, setThen] = useState(goal === "bond" || goal === "demo" ? "TBOND" : ""); // "" keeps the dollars
   const T = rise && D.auto_switch && thenId !== P.id ? productById(thenId) : undefined;
-  const [days, setDays] = useState("7");
+  const [days, setDays] = useState(goal === "demo" ? "1" : "7");
   const [every, setEvery] = useState(DAY);
   const [max, setMax] = useState("");
   const [made, setMade] = useState<{ hash: string; once: boolean } | null>(null);
@@ -66,7 +72,10 @@ export function AutoPlan() {
   const dots = (plans.data ?? []).filter((p) => p.instrument === P.id).flatMap((p) => p.buys)
     .filter((b) => Number(b.at) > Date.now() / 1000 - (P.fixture ? SIM_WINDOW : 10 * DAY)).sort((a, b) => Number(a.at - b.at))
     .map((b) => ({ t: Number(b.at), price: Number(((b.spent - b.premium - b.fee) * S7) / b.received) }));
-  const [form, setForm] = useState(false);
+  // the simulated price is a wave: bought near its top, the target is never reached
+  const top = P.fixture ? Math.max(0, ...line.map((x) => x.price)) : 0;
+  const tooHigh = P.fixture && rise > 0 && !!now && top > 0 && Number(now.price) * (10_000 + rise + 50) > top * 10_000;
+  const [form, setForm] = useState(!!goal);
   const offers = useAsync(allOffers, [], 60_000);
 
   const amt = safeP7(daily);
@@ -301,6 +310,7 @@ export function AutoPlan() {
         <Card>
           <div className="space-y-5">
             {wait && <p className="text-sm text-warn">{wait}</p>}
+            {!wait && tooHigh && <p className="text-sm text-warn">The simulated price is high in its 10-minute wave, so +{rise / 100}% may not be reached. Wait a few minutes until it is low, then buy.</p>}
             {short && (
               <div className="flex flex-wrap items-center gap-3 text-sm text-warn">
                 <span>Not enough TESTUSD on this account.</span>

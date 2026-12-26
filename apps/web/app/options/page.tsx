@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { expiryOn, nextExpiry } from "@sideriq/sdk";
 import { PayoffChart } from "@/components/PayoffChart";
@@ -56,7 +57,7 @@ export default function Options() {
         <Card title="Available protection" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
           {offers.error && <p className="text-sm text-bad">{offers.error}</p>}
           {open.length === 0 ? (
-            <Empty>No protection offers for {P.id} are open right now. Writers can publish one below.</Empty>
+            <Empty>{offers.data ? `No protection offers for ${P.id} are open right now. You can publish one below.` : offers.error ? "The offers could not be loaded." : "Loading offers…"}</Empty>
           ) : (
             <table>
               <thead>
@@ -132,10 +133,26 @@ export default function Options() {
           )}
         </Card>
       </div>
-      <Advanced title="Sell protection: set your own price and lock your own money">
-        <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} onDone={offers.refresh} />
-      </Advanced>
+      <Suspense>
+        <SellSection>
+          <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} onDone={offers.refresh} />
+        </SellSection>
+      </Suspense>
     </>
+  );
+}
+
+/** Collapsed, unless the user came to sell a floor (`?sell=1` from the home page). */
+function SellSection({ children }: { children: ReactNode }) {
+  const open = useSearchParams().has("sell");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView();
+  }, [open]);
+  return (
+    <div ref={ref} className="scroll-mt-4">
+      <Advanced title="Sell protection: set your own price and lock your own money" defaultOpen={open}>{children}</Advanced>
+    </div>
   );
 }
 
@@ -175,9 +192,11 @@ function WriteOffer({ product: P, refPrice, feeBps, onDone }: { product: Product
     setK1(dec((refPrice * 95n) / 100n));
     setK2(dec((refPrice * 90n) / 100n));
     setPrem(dec((refPrice * 5n) / 1000n));
+  }, [refPrice, seeded]);
+  useEffect(() => {
     const now = Math.floor(Date.now() / 1000);
     setHours(String(Math.floor((nextExpiry(now, 7) - now) / 3600)));
-  }, [refPrice, seeded]);
+  }, []);
 
   const payoff = useMemo<PayoffNative | null>(() => {
     const a = safeP7(k1);

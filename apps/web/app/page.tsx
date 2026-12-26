@@ -7,9 +7,8 @@ import { Button, TxLink, useAsync } from "@/components/ui";
 import { f7, fpx } from "@/lib/format";
 import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
 import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd } from "@/lib/onboard";
-import { spotPrice } from "@/lib/protocol";
 import { useWallet } from "@/lib/wallet";
-import { FixtureBadge, Ingot, REAL_PRODUCTS, useProduct } from "@/lib/products";
+import { productById } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
 type Path = "stellar" | "ethereum";
@@ -19,7 +18,6 @@ const PATH_KEY = "sideriq.start.path";
 type StepDef = { title: string; text: string; done: boolean; action?: ReactNode };
 
 export default function Home() {
-  const prices = useAsync(() => Promise.all(REAL_PRODUCTS.map(async (p) => ({ p, d: await spotPrice(p.id).catch(() => null) }))), [], 60_000);
   const w = useWallet();
   const ev = useEvmWallet();
   const [path, setPathState] = useState<Path | null>(null);
@@ -35,60 +33,34 @@ export default function Home() {
     localStorage.setItem(PATH_KEY, p);
   }
 
-  const { product: P, setProduct } = useProduct(true);
-
   return (
     <div className="space-y-14 sm:space-y-20">
-      <section className="grid items-center gap-9 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
-        <div>
-          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-5xl">
-            <span className="block">Buy gold daily.</span> <span className="block">Protect it.</span> <span className="block">Rotate into bonds.</span>
-          </h1>
-          <p className="mt-5 max-w-md text-lg text-mute">
-            One signature sets it up: a little gold every day, a price floor if you want one, and at your target it is sold and the money buys a US bond token.
-          </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/protected" className={`${primary} border border-accent !px-5 !py-3 !text-base`}>
-              Buy {P.noun}
-            </Link>
-            <Link href="/sell" className={`${secondary} !px-5 !py-3 !text-base`}>
-              Sell {P.noun}
-            </Link>
-          </div>
-        </div>
-
-        <ul className="min-w-0 space-y-3" aria-label="Live prices">
-          {(prices.data ?? REAL_PRODUCTS.map((p) => ({ p, d: null }))).map(({ p, d }) => (
-            <li key={p.id}>
-              <Link
-                href="/protected"
-                onClick={() => setProduct(p.id)}
-                title={`${p.source}${p.fixture ? " (FIXTURE: set by the deployer, not market data)" : ""}`}
-                className="flex items-center justify-between gap-4 rounded-xl bg-panel p-5 hover:bg-well"
-              >
-                <span className="flex items-center text-lg font-semibold text-fg">
-                  <Ingot color={p.tint} className="mr-3 h-3.5 w-6" />
-                  {p.name}
-                  {p.fixture && <FixtureBadge />}
-                </span>
-                <span className="flex items-center gap-4 text-lg tabular-nums text-fg">
-                  {d ? `$${fpx(d.price)}` : <span className="text-base text-mute">{prices.loading ? "…" : "no live price"}</span>}
-                  <span aria-hidden className="text-accent">→</span>
-                </span>
-              </Link>
-            </li>
-          ))}
+      <section>
+        <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">What do you want to do?</h1>
+        <p className="mt-4 max-w-2xl text-lg text-mute">
+          One signature starts a plan: buy gold every day, protect it if you want, and rotate into bonds.
+        </p>
+        <ul className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Goal href="/protected?goal=daily" title="Buy a little gold every day" text="Choose an amount and a number of days. Stop at any time and the rest comes back." />
+          <Goal href="/protected?goal=floor" title="Buy gold with a price floor" text="Another user sells you the floor and locks the full payout first. It counts once, about a week later." />
+          <Goal href="/protected?goal=bond" title="Buy gold, then move into bonds" text="At your target it is sold and all of the money buys a US bond token, in one transaction." />
+          <Goal href="/sell" title="Sell gold I already have" text="Now, or when the price reaches the level you choose." />
+          <Goal href="/options?sell=1" title="Earn a fee by selling price floors" text="You lock the full payout first, and can lose it if the price falls." />
+          <Goal href="/transfer" title="Pay from Ethereum" text="Order from Arbitrum with an Ethereum wallet. The gold is yours on Stellar." />
         </ul>
-      </section>
-
-      <section className="grid gap-8 sm:grid-cols-3 sm:gap-10" aria-label="How it works">
-        <Fact title="1. Buy" text="Choose an amount and a number of days. Stop whenever you like; the money for the days left comes back." />
-        <Fact title="2. Protect, if you want" text="Add a price floor to each purchase. Another user sells it to you and locks the full payout first. Without one, a fall is your loss." />
-        <Fact title="3. Rotate" text="When a purchase reaches your target, for example +5%, it is sold and all of the money buys the bond token, in one transaction. Or keep the dollars." />
+        {productById("TGOLDSIM") && (
+          <Link href="/protected?goal=demo" className="group mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl bg-slab p-6 text-paper">
+            <span>
+              <span className="block text-xl font-semibold">Just show me how it works</span>
+              <span className="mt-1 block text-base text-slab-mute">One purchase, a 5% rise and the move into bonds, in minutes. FIXTURE: the price is simulated.</span>
+            </span>
+            <span className="font-semibold text-guard group-hover:underline">Try demo gold →</span>
+          </Link>
+        )}
       </section>
 
       <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
-        <h2 className="display text-2xl text-fg">How do you want to start?</h2>
+        <h2 className="display text-2xl text-fg">First time here? Get an account with test money</h2>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo…" />
           <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
@@ -134,6 +106,21 @@ export default function Home() {
         .
       </p>
     </div>
+  );
+}
+
+/** One answer to "What do you want to do?". It opens the page with that answer already filled in. */
+function Goal({ href, title, text }: { href: string; title: string; text: string }) {
+  return (
+    <li>
+      <Link href={href} className="group flex h-full flex-col rounded-xl border-2 border-transparent bg-panel p-6 hover:border-accent">
+        <span className="flex items-start justify-between gap-3 text-xl font-semibold text-fg">
+          {title}
+          <span aria-hidden className="text-accent transition-transform group-hover:translate-x-1">→</span>
+        </span>
+        <span className="mt-2 text-base text-mute">{text}</span>
+      </Link>
+    </li>
   );
 }
 
