@@ -15,6 +15,24 @@ import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
 type Path = "mldsa" | "stellar" | "ethereum";
 const PATH_KEY = "sideriq.start.path";
+/** The question of the first visit, and how the answers differ. */
+const ACCOUNTS: Record<Path, { title: string; text: string; points: string[] }> = {
+  mldsa: {
+    title: "ML-DSA account",
+    text: "No wallet needed",
+    points: ["This browser signs for you, with a post-quantum signature", "Limits: 2,000 TESTUSD per transaction, 5,000 a day", "You keep a key file. If you lose it, nobody can restore the account"],
+  },
+  stellar: {
+    title: "Stellar wallet",
+    text: "Varial (Freighter), xBull, LOBSTR, Albedo…",
+    points: ["You approve every order in your wallet", "No spending limit from us", "Your wallet's own recovery words restore it"],
+  },
+  ethereum: {
+    title: "Ethereum wallet",
+    text: "MetaMask, Rabby… on Arbitrum Sepolia",
+    points: ["You pay on Arbitrum, and Stellar buys for you", "An order takes a few minutes and needs a little test ETH", "What you buy is kept in a Stellar account"],
+  },
+};
 /** Set once an account was usable in this browser, so the setup does not flash while a wallet session is being restored. */
 const HAD_KEY = "sideriq.hadAccount";
 
@@ -62,16 +80,22 @@ export default function Home() {
 
   const setup = (
     <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
-      <h2 className="display text-2xl text-fg">{setupFirst ? "First, which account do you want to use?" : "Your account and test money"}</h2>
-      {setupFirst && <p className="mt-1.5 text-base text-mute">Each one is a separate account with its own address and balance. All of them can buy and sell. You set it up once.</p>}
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <Choice active={path === "mldsa"} onClick={() => choose("mldsa")} title="ML-DSA account" text="No wallet needed" compact={!!path}
-          points={["This browser signs for you, with a post-quantum signature", "Limits: 2,000 TESTUSD per transaction, 5,000 a day", "You keep a key file. If you lose it, nobody can restore the account"]} />
-        <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="Stellar wallet" text="Varial (Freighter), xBull, LOBSTR, Albedo…" compact={!!path}
-          points={["You approve every order in your wallet", "No spending limit from us", "Your wallet's own recovery words restore it"]} />
-        <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="Ethereum wallet" text="MetaMask, Rabby… on Arbitrum Sepolia" compact={!!path}
-          points={["You pay on Arbitrum, and Stellar buys for you", "An order takes a few minutes and needs a little test ETH", "What you buy is kept in a Stellar account"]} />
-      </div>
+      {path ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 className="display text-2xl text-fg">Set up your {ACCOUNTS[path].title}</h2>
+          <button type="button" onClick={() => (setPathState(null), localStorage.removeItem(PATH_KEY))} className="text-sm font-medium text-accent hover:underline">
+            Choose another account
+          </button>
+        </div>
+      ) : (
+        <>
+          <h2 className="display text-2xl text-fg">{setupFirst ? "First, which account do you want to use?" : "Which account do you want to use?"}</h2>
+          <p className="mt-1.5 text-base text-mute">Each one is a separate account with its own address and balance. All of them can buy and sell. You set it up once.</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            {(Object.keys(ACCOUNTS) as Path[]).map((k) => <Choice key={k} onClick={() => choose(k)} {...ACCOUNTS[k]} />)}
+          </div>
+        </>
+      )}
       {path === "mldsa" && <MlDsaGuide />}
       {path === "stellar" && <StellarGuide />}
       {path === "ethereum" && <EthereumGuide />}
@@ -200,19 +224,15 @@ function Tech({ href, name, title, text, path, action, foot }: { href: string; n
   );
 }
 
-/** `compact`: a choice was made, so on a phone the differences no longer push its steps down. */
-function Choice({ active, onClick, title, text, points, compact }: { active: boolean; onClick: () => void; title: string; text: string; points: string[]; compact: boolean }) {
+function Choice({ onClick, title, text, points }: { onClick: () => void; title: string; text: string; points: string[] }) {
   return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex flex-col rounded-lg border-2 bg-field p-4 text-left transition-colors ${active ? "border-accent" : "border-transparent hover:border-line"}`}
-    >
+    <button onClick={onClick} className="flex flex-col rounded-lg border-2 border-transparent bg-field p-4 text-left transition-colors hover:border-accent">
       <div className="font-medium text-fg">{title}</div>
       <div className="mt-0.5 text-sm text-mute">{text}</div>
-      <ul className={`mt-3 list-disc space-y-1 pl-4 text-sm text-fg ${compact ? "hidden sm:block" : ""}`}>
+      <ul className="mb-4 mt-3 list-disc space-y-1 pl-4 text-sm text-fg">
         {points.map((x) => <li key={x}>{x}</li>)}
       </ul>
+      <span className="mt-auto text-sm font-semibold text-accent">Use this →</span>
     </button>
   );
 }
@@ -223,7 +243,7 @@ function Guide({ steps, err, done }: { steps: StepDef[]; err: string | null; don
   const cur = i === -1 ? null : steps[i];
   return (
     <div className="mt-6">
-      <div className="flex gap-1.5">
+      <div className="mx-auto flex max-w-xs gap-1.5">
         {steps.map((s, k) => (
           <div key={k} title={s.title} className={`h-1.5 flex-1 rounded-full ${s.done ? "bg-ok" : k === i ? "bg-fg" : "bg-line"}`} />
         ))}
