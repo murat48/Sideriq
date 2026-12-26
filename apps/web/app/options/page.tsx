@@ -3,9 +3,10 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Addr, Advanced, Badge, Button, Card, Empty, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { MarketClosed } from "@/components/MarketClosed";
 import { TopUp } from "@/components/TopUp";
 import { DatePicker } from "@/components/DatePicker";
-import { Outcome } from "@/components/Choices";
+import { Chip, Outcome, Question } from "@/components/Choices";
 import { MAX_COLLATERAL, useGuaranteeDate } from "@/lib/quotes";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
@@ -32,18 +33,22 @@ function Options() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
-  const { product: P } = useProduct(true);
+  const { product: P } = useProduct();
   const offers = useAsync(allOffers, [], 20_000);
-  const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], 30_000);
+  const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], P.fixture ? 10_000 : 30_000);
   const cfg = useAsync(marketConfig, []);
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const [sel, setSel] = useState<bigint | null>(null);
-  const [qty, setQty] = useState("0.1");
+  const [typed, setQty] = useState<string | null>(null);
+  const [bought, setBought] = useState(false);
 
   const now = Date.now() / 1000;
   const open = (offers.data ?? []).toReversed().filter((o) => o.status[0] === "Open" && Number(o.valid_until) > now && o.qty_filled < o.qty_total && o.instrument === P.id);
   const selected = open.find((o) => o.id === sel) ?? open[0] ?? null;
+  const left = selected ? selected.qty_total - selected.qty_filled : 0n;
+  const qty = typed ?? dec(left < S7 / 10n ? left : S7 / 10n); // 0.1, or everything a smaller offer has
   const q = safeP7(qty);
+  const tooMany = !!selected && !!q && q > left;
   const quote = useAsync(async () => (selected && q && q > 0n ? quoteFill(selected.id, q).catch((e: Error) => e.message) : null), [selected?.id, qty]);
 
   const refresh = () => { offers.refresh(); bal.refresh(); };
@@ -55,7 +60,10 @@ function Options() {
     const r = await tx.run((st) =>
       act(D.options_market, "fill_offer", [addr(w.actor!), addr(w.actor!), u64(selected.id), i128(q), i128(premium + fee)], st),
     );
-    if (r) refresh();
+    if (r) {
+      setBought(true);
+      refresh();
+    }
   }
 
   return (
@@ -69,11 +77,12 @@ function Options() {
         <Role href="/options?sell=1" active={selling} title="Sell a floor" text="You think the price will hold. Earn the fee, but lock the full payout first and pay the difference if it falls." />
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <ProductPicker />
+        <ProductPicker fixtures />
         <span className="text-xs text-mute">
           {P.blurb} Reference price: {ref.data ? `$${fpx(ref.data.price)}` : "…"} ({P.source}).
         </span>
       </div>
+      <MarketClosed />
       {selling ? (
         <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} mine={open.filter((o) => o.writer === w.actor)} usd={bal.data ?? null} onDone={refresh} />
       ) : (
@@ -107,7 +116,7 @@ function Options() {
                     <td className="num">{fpx(o.premium_per_unit)}</td>
                     <td className="num">{fpx(maxPayoutPerUnit(o.payoff))}</td>
                     <td className="text-xs">
-                      {day(o.expiry)} <span className="text-mute">({rel(o.expiry)})</span>
+                      {P.fixture ? clock(o.expiry) : day(o.expiry)} <span className="text-mute">({rel(o.expiry)})</span>
                     </td>
                   </tr>
                 ))}
@@ -116,7 +125,7 @@ function Options() {
           )}
         </Card>
         {selected && q && typeof quote.data === "object" && quote.data && (
-          <PayoffChart product={P} payoff={selected.payoff} qty={q} premium={quote.data[0]} spot={ref.data?.price} when={day(selected.expiry)} />
+          <PayoffChart product={P} payoff={selected.payoff} qty={q} premium={quote.data[0]} spot={ref.data?.price} when={P.fixture ? clock(selected.expiry) : day(selected.expiry)} />
         )}
         </div>
 
@@ -138,11 +147,13 @@ function Options() {
               </div>
               {typeof quote.data === "string" && <p className="mt-2 text-sm text-bad">{quote.data}</p>}
               <div className="mt-4 flex items-center gap-2">
-                <Button onClick={w.canAct ? fill : w.connect} disabled={w.canAct ? !w.actor || selected.writer === w.actor || poor || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
+                <Button onClick={w.canAct ? fill : w.connect} disabled={w.canAct ? !w.actor || selected.writer === w.actor || poor || tooMany || tx.busy || typeof quote.data !== "object" || !quote.data : w.connecting}>
                   {w.canAct ? "Buy this floor" : "Connect wallet"}
                 </Button>
               </div>
+              {tooMany && <p className="mt-2 text-sm text-warn">This offer has only {f7(left, P.qtyDp)} {P.unit} left.</p>}
               <div className="mt-3 space-y-2"><TopUp actor={w.actor} short={poor} onSent={bal.refresh} /></div>
+              {bought && <p className="mt-2 text-sm text-mute">Bought. Any payout is sent to you a few minutes after the date. Follow it in <Link href="/portfolio" className="font-medium text-accent hover:underline">My gold</Link>.</p>}
               {selected.writer === w.actor && <p className="mt-2 text-sm text-mute">This is your own offer. Another account can buy it here.</p>}
               <TxStatus s={tx} />
               <Advanced title="Offer details">
@@ -178,6 +189,8 @@ function coverLabel(p: PayoffNative) {
 }
 const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
+const clock = (t: bigint | number) => new Date(Number(t) * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
 function Info({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="min-w-0 border-t border-line pt-2">
@@ -195,18 +208,19 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
   const act = useAct();
   const tx = useTx();
   const date = useGuaranteeDate();
+  const [mins, setMins] = useState(6);
   const [floor, setFloor] = useState("");
   const [qty, setQty] = useState("");
   const [prem, setPrem] = useState("");
-  // Starting values around the live price: a floor 5% below it, a fee of 0.5%, about $200 worth.
+  // Starting values around the live price: a floor 5% below it (at it for demo gold, whose price swings within minutes), a fee of 0.5%, about $200 worth.
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
     if (!refPrice || seeded) return;
     setSeeded(true);
-    setFloor(dec((refPrice * 95n) / 100n));
+    setFloor(dec((refPrice * (P.fixture ? 100n : 95n)) / 100n));
     setPrem(dec((refPrice * 5n) / 1000n));
     setQty(String(Number((2_000_000_000 / Number(refPrice)).toPrecision(1))));
-  }, [refPrice, seeded]);
+  }, [refPrice, seeded, P.fixture]);
 
   const [k, q, p] = [safeP7(floor), safeP7(qty), safeP7(prem)];
   const terms = useMemo(() => {
@@ -217,12 +231,13 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
   }, [k, q, p, feeBps]);
   const tooMuch = !!terms && terms.locked > MAX_COLLATERAL;
   const poor = !!terms && usd !== null && usd < terms.locked;
-  const above = !!k && !!refPrice && k >= refPrice;
+  const above = !!k && !!refPrice && k > refPrice;
   const net = (v: bigint) => (v < 0n ? `−$${f7(-v)}` : `+$${f7(v)}`);
 
   async function create() {
-    if (!terms || !k || !q || !p || !w.actor || !date.expiry) return;
-    const expiry = BigInt(date.expiry);
+    if (!terms || !k || !q || !p || !w.actor || !(P.fixture || date.expiry)) return;
+    // the simulated price has a record every 30 seconds
+    const expiry = BigInt(P.fixture ? Math.ceil((Date.now() / 1000 + mins * 60) / 30) * 30 : date.expiry!);
     const r = await tx.run((st) =>
       act(D.options_market, "create_offer", [addr(w.actor!), sym(P.id), enumVal("Put", i128(k)), i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
     );
@@ -238,14 +253,21 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
             <Field label={`You pay the buyer if ${P.noun} is below ($ per ${P.unit})`} hint={refPrice ? `Now $${fpx(refPrice)}. A higher floor earns more and is riskier.` : undefined}>
               <Input inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} />
             </Field>
-            {above && <p className="text-sm text-warn">This floor is above today&apos;s price: you would already owe the difference.</p>}
+            {above && <p className="text-sm text-warn">This floor is above the price now: you would already owe the difference.</p>}
             <Field label={`How much ${P.noun} do you cover? (${P.unit})`} hint="Buyers can take a part of it.">
               <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
             </Field>
             <Field label={`The fee you ask ($ per ${P.unit})`} hint={terms && q && p ? `$${f7((q * p) / S7)} for all of it. The buyer pays it once, when they buy.` : undefined}>
               <Input inputMode="decimal" value={prem} onChange={(e) => setPrem(e.target.value)} />
             </Field>
-            <DatePicker d={date} any shown={null} note="only the price on this day counts" shortest />
+            {P.fixture ? (
+              <Question label="Until when?" note="only the price at that moment counts">
+                <div className="flex flex-wrap gap-2">
+                  {[6, 8, 15].map((m) => <Chip key={m} onClick={() => setMins(m)} active={mins === m}>{m} minutes</Chip>)}
+                </div>
+                <p className="mt-2 text-sm text-mute">Buyers have until a minute before. The simulated price makes one full wave every 10 minutes.</p>
+              </Question>
+            ) : <DatePicker d={date} any shown={null} note="only the price on this day counts" shortest />}
           </div>
         </Card>
         <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
@@ -257,7 +279,7 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
             <Outcome when="It falls to zero" what={terms ? net(terms.earn - terms.locked) : "—"} note="the most you can lose" bad />
           </ul>
           <div className="mt-4">
-            <Button onClick={w.canAct ? create : w.connect} disabled={w.canAct ? !w.actor || !terms || !date.expiry || tooMuch || poor || tx.busy : w.connecting}>
+            <Button onClick={w.canAct ? create : w.connect} disabled={w.canAct ? !w.actor || !terms || !(P.fixture || date.expiry) || tooMuch || poor || tx.busy : w.connecting}>
               {w.canAct ? `Lock $${terms ? f7(terms.locked) : "—"} and publish` : "Connect wallet"}
             </Button>
           </div>
@@ -275,7 +297,7 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
             {mine.map((o) => (
               <li key={String(o.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
-                  <span className="block text-fg">{coverLabel(o.payoff)}, {day(o.expiry)}</span>
+                  <span className="block text-fg">{coverLabel(o.payoff)}, {P.fixture ? clock(o.expiry) : day(o.expiry)}</span>
                   <span className="block text-sm text-mute">
                     {f7(o.qty_filled, P.qtyDp)} of {f7(o.qty_total, P.qtyDp)} {P.unit} sold · ${fpx(o.premium_per_unit)} per {P.unit}
                   </span>

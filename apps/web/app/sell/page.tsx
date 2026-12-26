@@ -14,6 +14,7 @@ import { useAct } from "@/lib/act";
 import { useEvmWallet } from "@/lib/evm";
 import { DEFAULT_WITHDRAW_LIMITS, evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
+import { MarketClosed } from "@/components/MarketClosed";
 import { ProductPicker, REAL_PRODUCTS, productById, useProduct } from "@/lib/products";
 import { Chip, Line } from "@/components/Choices";
 
@@ -41,6 +42,7 @@ export default function Sell() {
     <>
       <PageHeader title={`Sell ${P.noun}`} sub={P.fixture ? P.blurb : "Set your price now. You do not have to watch the market."} />
       <div className="mb-4 flex flex-wrap items-center gap-3"><ProductPicker fixtures /></div>
+      <MarketClosed />
       <SellOrders />
     </>
   );

@@ -150,7 +150,7 @@ export default function Portfolio() {
           st === "Settled" ? `The price was $${fpx(p.settle_price)}. ${p.buyer_payout > 0n ? `Payment: $${f7(p.buyer_payout)}.` : "No payment was needed."}`
             : st === "Voided" ? `No valid price that day. $${f7(p.buyer_payout)} refunded.`
               : isReady(p) ? "The date has passed. This is settled and paid to you automatically; you can also do it now."
-                : nowS >= Number(p.expiry) ? "The date has passed. The result comes about 10 minutes later."
+                : nowS >= Number(p.expiry) ? "The date has passed. The result comes within about 10 minutes."
                   : `Counts on ${when(p.expiry)} (${rel(p.expiry)})`
         }
         action={isReady(p) ? <Button onClick={() => collect(p.id)} disabled={tx.busy}>Get result</Button> : undefined}

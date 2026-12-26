@@ -40,7 +40,7 @@ The same plan in the web app:
 
 ### A 5% rise, on a simulated price
 
-Real gold rarely moves 5% in minutes, so this run uses **Demo gold**, whose price is **simulated** (FIXTURE). It was started from the web app with an ML-DSA account and one signature. The plan and switch contracts are the ones that serve real gold prices. Nobody sells a price floor on a simulated price, so this run has none.
+Real gold rarely moves 5% in minutes, so this run uses **Demo gold**, whose price is **simulated** (FIXTURE). It was started from the web app with an ML-DSA account and one signature. The plan and switch contracts are the ones that serve real gold prices. This run has no price floor.
 
 **1. Buy:** 50.00 TESTUSD for 0.0149 TGOLDSIM. [Transaction](https://stellar.expert/explorer/testnet/tx/4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5)
 
@@ -50,7 +50,15 @@ Real gold rarely moves 5% in minutes, so this run uses **Demo gold**, whose pric
 
 The bot that sends these transactions cannot choose the terms: the contracts check price, amount and target themselves, and anyone may send them. The result is lower than +5% because of pool fees and the 0.2% fee on each side. With real gold prices, daily purchases run (`daily_plan` evidence), but no order has yet reached a real 5% rise.
 
-**Try it yourself:** `npm run demo`, then **Buy → Demo gold**. The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
+### A price floor that pays, on a simulated price
+
+Two test accounts of ours used the **Price floors** page with **Demo gold** (FIXTURE price), with no bot between them. The offer was opened while the simulated price was rising, so a fall by the end was expected; this shows the mechanism, not a market result.
+
+1. **The seller** locks the full payout for a floor of $3,769 that ends in 6 minutes. [Transaction](https://stellar.expert/explorer/testnet/tx/cfbfb3ef121d3f9a006b83849367c46e00d35204f8b5084e3dd733e45444c38f)
+2. **The buyer** takes 0.02 oz of it and pays 0.38 TESTUSD. [Transaction](https://stellar.expert/explorer/testnet/tx/7f6bee45bbea564ad84d8a8199ba06cf634d9e170e7f555d5081cc2637ce52ed)
+3. **At the end** the simulated price is $3,326. The contract works out the difference ([transaction](https://stellar.expert/explorer/testnet/tx/f8a9a2d4f99b28428894148d062478e4d0ef80e2252cf01a3ccd97f46a37566d)): the buyer gets 8.85 TESTUSD and the seller gets the rest of the locked money back. The order bot sent this and both payments; neither user did anything.
+
+**Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
 
 ## What works today (verified on Stellar testnet)
 
@@ -273,7 +281,7 @@ Every price of the four products is **real market data**. Three of the four reac
 | TBOND | Reflector **mainnet** USTRY/USDC (Stellar DEX price) | relay |
 | TEUR | Reflector testnet EUR/USD | read directly, no relay |
 
-- **Demo gold (TGOLDSIM) is the exception, on purpose.** Its price is **simulated**: a wave of ±8% around 3,600 every 10 minutes, computed from the clock by `scripts/ts/sim-price.ts` and posted to a FIXTURE oracle; the same script moves the token's own test pool to it. Real gold rarely moves 5% in a day, so this is how a sale at the target can be shown live. It has its own token, oracle and pool, no options, is labelled FIXTURE PRICE in the app and is not counted in the account's total. The plan and switch contracts are the ones the real prices use. Set up with `scripts/add-demo-gold.sh`.
+- **Demo gold (TGOLDSIM) is the exception, on purpose.** Its price is **simulated**: a wave of ±8% around 3,600 every 10 minutes, computed from the clock by `scripts/ts/sim-price.ts` and posted to a FIXTURE oracle; the same script moves the token's own test pool to it. Real gold rarely moves 5% in a day, so this is how a sale at the target can be shown live. It has its own token, oracle and pool, options of at most one day, is labelled FIXTURE PRICE in the app and is not counted in the account's total. The plan and switch contracts are the ones the real prices use. Set up with `scripts/add-demo-gold.sh`.
 - **Why a relay:** testnet contracts cannot read mainnet. Reflector's testnet gold price repeated 3570.66 for at least 21 hours on 2026-12-24 while the market was at about 3635, and no testnet oracle has silver or USTRY.
 - **Path:** `scripts/ts/price-relay.ts` (started by `npm run demo`) reads the sources every 5 minutes and posts each to its own `relay_oracle` contract, which records its source on chain (`source()`) and serves it through the same SEP-40 interface and registry guard as Reflector. Mainnet is only read: unsigned simulations, nothing is signed or sent.
 - **Guards:** the script skips source data older than 15 minutes and moves over 5% per step. The contract rejects steps over 10%, misaligned or future timestamps and non-increasing timestamps. The registry rejects prices older than 15 minutes and, for gold, sources that disagree.

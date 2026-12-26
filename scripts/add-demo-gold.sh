@@ -45,7 +45,7 @@ if [ -z "$(j fixture_oracle_sim)" ]; then
 fi
 step "first simulated price"
 node --experimental-strip-types "$ROOT/scripts/ts/sim-price.ts" --once --price-only 2>/dev/null
-step "register TGOLDSIM (options disabled)"
+step "register TGOLDSIM (options for at most a day)"
 inv $DEP "$(j registry)" set_instrument --inst "$(cat <<JSON
 {"id":"TGOLDSIM","token":"$(j tgoldsim)","decimals":7,"class":"Rwa",
  "issuer":"SIDERIQ TEST ISSUER $(addr $ISSUER) (FIXTURE, testnet only)",
@@ -54,8 +54,8 @@ inv $DEP "$(j registry)" set_instrument --inst "$(cat <<JSON
  "oracle":{"feeds":[
    {"oracle":"$(j fixture_oracle_sim)","asset":{"Other":"XAUSIM"},"decimals":14,"resolution":30,"max_age":300,"label":"FIXTURE: simulated price, not market data"}],
    "min_sources":1,"max_dev_bps":100,"obs_window":300,"max_future_skew":60},
- "spot_enabled":true,"options_enabled":false,
- "max_option_collateral":"100000000000","max_expiry_secs":7776000,"is_test_asset":true}
+ "spot_enabled":true,"options_enabled":true,
+ "max_option_collateral":"100000000000","max_expiry_secs":86400,"is_test_asset":true}
 JSON
 )" >/dev/null
 P=$(inv $DEP "$(j registry)" spot_price --id TGOLDSIM | python3 -I -c "import json,sys;print(json.load(sys.stdin)['price'])")

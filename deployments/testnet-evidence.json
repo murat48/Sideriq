@@ -728,5 +728,26 @@
     "buyer": "CBKCJR54EKH4OHPUG3FW7C4KN32VN2DISITTC5WCSI5POFJK22KZ4ABU",
     "create_tx": "8995a3916c66ef0e60e59e1483e4ad7d13ba4f7c723fbe993568ffb68a5aed01",
     "fill_tx": "8b3b2101b4678cbb16b00f117acd83cc5dcdf02be5825411ce24a2829022d6d1"
+  },
+  {
+    "at": "2026-12-26T17:40:40.382Z",
+    "kind": "demo_gold_options_enabled",
+    "note": "FIXTURE product TGOLDSIM: options switched on in the registry, at most one day long.",
+    "tx": "6ab51387da1a5a1807cd50103c601b19cb97afc98de24f265e0f7089679c48a4"
+  },
+  {
+    "at": "2026-12-26T17:40:40.384Z",
+    "kind": "two_account_floor_demo_gold",
+    "note": "FIXTURE price (simulated), not a market move. Price floors page, two fresh ML-DSA test accounts, both ours; no bot between them. The offer was opened while the simulated price was rising, so that a fall by the end was expected. Floor 3769, 6 minutes; 0.02 oz bought for 0.38 TESTUSD; simulated price at the end 3326; the buyer was paid 8.85 TESTUSD. Settlement and both payments were sent by the order bot.",
+    "position": 57,
+    "seller": "CD4RARIWEYOGWMYZUJ7GDNP5J6YKB6G2XVFH74M7TO7EFG2RXHWI47YV",
+    "buyer": "CAPHOZIDK5UJRMSMBDWLVBU7MEX2WS23QHHPUMHY3WDWAP2KBYXJOBJE",
+    "create_tx": "cfbfb3ef121d3f9a006b83849367c46e00d35204f8b5084e3dd733e45444c38f",
+    "fill_tx": "7f6bee45bbea564ad84d8a8199ba06cf634d9e170e7f555d5081cc2637ce52ed",
+    "settle_tx": "f8a9a2d4f99b28428894148d062478e4d0ef80e2252cf01a3ccd97f46a37566d",
+    "claim_txs": [
+      "54cb060c1a70bb2dd9ade2165f9de941b5550f9030506f41c12b0bae5af82370",
+      "c5626a25f72e14e3d05456e8085bbf27136dc9fec62f36bfc64bfc2f46538fc4"
+    ]
   }
 ]

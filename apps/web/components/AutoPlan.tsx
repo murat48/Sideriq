@@ -12,6 +12,7 @@ import { D, VENUES } from "@/lib/config";
 import { f7, fpx, safeP7 } from "@/lib/format";
 import { evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { LEVEL_NAMES, premiumOf, worthText } from "@/lib/guarantee";
+import { MarketClosed } from "@/components/MarketClosed";
 import { TopUp } from "@/components/TopUp";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
 import { hasMarket } from "@/lib/marketPrice";
@@ -177,6 +178,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
         </div>
         <ProductPicker fixtures />
       </div>
+      <MarketClosed />
       {line.length > 0 && dots.length > 0 && <section className="rounded-xl bg-panel p-5" aria-label="Price and purchases"><PlanChart product={P} prices={line} buys={dots} /></section>}
       {made && (
         <div className="rounded-md border border-ok/30 bg-ok/5 p-4">
@@ -212,7 +214,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
           </Step>
 
           <Step n={2} title="Protect" optional>
-            {P.fixture ? <p className="text-sm text-mute">Not available for {P.noun}: nobody sells a price floor on a simulated price. Choose another product to add one.</p> : (
+            {P.fixture ? <p className="text-sm text-mute">A plan&apos;s floor runs for about a week, so there is none for {P.noun}. To see one end in minutes, open <Link href="/options" className="font-medium text-accent hover:underline">Price floors</Link>.</p> : (
               <Question label="Add a price floor?">
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Add a price floor">
                   <Chip onClick={() => setGuard(false)} active={!guard}>No</Chip>
