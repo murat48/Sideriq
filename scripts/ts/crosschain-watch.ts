@@ -51,7 +51,7 @@ let started = false;
 async function readEvents() {
   let req: Parameters<typeof server.getEvents>[0] = cursor
     ? { cursor, filters, limit: 200 }
-    : { startLedger: (await server.getHealth()).oldestLedger, filters, limit: 200 };
+    : { startLedger: (await retryRead(() => server.getHealth())).oldestLedger, filters, limit: 200 };
   for (let page = 0; page < 200; page++) {
     const r = await retryRead(() => server.getEvents(req));
     for (const e of r.events) {

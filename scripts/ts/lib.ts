@@ -68,8 +68,9 @@ export async function retryRead<T>(read: () => Promise<T>, tries = 4): Promise<T
     try {
       return await read();
     } catch (e) {
-      const m = e instanceof Error ? e.message : String(e);
-      if (i >= tries || !/fetch failed|Account not found|network|socket|timeout|ECONN|50[234]|429/i.test(m)) throw e;
+      // the RPC client throws a plain { code, message } for errors the server reports, e.g. "preflight queue full; retry later"
+      const m = String((e as { message?: unknown } | null)?.message ?? e);
+      if (i >= tries || !/fetch failed|Account not found|network|socket|timeout|ECONN|50[234]|429|queue full|retry later/i.test(m)) throw e;
       await new Promise((r) => setTimeout(r, 700 * i));
     }
   }

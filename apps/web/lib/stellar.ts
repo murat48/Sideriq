@@ -47,17 +47,26 @@ export function struct(fields: Record<string, xdr.ScVal>): xdr.ScVal {
 // ----- reads ------------------------------------------------------------------
 const READ_SOURCE = D.deployer; // any existing account; simulation never signs
 
+/** The public RPC refuses bursts ("preflight queue full"), as a result or as a thrown { code, message }: ask again a little later. */
+async function simulate(tx: Parameters<typeof server.simulateTransaction>[0]) {
+  for (let i = 1; ; i++) {
+    const last = i === 4;
+    try {
+      const sim = await server.simulateTransaction(tx);
+      if (last || !rpc.Api.isSimulationError(sim) || !/queue full/i.test(sim.error)) return sim;
+    } catch (e) {
+      if (last || !/queue full|retry later/i.test(String((e as { message?: unknown } | null)?.message ?? e))) throw e;
+    }
+    await new Promise((r) => setTimeout(r, 800 * i));
+  }
+}
+
 export async function read<T = unknown>(contract: string, method: string, args: xdr.ScVal[] = []): Promise<T> {
   const tx = new TransactionBuilder(new Account(READ_SOURCE, "0"), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(Operation.invokeContractFunction({ contract, function: method, args }))
     .setTimeout(30)
     .build();
-  let sim = await server.simulateTransaction(tx);
-  // the public RPC refuses bursts: ask once more a little later
-  if (rpc.Api.isSimulationError(sim) && /queue full/i.test(sim.error)) {
-    await new Promise((r) => setTimeout(r, 1_200));
-    sim = await server.simulateTransaction(tx);
-  }
+  const sim = await simulate(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, contract, undefined, sim.events));
   const rv = sim.result?.retval;
   return (rv ? scValToNative(rv) : undefined) as T;
@@ -153,7 +162,7 @@ export async function submit(opts: {
   };
   status("Simulating…");
   let tx = await build();
-  let sim = await server.simulateTransaction(tx);
+  let sim = await simulate(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, undefined, sim.events));
 
   if (opts.smart) {
@@ -163,7 +172,7 @@ export async function submit(opts: {
     const signed = await signSmartAccountEntries(entries, opts.smart.account, opts.smart.secretKey, PASSPHRASE, latest + 60);
     tx = await build(signed);
     status("Re-simulating with ML-DSA signature…");
-    sim = await server.simulateTransaction(tx);
+    sim = await simulate(tx);
     if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, { kind: "smart", account: opts.smart.account }, sim.events));
   }
 
@@ -174,7 +183,7 @@ export async function submit(opts: {
     const signed = await signEvmAccountEntries(entries, opts.evm.account, opts.evm.signTypedData, PASSPHRASE, latest + 60);
     tx = await build(signed);
     status("Re-simulating with your wallet's signature…");
-    sim = await server.simulateTransaction(tx);
+    sim = await simulate(tx);
     if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, opts.contract, { kind: "evm", account: opts.evm.account }, sim.events));
   }
 

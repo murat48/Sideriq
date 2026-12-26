@@ -14,7 +14,7 @@
  *   ... --quiet   # print only what is below the threshold or extended (used by `npm run demo`)
  */
 import { Account, Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, type xdr } from "@stellar/stellar-sdk";
-import { NET, PASSPHRASE, deployments, sendAndWait, server } from "./lib.ts";
+import { NET, PASSPHRASE, deployments, retryRead, sendAndWait, server } from "./lib.ts";
 
 if (NET !== "testnet") throw new Error("testnet only");
 const d = deployments();
@@ -28,14 +28,14 @@ const NAMES = ["registry", "options_market", "order_engine", "auto_buy", "auto_b
 
 const payer = Keypair.random();
 let funded = false;
-const latest = (await server.getLatestLedger()).sequence;
+const latest = (await retryRead(() => server.getLatestLedger())).sequence;
 const id = (k: xdr.LedgerKey) => k.toXDR("base64");
 
 const items: { name: string; key: xdr.LedgerKey }[] = [];
 for (const n of NAMES.filter((n) => d[n])) {
   const inst = new Contract(d[n]).getFootprint();
   items.push({ name: `${n} instance`, key: inst });
-  const e = await server.getLedgerEntries(inst);
+  const e = await retryRead(() => server.getLedgerEntries(inst));
   const m = JSON.stringify(e.entries[0]?.val, (_k, v) => (v instanceof Uint8Array ? Buffer.from(v).toString("hex") : v)).match(/"wasm":"([0-9a-f]{64})"/);
   if (m) items.push({ name: `${n} code`, key: codeKey(m[1]) });
 }
@@ -46,17 +46,17 @@ function codeKey(hash: string): xdr.LedgerKey {
 }
 
 async function left(k: xdr.LedgerKey) {
-  const e = await server.getLedgerEntries(k);
+  const e = await retryRead(() => server.getLedgerEntries(k));
   return (e.entries[0]?.liveUntilLedgerSeq ?? latest) - latest;
 }
 async function build(k: xdr.LedgerKey, extendTo: number) {
-  const src = funded ? await server.getAccount(payer.publicKey()) : new Account(payer.publicKey(), "0");
+  const src = funded ? await retryRead(() => server.getAccount(payer.publicKey())) : new Account(payer.publicKey(), "0");
   const tx = new TransactionBuilder(src, { fee: "1000", networkPassphrase: PASSPHRASE })
     .addOperation(Operation.extendFootprintTtl({ extendTo }))
     .setSorobanData(new SorobanDataBuilder().setReadOnly([k]).build())
     .setTimeout(60)
     .build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await retryRead(() => server.simulateTransaction(tx));
   if (!rpc.Api.isSimulationSuccess(sim)) throw new Error("simulation failed");
   return { tx, sim, fee: Number(sim.minResourceFee) };
 }
