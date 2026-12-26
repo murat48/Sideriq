@@ -7,7 +7,7 @@ import { MarketClosed } from "@/components/MarketClosed";
 import { TopUp } from "@/components/TopUp";
 import { DatePicker } from "@/components/DatePicker";
 import { Chip, Outcome, Question } from "@/components/Choices";
-import { MAX_COLLATERAL, useGuaranteeDate } from "@/lib/quotes";
+import { MAX_COLLATERAL, askDemoFloor, useGuaranteeDate } from "@/lib/quotes";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
 import { f7, fpx, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
@@ -54,6 +54,18 @@ function Options() {
   const refresh = () => { offers.refresh(); bal.refresh(); };
   const poor = typeof quote.data === "object" && !!quote.data && bal.data != null && bal.data < quote.data[0];
 
+  const [asking, setAsking] = useState<string | null>(null); // "…" while the demo bot opens an offer, or why it did not
+  async function ask() {
+    setAsking("…");
+    try {
+      setSel(await askDemoFloor());
+      await offers.refresh();
+      setAsking(null);
+    } catch (e) {
+      setAsking((e as Error).message);
+    }
+  }
+
   async function fill() {
     if (!selected || !q || !w.actor || typeof quote.data === "string" || !quote.data) return;
     const [premium, fee] = quote.data;
@@ -91,7 +103,7 @@ function Options() {
         <Card title="Floors on sale" right={<Button kind="ghost" onClick={offers.refresh}>Refresh</Button>}>
           {offers.error && <p className="text-sm text-bad">{offers.error}</p>}
           {open.length === 0 ? (
-            <Empty>{offers.data ? `Nobody sells a floor for ${P.noun} right now.` : offers.error ? "The offers could not be loaded." : "Loading offers…"}</Empty>
+            <Empty>{offers.data ? P.fixture ? "No floor is on sale right now. Ask our demo bot for one, or sell one from another account." : `Nobody sells a floor for ${P.noun} right now.` : offers.error ? "The offers could not be loaded." : "Loading offers…"}</Empty>
           ) : (
             <table>
               <thead>
@@ -122,6 +134,13 @@ function Options() {
                 ))}
               </tbody>
             </table>
+          )}
+          {P.fixture && offers.data && !open.some((o) => o.writer !== w.actor) && (
+            <div className="mt-4">
+              <Button onClick={ask} disabled={asking === "…"}>{asking === "…" ? "Opening an offer…" : "Get a 7-minute floor from the demo bot"}</Button>
+              <p className="mt-2 text-sm text-mute">The floor is the price at that moment. The simulated price is a fixed 10-minute wave: ask in the first two minutes of a wave (20:00, 20:10, 20:20…) and it has fallen by the end, so you see a payout. Four to eight minutes in, you see none.</p>
+              {asking && asking !== "…" && <p className="mt-2 text-sm text-bad">{asking}</p>}
+            </div>
           )}
         </Card>
         {selected && q && typeof quote.data === "object" && quote.data && (

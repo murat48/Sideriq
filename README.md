@@ -58,7 +58,7 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 2. **The buyer** takes 0.02 oz of it and pays 0.38 TESTUSD. [Transaction](https://stellar.expert/explorer/testnet/tx/7f6bee45bbea564ad84d8a8199ba06cf634d9e170e7f555d5081cc2637ce52ed)
 3. **At the end** the simulated price is $3,326. The contract works out the difference ([transaction](https://stellar.expert/explorer/testnet/tx/f8a9a2d4f99b28428894148d062478e4d0ef80e2252cf01a3ccd97f46a37566d)): the buyer gets 8.85 TESTUSD and the seller gets the rest of the locked money back. The order bot sent this and both payments; neither user did anything.
 
-**Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
+**Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles, or one with **Get a 7-minute floor from the demo bot**). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
 
 ## What works today (verified on Stellar testnet)
 

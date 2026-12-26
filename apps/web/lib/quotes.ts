@@ -46,6 +46,14 @@ export function useQuotes(q: { product: string; expiry: number | null; offers: O
   return { levels, any: !!got?.levels, loading: !!q.expiry && !got && !live.error, refresh: live.refresh };
 }
 
+/** Asks the demo writer's bot for a short floor on demo gold (FIXTURE price). */
+export async function askDemoFloor(): Promise<bigint> {
+  const r = await fetch("/api/quote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ product: "TGOLDSIM" }) });
+  const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (!r.ok || !j.id) throw new Error(`The demo bot did not answer: ${j.error ?? `error ${r.status}`}`);
+  return BigInt(j.id);
+}
+
 /** The on-chain offer behind these terms; opens one for exactly `qty` when they were quoted on request. */
 export async function secureOffer(product: string, t: Terms, qty: bigint, buyer: string | null, onStatus: (s: string) => void): Promise<bigint> {
   if (t.offer) return t.offer.id;
