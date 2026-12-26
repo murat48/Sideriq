@@ -52,7 +52,12 @@ export async function read<T = unknown>(contract: string, method: string, args: 
     .addOperation(Operation.invokeContractFunction({ contract, function: method, args }))
     .setTimeout(30)
     .build();
-  const sim = await server.simulateTransaction(tx);
+  let sim = await server.simulateTransaction(tx);
+  // the public RPC refuses bursts: ask once more a little later
+  if (rpc.Api.isSimulationError(sim) && /queue full/i.test(sim.error)) {
+    await new Promise((r) => setTimeout(r, 1_200));
+    sim = await server.simulateTransaction(tx);
+  }
   if (rpc.Api.isSimulationError(sim)) throw new Error(cleanError(sim.error, contract, undefined, sim.events));
   const rv = sim.result?.retval;
   return (rv ? scValToNative(rv) : undefined) as T;

@@ -111,15 +111,22 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], pollMs?: numb
   const [loading, setLoading] = useState(true);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  // a slow answer to an older question (another product, say) must not replace a newer one
+  const seq = useRef({ asked: 0, shown: 0 });
   const run = useCallback(async () => {
+    const n = ++seq.current.asked;
+    const newest = () => n > seq.current.shown && !!(seq.current.shown = n);
     setLoading(true);
     try {
-      setData(await fnRef.current());
-      setError(null);
+      const v = await fnRef.current();
+      if (newest()) {
+        setData(v);
+        setError(null);
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (newest()) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (n === seq.current.asked) setLoading(false);
     }
   }, []);
   useEffect(() => {

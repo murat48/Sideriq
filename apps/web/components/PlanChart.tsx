@@ -42,7 +42,7 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
   const parts: PricePoint[][] = [];
   for (const p of line) {
     const last = parts.at(-1);
-    if (last && p.t - last.at(-1)!.t <= 3 * HOUR) last.push(p);
+    if (last && p.t - last.at(-1)!.t <= (P.fixture ? 90 : 3 * HOUR)) last.push(p);
     else parts.push([p]);
   }
   const marks = [...line.map((p) => ({ ...p, buy: false })), ...buys.map((b) => ({ ...b, buy: true }))].sort((a, b) => a.t - b.t);

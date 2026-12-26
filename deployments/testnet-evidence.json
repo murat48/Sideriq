@@ -650,5 +650,12 @@
     "sold_for": "53.2640",
     "fee": "0.1065",
     "received": "48.7371"
+  },
+  {
+    "at": "2026-12-26T08:34:13.634Z",
+    "key": "plan_sim_web",
+    "summary": "Web app, ML-DSA account: plan #11 bought 0.0149 TGOLDSIM (simulated price, FIXTURE) for 50.00 TESTUSD; at +5% it was sold for 52.29 TESTUSD and 47.79 TBOND bought in one transaction",
+    "buy_tx": "4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5",
+    "tx": "6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e"
   }
 ]

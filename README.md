@@ -20,6 +20,24 @@ Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **
 
 > **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value; TBOND is not a bond and pays nothing. Prices are real market data (except Demo gold, a FIXTURE), but the gold, silver and bond prices are **relayed by one SIDERIQ operator key**, not a decentralized oracle. Offers and positions keep the oracle policy they were created with, so older gold guarantees still settle on Reflector's testnet feed, and offers #1–#2 on the **FIXTURE** oracles. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
+## See one plan from start to finish
+
+Run on Stellar testnet on 2026-12-26 from the web app, with an ML-DSA account and one signature for the plan. It uses **Demo gold**, whose price is **simulated** (FIXTURE): real gold rarely moves 5% in minutes. The plan and switch contracts are the ones that serve real gold prices.
+
+**1. The user answers four questions and signs.**
+
+![The Buy page: how much, how many days, when to sell, and what to buy with the money](docs/images/plan.png)
+
+**2. The purchase is made:** 50.00 TESTUSD for 0.0149 TGOLDSIM. [Transaction](https://stellar.expert/explorer/testnet/tx/4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5)
+
+**3. Under three minutes later the price is up 5%.** The demo gold is sold for 52.29 TESTUSD and 47.79 TBOND are bought, in [one transaction](https://stellar.expert/explorer/testnet/tx/6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e). The user did nothing in between.
+
+![The finished plan: paid 49.99 dollars, now worth 51.77 dollars as 47.79 TBOND](docs/images/sold.png)
+
+The bot that sends these transactions cannot choose the terms: the contracts check price, amount and target themselves, and anyone may send them. The result is lower than +5% because of pool fees and the 0.2% fee on each side. With real gold prices, daily purchases run (`daily_plan` evidence), but no order has yet reached a real 5% rise.
+
+**Try it yourself:** `npm run demo`, then **Buy → Demo gold**. The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
+
 ## What works today (verified on Stellar testnet)
 
 | Feature | Status | Evidence |
