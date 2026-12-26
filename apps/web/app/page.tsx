@@ -53,7 +53,6 @@ export default function Home() {
     else if (saved === "mldsa" || saved === "stellar" || saved === "ethereum") setPathState(saved);
     else if (ev.address && !w.address) setPathState("ethereum");
     else if (w.address) setPathState("stellar");
-    else setPathState("mldsa"); // needs nothing installed
   }, [ev.address, w.address, w.smartPending]);
   const [setupFirst, openSetup] = useSetupFirst(w.canAct);
   function choose(p: Path) {
@@ -63,12 +62,15 @@ export default function Home() {
 
   const setup = (
     <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
-      <h2 className="display text-2xl text-fg">{setupFirst ? "First, set up your account" : "Get an account with test money"}</h2>
-      {setupFirst && <p className="mt-1.5 text-base text-mute">You do this once. Then choose below what you want to do.</p>}
+      <h2 className="display text-2xl text-fg">{setupFirst ? "First, which account do you want to use?" : "Your account and test money"}</h2>
+      {setupFirst && <p className="mt-1.5 text-base text-mute">Each one is a separate account with its own address and balance. All of them can buy and sell. You set it up once.</p>}
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <Choice active={path === "mldsa"} onClick={() => choose("mldsa")} title="With ML-DSA, no wallet" text="A post-quantum signature. You keep a key file." />
-        <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Varial (Freighter), xBull, LOBSTR, Albedo…" />
-        <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
+        <Choice active={path === "mldsa"} onClick={() => choose("mldsa")} title="ML-DSA account" text="No wallet needed" compact={!!path}
+          points={["This browser signs for you, with a post-quantum signature", "Limits: 2,000 TESTUSD per transaction, 5,000 a day", "You keep a key file. If you lose it, nobody can restore the account"]} />
+        <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="Stellar wallet" text="Varial (Freighter), xBull, LOBSTR, Albedo…" compact={!!path}
+          points={["You approve every order in your wallet", "No spending limit from us", "Your wallet's own recovery words restore it"]} />
+        <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="Ethereum wallet" text="MetaMask, Rabby… on Arbitrum Sepolia" compact={!!path}
+          points={["You pay on Arbitrum, and Stellar buys for you", "An order takes a few minutes and needs a little test ETH", "What you buy is kept in a Stellar account"]} />
       </div>
       {path === "mldsa" && <MlDsaGuide />}
       {path === "stellar" && <StellarGuide />}
@@ -198,14 +200,19 @@ function Tech({ href, name, title, text, path, action, foot }: { href: string; n
   );
 }
 
-function Choice({ active, onClick, title, text }: { active: boolean; onClick: () => void; title: string; text: string }) {
+/** `compact`: a choice was made, so on a phone the differences no longer push its steps down. */
+function Choice({ active, onClick, title, text, points, compact }: { active: boolean; onClick: () => void; title: string; text: string; points: string[]; compact: boolean }) {
   return (
     <button
       onClick={onClick}
-      className={`rounded-lg border-2 bg-field p-4 text-left transition-colors ${active ? "border-accent" : "border-transparent hover:border-line"}`}
+      aria-pressed={active}
+      className={`flex flex-col rounded-lg border-2 bg-field p-4 text-left transition-colors ${active ? "border-accent" : "border-transparent hover:border-line"}`}
     >
       <div className="font-medium text-fg">{title}</div>
       <div className="mt-0.5 text-sm text-mute">{text}</div>
+      <ul className={`mt-3 list-disc space-y-1 pl-4 text-sm text-fg ${compact ? "hidden sm:block" : ""}`}>
+        {points.map((x) => <li key={x}>{x}</li>)}
+      </ul>
     </button>
   );
 }
