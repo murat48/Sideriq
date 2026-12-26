@@ -43,13 +43,15 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const test = p.terms.interval < 86_400n;
   const late = Date.now() / 1000 - Number(p.next_run);
   const px = useAsync(() => priceNow(p.instrument), [p.instrument], 30_000).data;
+  const T = p.terms.then_buy ? productById(p.terms.then_buy) : undefined;
+  const pxT = useAsync(async () => (T ? priceNow(T.id) : null), [T?.id], 30_000).data;
   const sum = (f: (b: PlanBuyNow) => bigint) => p.buys.reduce((a, b) => a + f(b), 0n);
   const total = sum((b) => b.received);
   const paid = sum((b) => b.spent);
   const premium = sum((b) => b.premium);
   const fee = sum((b) => b.fee);
-  // a purchase is worth what its sale brought, or the metal at today's price, plus what its guarantee paid
-  const worth = (b: PlanBuyNow) => (b.sold > 0n ? b.sold : px ? (b.received * px.price) / S7 : null);
+  // a purchase is worth what was bought with its sale, else what the sale brought, else the metal at today's price, plus what its guarantee paid
+  const worth = (b: PlanBuyNow) => (b.bought > 0n && pxT ? (b.bought * pxT.price) / S7 : b.sold > 0n ? b.sold : px ? (b.received * px.price) / S7 : null);
   const open = p.buys.some((b) => b.sold === 0n);
   const guarded = p.buys.filter((b) => b.sold === 0n && b.position > 0n && Number(b.expiry) > Date.now() / 1000);
   const floor = guarded.reduce((a, b) => a + (b.received * b.strike) / S7, 0n);
@@ -72,9 +74,9 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
 
   const title = `$${f7(p.terms.daily, 0)} of ${P?.noun ?? p.instrument} ${p.terms.runs === 1 ? "once" : test ? `every ${Number(p.terms.interval) / 60} minutes` : "every day"}`;
   const target = p.terms.take_profit_bps > 0 ? `+${p.terms.take_profit_bps / 100}%` : null;
-  const T = p.terms.then_buy ? productById(p.terms.then_buy) : undefined;
   const allSold = !active && p.buys.length > 0 && !open;
   const got = sum((b) => b.bought); // of the second asset
+  const priced = got > 0n && !!pxT; // its price is known, so the plan is worth what was bought, not what the sale brought
   const goal = target && allSold ? (T ? `Sold at ${target}, and ${T.noun} bought with the money, in one transaction.` : `Sold at ${target}.`) : target && (T ? `At ${target} it is sold and ${T.noun} bought with the money.` : `At ${target} it is sold.`);
   const costs = p.buys.length > 0 && (
     <p className="mt-3 text-sm tabular-nums text-mute">
@@ -89,7 +91,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       {p.buys.toReversed().map((b) => (
         <li key={String(b.at)} className="py-2 tabular-nums">
           <span className="flex justify-between gap-3 text-fg"><span>{time(b.at)}</span><span>${f7(b.spent)} for {f7(b.received, P?.qtyDp ?? 4)} {p.instrument}</span></span>
-          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(worth(b))}</>}{b.bought > 0n && <>, turned into {f7(b.bought, T?.qtyDp ?? 2)} {p.terms.then_buy}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
+          <span className="block text-mute">Bought at ${f7(((b.spent - b.premium - b.fee) * S7) / b.received)} per {P?.unit}{worth(b) !== null && <> · {b.sold > 0n ? "sold for" : "now worth"} ${f7(b.sold > 0n ? b.sold : worth(b))}</>}{b.bought > 0n && <>, turned into {f7(b.bought, T?.qtyDp ?? 2)} {p.terms.then_buy}</>}{b.paid > 0n && <> · guarantee paid ${f7(b.paid)}</>}</span>
           {b.position > 0n ? (
             <span className="block text-mute">
               Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && target && <>, to be sold at {target}{T && <>, then {T.id}</>}</>}
@@ -112,7 +114,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
             {active && goal && <p className="mt-0.5 text-sm text-mute">{goal}</p>}
             {p.buys.length > 0 && (
               <p className="mt-0.5 text-sm tabular-nums text-mute">
-                Paid ${f7(paid)}{value === null ? " · no price right now" : <> · {allSold ? "sold for" : "worth"} ${f7(value)}{allSold ? (T && got > 0n && <>, turned into {f7(got, T.qtyDp)} {T.id}</>) : " now"}{g && <> · <span className={g.up ? "text-ok" : "text-fg"}>{g.usd}</span></>}</>}
+                Paid ${f7(paid)}{value === null ? " · no price right now" : <> · {allSold && !priced ? `sold for $${f7(value)}` : `worth $${f7(value)} now`}{T && got > 0n && allSold && <> as {f7(got, T.qtyDp)} {T.id}</>}{g && <> · <span className={g.up ? "text-ok" : "text-fg"}>{g.usd}</span></>}</>}
               </p>
             )}
           </div>
@@ -145,7 +147,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
       {p.buys.length > 0 && (
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
           <Figure label="You paid" value={`$${f7(paid)}`} note={`${f7(total, P?.qtyDp ?? 4)} ${p.instrument}`} />
-          <Figure label={allSold ? "Sold for" : "Worth now"} value={value === null ? "\u2014" : `$${f7(value)}`} note={allSold && T && got > 0n ? `turned into ${f7(got, T.qtyDp)} ${T.id}` : value === null ? "no price right now" : !open || !px ? undefined : px.from === "pools" ? "at the pool price" : px.from === "market" ? "at the market price" : undefined} />
+          <Figure label={allSold && !priced ? "Sold for" : "Worth now"} value={value === null ? "\u2014" : `$${f7(value)}`} note={allSold && T && got > 0n ? priced ? `${f7(got, T.qtyDp)} ${T.id}, sold for $${f7(sum((b) => b.sold))}` : `turned into ${f7(got, T.qtyDp)} ${T.id}` : value === null ? "no price right now" : !open || !px ? undefined : px.from === "pools" ? "at the pool price" : px.from === "market" ? "at the market price" : undefined} />
           <Figure label="Profit or loss" value={g?.usd ?? "\u2014"} tone={g?.up ? "text-ok" : "text-fg"} note={g?.pct} />
         </dl>
       )}

@@ -1,14 +1,16 @@
 # SIDERIQ
 
-**A little gold every day. Into bonds at your price.**
+**Buy a little gold every day. Sell when it is up.**
 
-SIDERIQ automates saving in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*:
+SIDERIQ automates saving in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*. One signature starts a plan:
 
-1. **Buy a little every day.** One signature, one deposit; stop at any time and the rest comes back. A plan has no price floor unless the user adds one.
-2. **Switch at your price.** "When gold rises 5%, sell it and buy the bond token": both trades in one transaction, or neither.
-3. **An optional market for price guarantees.** Whoever wants a floor under a purchase buys it from another user. Whoever accepts the risk locks their own money, names their price and sells a guarantee (a fully collateralized put). SIDERIQ is the venue, not the insurer: the payout is locked before the sale, so a buyer never depends on the seller staying solvent.
+1. **Buy every day.** Choose an amount and a number of days. Stop at any time and the money for the days left comes back.
+2. **Sell when it is up.** Choose your profit, for example 5%. Each purchase is sold by itself when it gets there.
+3. **Keep the dollars, or buy a bond token.** The sale and the bond purchase are one transaction: both happen, or neither.
 
-**Where this stands:** all three run on testnet. A daily plan buys without a guarantee by default, and then a fall in price is the user's own loss; with one, the plan waits on days when none is on sale. SIDERIQ gives no guarantee itself. The only seller on testnet is our own demo bot.
+Contracts hold the money for the user's account only, and refuse to buy when a price is stale, when the two gold sources disagree, or when a pool is more than 1% above the market. If the price falls, the loss is the user's.
+
+**Optional: a price floor.** Behind the plans is an options market between users. Whoever wants a floor under a purchase buys a fully collateralized put; whoever sells it locks the full payout first. SIDERIQ is the venue, not the insurer. The only regular seller on testnet is our own demo bot.
 
 Underneath is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
 
@@ -200,7 +202,7 @@ Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every 
 
 ## Who sells the protection, and at what price
 
-Anyone can write an offer (**Technology → All options**); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
+Anyone can write an offer (**More → Price floors**); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system.
 
 **Who carries the risk:** the seller. In a sharp fall every guarantee pays at once, so fees that look like steady income can turn into a large loss. At the light level's price on 2026-12-24 (about 0.04% for a week), 7,000 open $50 purchases would bring a seller about $140, and a 20% fall would cost about $42,000. A real seller would probably ask for more than our bot does, and in a real product SIDERIQ would not sell guarantees itself.
 

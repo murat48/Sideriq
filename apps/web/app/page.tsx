@@ -41,21 +41,18 @@ export default function Home() {
     <div className="space-y-14 sm:space-y-20">
       <section className="grid items-center gap-9 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
         <div>
-          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">A little gold every day. Into bonds at your price.</h1>
+          <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">Buy a little gold every day. Sell when it is up.</h1>
           <p className="mt-5 max-w-md text-lg text-mute">
-            Set an amount and it is bought for you daily. Place an order, and when gold reaches your price it is sold and the money buys a US bond token, in one transaction.
+            Sign once. It is bought for you daily, sold when it reaches your profit, and the money can go straight into a US bond token.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/protected" className={`${primary} border border-accent !px-5 !py-3 !text-base`}>
               Buy {P.noun}
             </Link>
             <Link href="/sell" className={`${secondary} !px-5 !py-3 !text-base`}>
-              Set your price
+              Sell {P.noun}
             </Link>
           </div>
-          <p className="mt-6 max-w-md text-sm text-mute">
-            You can add a price floor to your purchases. Whoever sells it locks the money for it first; on this testnet that is our demo bot.
-          </p>
         </div>
 
         <ul className="min-w-0 space-y-3" aria-label="Live prices">
@@ -82,6 +79,22 @@ export default function Home() {
         </ul>
       </section>
 
+      <section className="grid gap-8 sm:grid-cols-3 sm:gap-10" aria-label="How it works">
+        <Fact title="1. Buy every day" text="Choose an amount and a number of days. Stop whenever you like; the money for the days left comes back." />
+        <Fact title="2. Sell when it is up" text="Pick your profit, for example 5%. Each purchase is sold by itself when it gets there. You do not have to watch." />
+        <Fact title="3. Keep dollars, or buy the bond token" text="The sale and the bond purchase are one transaction: both happen, or neither." />
+      </section>
+
+      <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
+        <h2 className="display text-2xl text-fg">How do you want to start?</h2>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo…" />
+          <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
+        </div>
+        {path === "stellar" && <StellarGuide />}
+        {path === "ethereum" && <EthereumGuide />}
+      </section>
+
       <section>
         <h2 className="display text-2xl text-fg sm:text-3xl">The technology behind it</h2>
         <div className="mt-5 grid gap-3 lg:grid-cols-2">
@@ -105,20 +118,10 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
-        <h2 className="display text-2xl text-fg">How do you want to start?</h2>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo…" />
-          <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
-        </div>
-        {path === "stellar" && <StellarGuide />}
-        {path === "ethereum" && <EthereumGuide />}
-      </section>
-
       <section className="grid gap-8 sm:grid-cols-3 sm:gap-10">
-        <Fact title="Who sells the guarantee?" text="Whoever wants the fee and accepts the risk. They set the price and lock the full amount first. On this testnet the only seller is our own demo bot." />
-        <Fact title="What does it cost?" text="SIDERIQ takes 0.2% of each daily purchase and each switch, and nothing for plain sales, waiting or cancelling. Pools take about 0.3% per trade. Of what a guarantee costs, 1% goes to SIDERIQ, the rest to its seller." />
-        <Fact title="When does a guarantee count?" text="On its date, once. Before that your gold can be worth less than the guaranteed amount, and you can sell it at any time." />
+        <Fact title="What if the price falls?" text="Then your gold is worth less, and the loss is yours. Nothing is sold until your target is reached. A price floor from another user is optional." />
+        <Fact title="What does it cost?" text="SIDERIQ takes 0.2% of each daily purchase and of each switch into another asset. Plain sales, waiting and stopping are free. Pools take about 0.3% per trade." />
+        <Fact title="Who holds the money?" text="A contract, for your account only. Nobody else can stop your plan or take money out, SIDERIQ included." />
       </section>
 
       <p className="text-sm text-mute">

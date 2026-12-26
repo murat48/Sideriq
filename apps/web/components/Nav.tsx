@@ -12,14 +12,12 @@ const LINKS = [
   ["/portfolio", "My gold"],
 ] as const;
 
-// the two technologies come first; the rest is for people who want every setting or the evidence
+// everything outside "buy, sell, my gold". /trade and /activity still work; System & evidence links to them
 const MORE = [
   ["/transfer", "LayerZero: buy from Ethereum", "Order from Arbitrum with an Ethereum wallet"],
   ["/security", "ML-DSA-65: post-quantum signatures", "A Stellar smart account you control"],
-  ["/options", "All options", "Every offer, and write your own"],
-  ["/trade", "Spot trading", "Market, limit and stop orders"],
+  ["/options", "Price floors: the options market", "Optional: buy a floor, or sell one"],
   ["/system", "System & evidence", "Contracts, oracle guard, proofs"],
-  ["/activity", "Activity", "Recent on-chain events"],
 ] as const;
 
 function More({ path }: { path: string }) {
@@ -38,7 +36,7 @@ function More({ path }: { path: string }) {
         onClick={() => setOpen((o) => !o)}
         className={`rounded-md px-2.5 py-1.5 text-sm font-medium ${active || open ? "bg-well text-fg" : "text-mute hover:text-fg"}`}
       >
-        Technology ▾
+        More ▾
       </button>
       {open && (
         <div className="absolute right-0 z-20 mt-2 w-72 rounded-lg border border-line bg-field p-1 shadow-lg md:left-0 md:right-auto">

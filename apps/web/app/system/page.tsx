@@ -35,6 +35,10 @@ export default function SystemPage() {
         title="System & evidence"
         sub="For reviewers: live state read directly from the SIDERIQ contracts on Stellar testnet (no indexer, no cached numbers), the oracle guard, and every deployed contract."
       />
+      <p className="mb-5 flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+        <Link href="/activity" className="text-accent hover:underline">Test transactions and contract events</Link>
+        <Link href="/trade" className="text-accent hover:underline">Spot trading with every setting</Link>
+      </p>
 
       <div className="grid gap-4 md:grid-cols-4">
         <Stat label="Options collateral locked" value={mk.data ? f7(mk.data.totals.offer_collateral + mk.data.totals.position_collateral) : "…"} sub="TESTUSD, fully collateralized" />

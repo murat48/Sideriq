@@ -225,7 +225,9 @@ export function AutoPlan() {
               {T && <p className="mt-2 text-sm text-mute">The sale and this purchase happen in one transaction: both or neither. {T.blurb}</p>}
             </Question>
           )}
+        </div>
 
+        <Advanced title="Details & settings">
           {!P.fixture && <Question label="Add a price floor?" note="optional">
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Add a price floor">
               <Chip onClick={() => setGuard(false)} active={!guard}>No</Chip>
@@ -243,9 +245,6 @@ export function AutoPlan() {
                 : `If the price falls, your ${P.noun} is worth less and the loss is yours.`}
             </p>
           </Question>}
-        </div>
-
-        <Advanced title="Details & settings">
           <Field label={`Do not buy above ($ per ${P.unit})`} hint="Optional. On days above this price the plan waits.">
             <Input value={max} onChange={(e) => setMax(e.target.value)} placeholder="not used" inputMode="decimal" />
           </Field>
