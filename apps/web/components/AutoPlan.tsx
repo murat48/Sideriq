@@ -67,7 +67,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
   const ref = useAsync(() => priceNow(P.id), [P.id], P.fixture ? 10_000 : 30_000);
   const now = ref.data?.id === P.id ? ref.data : null;
   const spot = now?.chain ?? null; // the contracts' price decides when the plan buys
-  const past = useAsync(() => priceHistory(P.id).then((points) => ({ id: P.id, points })), [P.id], P.fixture ? 30_000 : 600_000);
+  const past = useAsync(() => priceHistory(P.id).then((points) => ({ id: P.id, points })), [P.id], P.fixture ? 30_000 : 60_000); // successful reads are kept for 5 minutes; a failed one is tried again
   const line = past.data?.id === P.id ? [...past.data.points, ...(now && (now.from === "market" || !hasMarket(P.id)) && now.from !== "pools" ? [{ t: now.t, price: Number(now.price) }] : [])] : [];
   // every purchase of this product in the last 10 days, whichever plan made it
   const dots = (plans.data ?? []).filter((p) => p.instrument === P.id).flatMap((p) => p.buys)
@@ -184,7 +184,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
         <ProductPicker fixtures />
       </div>
       <MarketClosed />
-      {line.length > 0 && dots.length > 0 && <section className="rounded-xl bg-panel p-5" aria-label="Price and purchases"><PlanChart product={P} prices={line} buys={dots} /></section>}
+      <section className="rounded-xl bg-panel p-5" aria-label="Price and purchases"><PlanChart key={P.id} product={P} prices={line} buys={dots} loading={past.loading || past.data?.id !== P.id && !past.error} /></section>
       {made && (
         <div className="rounded-md border border-ok/30 bg-ok/5 p-4">
           <p className="text-base text-fg">{made.once ? "Done. The purchase is made within about half a minute and stays below." : "Your plan is running. You do not need to keep this page open."}</p>

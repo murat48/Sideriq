@@ -1,6 +1,6 @@
 "use client";
 import { D, VENUES } from "./config";
-import { hasMarket, marketAt, marketNow } from "./marketPrice";
+import { hasMarket, marketPrices, type MarketPrice } from "./marketPrice";
 import { productById } from "./products";
 import { ammQuote, priceAt, recentPrices, spotPrice } from "./protocol";
 
@@ -40,10 +40,12 @@ function shared<T>(ms: number, load: (id: string) => Promise<T>) {
   };
 }
 /** The last market price read, used for up to 30 minutes while the public mainnet RPC does not answer. */
-const lastMarket = new Map<string, { t: number; price: bigint }>();
+const lastMarket = new Map<string, MarketPrice & { still: boolean }>();
 async function market(id: string) {
   if (!hasMarket(id)) return null;
-  const m = await marketNow(id).catch(() => null);
+  const now = Math.floor(Date.now() / 1000), hours = [1, 2].map((h) => now - (now % 300) - h * 3600);
+  const r = await marketPrices(id, hours).catch(() => null);
+  const m = r?.last ? { ...r.last, still: r.past.length === hours.length && r.past.every((o) => o.price === r.last!.price) } : null;
   if (m) lastMarket.set(id, m);
   const kept = m ?? lastMarket.get(id);
   return kept && (m || Date.now() / 1000 - kept.t < 1800) ? kept : null;
@@ -56,10 +58,7 @@ const chainPrice = (id: string) => spotPrice(id).catch(() => new Promise((r) => 
 export const priceNow = shared(20_000, async (id: string): Promise<PriceNow | null> => {
   const [real, spot] = await Promise.all([market(id), chainPrice(id)]);
   const chain = spot?.price ?? null;
-  if (real) {
-    const old = await Promise.all([1, 2].map((h) => marketAt(id, real.t - h * 3600).catch(() => null)));
-    return { id, ...real, from: "market", chain, still: old.every((o) => o?.price === real.price) };
-  }
+  if (real) return { id, ...real, from: "market", chain };
   if (spot) return { id, price: spot.price, t: Number(spot.timestamp), from: "oracle", chain };
   const token = productById(id)?.token;
   if (!token) return null;
@@ -93,9 +92,12 @@ const marketHistory = shared(300_000, async (id: string): Promise<PricePoint[]> 
   }
   const hour = now - (now % 3600);
   const missing = Array.from({ length: 24 }, (_, i) => hour - i * 3600).filter((t) => !known.has(t));
-  // a few at a time: the public RPC refuses bursts
-  for (let i = 0; i < missing.length; i += 6)
-    for (const r of await Promise.all(missing.slice(i, i + 6).map((t) => (hasMarket(id) ? marketAt(id, t) : priceAt(id, t)).catch(() => null)))) if (r) known.set(r.t, Number(r.price));
+  if (hasMarket(id)) {
+    if (missing.length) for (const r of (await marketPrices(id, missing)).past) known.set(r.t, Number(r.price));
+  } else
+    // a few at a time: the public RPC refuses bursts
+    for (let i = 0; i < missing.length; i += 6)
+      for (const r of await Promise.all(missing.slice(i, i + 6).map((t) => priceAt(id, t).catch(() => null)))) if (r) known.set(r.t, Number(r.price));
   const all = [...known].sort((a, b) => a[0] - b[0]);
   try {
     localStorage.setItem(key, JSON.stringify(all));

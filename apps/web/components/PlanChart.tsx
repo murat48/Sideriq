@@ -13,8 +13,19 @@ const HOUR = 3600;
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 const usd = (v: number, dp: number) => `$${f7(BigInt(Math.round(v)), dp)}`;
 
-/** The market price as the line, and the account's purchases as dots at the price that was paid. */
-export function PlanChart({ product: P, prices, buys }: { product: Product; prices: PricePoint[]; buys: BuyPoint[] }) {
+interface Props { product: Product; prices: PricePoint[]; buys: BuyPoint[]; loading: boolean }
+
+export function PlanChart(p: Props) {
+  if (p.prices.length + p.buys.length > 0) return <Chart {...p} />;
+  return (
+    <div role="status" className="flex h-[238px] items-center justify-center text-sm text-mute">
+      {p.loading ? `Loading the ${p.product.noun} price chart…` : "The price history did not load. Trying again…"}
+    </div>
+  );
+}
+
+/** The market price as the line, and the account's purchases, if any, as dots at the price that was paid. */
+function Chart({ product: P, prices, buys, loading }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(480);
   const [hover, setHover] = useState<number | null>(null);
@@ -57,20 +68,21 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
     setHover(best);
   };
   const now = line.at(-1);
-  const lastBuy = buys.at(-1)!;
+  const lastBuy = buys.at(-1);
   const grid = [0.1, 0.5, 0.9].map((f) => lo + span * f);
-  const buyLabelRight = X(lastBuy.t) < (W - R) / 2;
+  const buyLabelRight = !!lastBuy && X(lastBuy.t) < (W - R) / 2;
 
   return (
     <figure>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-mute">
         <span className="flex items-center gap-2"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" stroke={P.tint} strokeWidth="2" /></svg>{P.name} price{P.fixture && " (simulated)"}</span>
-        <span className="flex items-center gap-2"><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" className="fill-fg" /></svg>You bought</span>
+        {buys.length > 0 && <span className="flex items-center gap-2"><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" className="fill-fg" /></svg>You bought</span>}
+        {line.length < 2 && !loading && <span role="status">The price history did not load. Trying again…</span>}
       </figcaption>
       <div ref={box} className="relative mt-2">
         <svg
           width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full touch-pan-y" role="img" tabIndex={0}
-          aria-label={`${P.name} price per ${P.unit} since ${when(start)}${now ? `, now ${usd(now.price, dp)}` : ""}. ${buys.length} purchase${buys.length === 1 ? "" : "s"}, the last at ${usd(lastBuy.price, dp)}. Arrow keys move along the points.`}
+          aria-label={`${P.name} price per ${P.unit} since ${when(start)}${now ? `, now ${usd(now.price, dp)}` : ""}. ${lastBuy ? `${buys.length} purchase${buys.length === 1 ? "" : "s"}, the last at ${usd(lastBuy.price, dp)}.` : "No purchases."} Arrow keys move along the points.`}
           onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)}
           onKeyDown={(e) => {
             const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
@@ -92,7 +104,7 @@ export function PlanChart({ product: P, prices, buys }: { product: Product; pric
             : <path key={s[0].t} d={s.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.price).toFixed(1)}`).join("")} fill="none" stroke={P.tint} strokeWidth={2} strokeLinejoin="round" />)}
           {at && <line x1={X(at.t)} x2={X(at.t)} y1={T - 8} y2={H - B} className="stroke-mute" strokeWidth={1} />}
           {buys.map((b, i) => <circle key={i} cx={X(b.t)} cy={Y(b.price)} r={6} className="fill-fg stroke-panel" strokeWidth={2} />)}
-          {!at && (
+          {!at && lastBuy && (
             <text x={X(lastBuy.t) + (buyLabelRight ? 10 : 6)} y={Y(lastBuy.price) - 12} textAnchor={buyLabelRight ? "start" : "end"} fontSize="13" fontWeight="600" className="fill-fg tabular-nums">
               {usd(lastBuy.price, dp)}
             </text>
