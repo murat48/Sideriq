@@ -19,7 +19,7 @@ export function useGuaranteeDate() {
   const min = date ? iso(nowS() + DAY) : "";
   const max = date ? iso(nowS() + 86 * DAY) : "";
   const valid = !!date && date >= min && date <= max;
-  return { date, setDate, min, max, valid, expiry: valid ? expiryOn(at) : null, presets: () => [7, 30, 85].map((d) => iso(nextExpiry(nowS(), d))) };
+  return { date, setDate, min, max, valid, expiry: valid ? expiryOn(at) : null, presets: () => [7, 30, 85, 1].map((d) => iso(nextExpiry(nowS(), d))) };
 }
 export type GuaranteeDate = ReturnType<typeof useGuaranteeDate>;
 

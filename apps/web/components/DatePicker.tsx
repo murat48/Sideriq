@@ -6,7 +6,7 @@ import type { GuaranteeDate } from "@/lib/quotes";
 const show = (t: number) => new Date(t * 1000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
 /** The day the guarantee counts: any day up to about three months ahead. */
-export function DatePicker({ d, any, shown, note = "a nearer date costs less" }: { d: GuaranteeDate; any: boolean; shown: bigint | null; note?: string }) {
+export function DatePicker({ d, any, shown, note = "a nearer date costs less", shortest = false }: { d: GuaranteeDate; any: boolean; shown: bigint | null; note?: string; shortest?: boolean }) {
   if (!d.date && !d.min) return null;
   const presets = d.presets();
   const picked = d.expiry && new Date(d.expiry * 1000).toISOString().slice(0, 10);
@@ -15,6 +15,7 @@ export function DatePicker({ d, any, shown, note = "a nearer date costs less" }:
     <Question label="Until when?" note={note}>
       <Input aria-label="Until when" type="date" value={d.date} min={d.min} max={d.max} onChange={(e) => d.setDate(e.target.value)} className="!text-lg font-semibold" />
       <div className="mt-2 flex flex-wrap gap-2">
+        {shortest && <Chip onClick={() => d.setDate(presets[3])} active={d.date === presets[3]}>Shortest: {show(Date.parse(presets[3]) / 1000)}</Chip>}
         {["1 week", "1 month", "3 months"].map((name, i) => (
           <Chip key={name} onClick={() => d.setDate(presets[i])} active={d.date === presets[i]}>{name}</Chip>
         ))}

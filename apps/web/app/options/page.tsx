@@ -245,7 +245,7 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
             <Field label={`The fee you ask ($ per ${P.unit})`} hint={terms && q && p ? `$${f7((q * p) / S7)} for all of it. The buyer pays it once, when they buy.` : undefined}>
               <Input inputMode="decimal" value={prem} onChange={(e) => setPrem(e.target.value)} />
             </Field>
-            <DatePicker d={date} any shown={null} note="only the price on this day counts" />
+            <DatePicker d={date} any shown={null} note="only the price on this day counts" shortest />
           </div>
         </Card>
         <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
