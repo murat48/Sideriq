@@ -1,18 +1,43 @@
 "use client";
 import Link from "next/link";
-import { AccountChoice } from "@/components/AccountChoice";
+import { AccountChoice, CreateMlDsa, KeyBackup } from "@/components/AccountChoice";
 import { formatEther } from "ethers";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, TxLink, useAsync } from "@/components/ui";
 import { f7, fpx } from "@/lib/format";
 import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
 import { accountStatus, addTrustlines, friendbot, missingTrust, requestTestUsd } from "@/lib/onboard";
+import { D } from "@/lib/config";
+import { balance } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { productById } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
-type Path = "stellar" | "ethereum";
+type Path = "mldsa" | "stellar" | "ethereum";
 const PATH_KEY = "sideriq.start.path";
+/** Set once an account was usable in this browser, so the setup does not flash while a wallet session is being restored. */
+const HAD_KEY = "sideriq.hadAccount";
+
+/** True while the account setup belongs at the top of the page: nobody can order yet, or the user is in the middle of it. */
+function useSetupFirst(canAct: boolean) {
+  const [first, setFirst] = useState(true);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (localStorage.getItem(HAD_KEY)) setFirst(false);
+    const t = setTimeout(() => setSettled(true), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (canAct) {
+      localStorage.setItem(HAD_KEY, "1");
+      if (!settled) setFirst(false); // restored from an earlier visit; an account made now stays open until its last step
+    } else if (settled) {
+      localStorage.removeItem(HAD_KEY);
+      setFirst(true);
+    }
+  }, [canAct, settled]);
+  return [first, useCallback(() => setFirst(true), [])] as const;
+}
 
 /** One step of the start guide. Only the first step that is not done is shown in full. */
 type StepDef = { title: string; text: string; done: boolean; action?: ReactNode };
@@ -24,22 +49,49 @@ export default function Home() {
   // remembered choice; otherwise a connected wallet tells which way the user came in
   useEffect(() => {
     const saved = localStorage.getItem(PATH_KEY);
-    if (saved === "stellar" || saved === "ethereum") setPathState(saved);
+    if (w.smartPending) setPathState("mldsa");
+    else if (saved === "mldsa" || saved === "stellar" || saved === "ethereum") setPathState(saved);
     else if (ev.address && !w.address) setPathState("ethereum");
     else if (w.address) setPathState("stellar");
-  }, [ev.address, w.address]);
+    else setPathState("mldsa"); // needs nothing installed
+  }, [ev.address, w.address, w.smartPending]);
+  const [setupFirst, openSetup] = useSetupFirst(w.canAct);
   function choose(p: Path) {
     setPathState(p);
     localStorage.setItem(PATH_KEY, p);
   }
 
+  const setup = (
+    <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
+      <h2 className="display text-2xl text-fg">{setupFirst ? "First, set up your account" : "Get an account with test money"}</h2>
+      {setupFirst && <p className="mt-1.5 text-base text-mute">You do this once. Then choose below what you want to do.</p>}
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <Choice active={path === "mldsa"} onClick={() => choose("mldsa")} title="With ML-DSA, no wallet" text="A post-quantum signature. You keep a key file." />
+        <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Varial (Freighter), xBull, LOBSTR, Albedo…" />
+        <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
+      </div>
+      {path === "mldsa" && <MlDsaGuide />}
+      {path === "stellar" && <StellarGuide />}
+      {path === "ethereum" && <EthereumGuide />}
+    </section>
+  );
+
   return (
     <div className="space-y-14 sm:space-y-20">
+      {setupFirst && setup}
       <section>
         <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">What do you want to do?</h1>
         <p className="mt-4 max-w-2xl text-lg text-mute">
           One signature starts a plan: buy gold every day, protect it if you want, and rotate into bonds.
         </p>
+        {!setupFirst && w.canAct && !w.smart && (
+          <p className="mt-3 text-sm text-mute">
+            Your ML-DSA account is not set up (optional).{" "}
+            <button type="button" onClick={() => (choose("mldsa"), openSetup(), window.scrollTo({ top: 0 }))} className="font-medium text-accent hover:underline">
+              Set it up here
+            </button>
+          </p>
+        )}
         <ul className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Goal href="/protected?goal=daily" title="Buy a little gold every day" text="Choose an amount and a number of days. Stop at any time and the rest comes back." />
           <Goal href="/protected?goal=floor" title="Buy gold with a price floor" text="Another user sells you the floor and locks the full payout first. It counts once, about a week later." />
@@ -59,15 +111,7 @@ export default function Home() {
         )}
       </section>
 
-      <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
-        <h2 className="display text-2xl text-fg">First time here? Get an account with test money</h2>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <Choice active={path === "stellar"} onClick={() => choose("stellar")} title="With a Stellar wallet" text="Freighter, xBull, LOBSTR, Albedo…" />
-          <Choice active={path === "ethereum"} onClick={() => choose("ethereum")} title="From Ethereum" text="An Ethereum wallet on Arbitrum Sepolia" />
-        </div>
-        {path === "stellar" && <StellarGuide />}
-        {path === "ethereum" && <EthereumGuide />}
-      </section>
+      {!setupFirst && setup}
 
       <section>
         <h2 className="display text-2xl text-fg sm:text-3xl">Also built in</h2>
@@ -243,6 +287,58 @@ function LastTx({ tx }: { tx: { hash: string; evm: boolean } | null }) {
 
 const primary = "rounded-md bg-accent px-4 py-2 text-sm font-semibold text-paper hover:bg-accent-deep";
 const secondary = "rounded-md border border-fg/25 px-4 py-2 text-sm font-semibold text-fg hover:border-fg";
+
+/** No wallet: the key is made in this browser, and the account is used only after its key file is saved. */
+function MlDsaGuide() {
+  const w = useWallet();
+  const account = w.smart?.account ?? null;
+  const bal = useAsync(async () => (account ? balance(D.testusd, account) : null), [account], 15_000);
+  const { busy, err, lastTx, run } = useStep(bal.refresh);
+  const steps: StepDef[] = [
+    {
+      title: "Create your ML-DSA account",
+      text: "This browser makes an ML-DSA-65 key and opens a Stellar account that only this key controls. The key is never sent anywhere.",
+      done: !!w.smart,
+      action: <div className="w-full max-w-lg text-left"><CreateMlDsa /></div>,
+    },
+    {
+      title: "Back it up",
+      text: "The account is not used until its key file is saved.",
+      done: !!w.smart && !w.smartPending,
+      action: <div className="w-full max-w-lg text-left"><KeyBackup /></div>,
+    },
+    {
+      title: "Get test dollars",
+      text: "5,000 TESTUSD, free, once a day. They stand in for USDT0, which exists only on mainnet. No value.",
+      done: (bal.data ?? 0n) >= 100n * 10_000_000n,
+      action: (
+        <Button onClick={() => run("usd", () => requestTestUsd(account!))} disabled={!!busy}>
+          {busy === "usd" ? "Sending…" : "Get 5,000 TESTUSD"}
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <>
+      <Guide
+        steps={steps}
+        err={err}
+        done={
+          <>
+            <div className="text-lg font-medium text-fg">You are ready</div>
+            <p className="mt-1 text-sm text-mute">Your ML-DSA account has {f7(bal.data ?? 0n)} TESTUSD.</p>
+            {w.actAs === "smart" ? (
+              <Link href="/protected" className={`mt-4 inline-block ${primary}`}>Buy →</Link>
+            ) : (
+              <div className="mt-4"><Button onClick={() => w.setActAs("smart")}>Use my ML-DSA account</Button></div>
+            )}
+          </>
+        }
+      />
+      <LastTx tx={lastTx} />
+    </>
+  );
+}
 
 function StellarGuide() {
   const w = useWallet();
