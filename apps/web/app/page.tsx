@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { AccountChoice, CreateMlDsa, KeyBackup } from "@/components/AccountChoice";
 import { formatEther } from "ethers";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, TxLink, useAsync } from "@/components/ui";
 import { f7, fpx } from "@/lib/format";
 import { ARB_SEPOLIA, MIN_FAUCET_ETH, evmBalances, requestArbTestUsd, useEvmWallet } from "@/lib/evm";
@@ -14,7 +14,6 @@ import { productById } from "@/lib/products";
 import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 
 type Path = "mldsa" | "stellar" | "ethereum";
-const PATH_KEY = "sideriq.start.path";
 /** The question of the first visit, and how the answers differ. */
 const ACCOUNTS: Record<Path, { title: string; text: string; points: string[] }> = {
   mldsa: {
@@ -63,27 +62,19 @@ type StepDef = { title: string; text: string; done: boolean; action?: ReactNode 
 export default function Home() {
   const w = useWallet();
   const ev = useEvmWallet();
-  const [path, setPathState] = useState<Path | null>(null);
-  // remembered choice; otherwise a connected wallet tells which way the user came in
-  useEffect(() => {
-    const saved = localStorage.getItem(PATH_KEY);
-    if (w.smartPending) setPathState("mldsa");
-    else if (saved === "mldsa" || saved === "stellar" || saved === "ethereum") setPathState(saved);
-    else if (ev.address && !w.address) setPathState("ethereum");
-    else if (w.address) setPathState("stellar");
-  }, [ev.address, w.address, w.smartPending]);
+  const [picked, choose] = useState<Path | null>(null);
+  // the user's pick; otherwise the account that is already there. With neither, the page asks
+  const path: Path | null =
+    picked ?? (w.smartPending || (w.canAct && w.actAs === "smart") ? "mldsa" : w.address ? "stellar" : ev.address ? "ethereum" : null);
+  const [picking, setPicking] = useState(false);
   const [setupFirst, openSetup] = useSetupFirst(w.canAct);
-  function choose(p: Path) {
-    setPathState(p);
-    localStorage.setItem(PATH_KEY, p);
-  }
 
   const setup = (
     <section id="start" className="scroll-mt-6 rounded-xl bg-panel p-5 sm:p-8">
       {path ? (
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h2 className="display text-2xl text-fg">Set up your {ACCOUNTS[path].title}</h2>
-          <button type="button" onClick={() => (setPathState(null), localStorage.removeItem(PATH_KEY))} className="text-sm font-medium text-accent hover:underline">
+          <button type="button" onClick={() => setPicking(true)} className="text-sm font-medium text-accent hover:underline">
             Choose another account
           </button>
         </div>
@@ -91,9 +82,7 @@ export default function Home() {
         <>
           <h2 className="display text-2xl text-fg">{setupFirst ? "First, which account do you want to use?" : "Which account do you want to use?"}</h2>
           <p className="mt-1.5 text-base text-mute">Each one is a separate account with its own address and balance. All of them can buy and sell. You set it up once.</p>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {(Object.keys(ACCOUNTS) as Path[]).map((k) => <Choice key={k} onClick={() => choose(k)} {...ACCOUNTS[k]} />)}
-          </div>
+          <div className="mt-5"><Accounts current={null} onPick={choose} /></div>
         </>
       )}
       {path === "mldsa" && <MlDsaGuide />}
@@ -104,6 +93,7 @@ export default function Home() {
 
   return (
     <div className="space-y-14 sm:space-y-20">
+      {picking && <AccountWindow current={path} onPick={(k) => (choose(k), setPicking(false))} onClose={() => setPicking(false)} />}
       {setupFirst && setup}
       <section>
         <h1 className="display text-[2.5rem] leading-[1.04] text-fg sm:text-6xl">What do you want to do?</h1>
@@ -224,15 +214,50 @@ function Tech({ href, name, title, text, path, action, foot }: { href: string; n
   );
 }
 
-function Choice({ onClick, title, text, points }: { onClick: () => void; title: string; text: string; points: string[] }) {
+function Accounts({ current, onPick }: { current: Path | null; onPick: (p: Path) => void }) {
   return (
-    <button onClick={onClick} className="flex flex-col rounded-lg border-2 border-transparent bg-field p-4 text-left transition-colors hover:border-accent">
+    <div className="grid gap-3 sm:grid-cols-3">
+      {(Object.keys(ACCOUNTS) as Path[]).map((k) => <Choice key={k} current={k === current} onClick={() => onPick(k)} {...ACCOUNTS[k]} />)}
+    </div>
+  );
+}
+
+/** The same question in a window over the page, for changing the answer. Esc and a click outside close it. */
+function AccountWindow({ current, onPick, onClose }: { current: Path | null; onPick: (p: Path) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current?.close()}
+      aria-labelledby="account-window-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-5xl rounded-xl bg-panel p-0 text-fg backdrop:bg-black/50"
+    >
+      <div className="p-5 sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="account-window-title" className="display text-2xl text-fg">Which account do you want to use?</h2>
+          <button type="button" onClick={() => ref.current?.close()} className="text-sm font-medium text-accent hover:underline">Close</button>
+        </div>
+        <p className="mb-5 mt-1.5 text-base text-mute">Each one is a separate account with its own address and balance.</p>
+        <Accounts current={current} onPick={onPick} />
+      </div>
+    </dialog>
+  );
+}
+
+function Choice({ current, onClick, title, text, points }: { current: boolean; onClick: () => void; title: string; text: string; points: string[] }) {
+  return (
+    <button onClick={onClick} className={`flex flex-col rounded-lg border-2 bg-field p-4 text-left transition-colors hover:border-accent ${current ? "border-accent" : "border-transparent"}`}>
       <div className="font-medium text-fg">{title}</div>
       <div className="mt-0.5 text-sm text-mute">{text}</div>
       <ul className="mb-4 mt-3 list-disc space-y-1 pl-4 text-sm text-fg">
         {points.map((x) => <li key={x}>{x}</li>)}
       </ul>
-      <span className="mt-auto text-sm font-semibold text-accent">Use this →</span>
+      <span className="mt-auto text-sm font-semibold text-accent">{current ? "Selected now" : "Use this →"}</span>
     </button>
   );
 }
