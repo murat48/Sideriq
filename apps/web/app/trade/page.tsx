@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Addr, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { AmountHelp } from "@/components/AmountHelp";
+import { useDollarRoom } from "@/components/AmountHelp";
 import { D, VENUES } from "@/lib/config";
 import { f7, fpx, rel, safeP7, variant } from "@/lib/format";
 import { allOrders, ammQuote, spotPrice } from "@/lib/protocol";
@@ -41,6 +43,7 @@ export default function Trade() {
   }, [amount, side, venue, P.id], 20_000);
 
   const bal = useAsync(async () => (w.actor ? { usd: await balance(D.testusd, w.actor), gold: await balance(P.token, w.actor) } : null), [w.actor, P.id]);
+  const dollars = useDollarRoom(bal.data?.usd ?? null);
   // When the product changes, start the limit near its reference price (5% above for a buy, 5% below otherwise).
   const refPx = q.data?.ref?.price ?? null;
   const [limitFor, setLimitFor] = useState("");
@@ -116,6 +119,7 @@ export default function Trade() {
             <Field label={side === "Buy" ? "Spend (TESTUSD)" : `Sell (${P.id})`} hint={bal.data ? `Balance: ${f7(bal.data.usd)} TESTUSD · ${f7(bal.data.gold, P.qtyDp)} ${P.id}` : undefined}>
               <Input value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
+            <AmountHelp room={side === "Buy" ? dollars.room : (bal.data?.gold ?? null)} dp={side === "Buy" ? 2 : 7} value={amount} onPick={setAmount} />
             <Field
               label={side === "Buy" ? `Max price per ${P.id}` : side === "Sell" ? `Min price per ${P.id}` : "Trigger: sell when reference ≤"}
               hint={side === "StopLoss" ? "A trigger, not a guaranteed exit price. It never sells more than 5% below the trigger." : `Effective execution price, TESTUSD per 1 ${P.id}`}

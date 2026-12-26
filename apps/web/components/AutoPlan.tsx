@@ -12,6 +12,7 @@ import { D, VENUES } from "@/lib/config";
 import { f7, fpx, safeP7 } from "@/lib/format";
 import { evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { LEVEL_NAMES, premiumOf, worthText } from "@/lib/guarantee";
+import { AmountHelp, least } from "@/components/AmountHelp";
 import { MarketClosed } from "@/components/MarketClosed";
 import { TopUp } from "@/components/TopUp";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
@@ -130,6 +131,10 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
       : cap.data.spentToday + total > cap.data.perDay ? `Your account's daily limit is ${usd(cap.data.perDay, 0)}, and ${usd(cap.data.spentToday)} is already used today.` : null
     : null;
   const short = total !== null && bal.data != null && bal.data < total;
+  // the most per purchase: what the account holds (and may send at once), spread over the purchases
+  const n = daysOk ? BigInt(runs) : 1n;
+  const accountCap = cap.data ? least(cap.data.perTx, cap.data.perDay - cap.data.spentToday) : null;
+  const perBuy = bal.data == null ? null : least(1_000n * S7, least(bal.data, accountCap ?? bal.data) / n);
   const each = every === DAY ? "every day" : "every 5 minutes";
 
   async function start() {
@@ -192,7 +197,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
       <Card>
         <div className="space-y-8">
           <Step n={1} title="Buy">
-          <Question label="How much every day?" note={bal.data != null ? `You have ${usd(bal.data)}` : undefined}>
+          <Question label="How much every day?">
             <div className="relative">
               <Input aria-label="How much every day" value={daily} onChange={(e) => setDaily(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">TESTUSD</span>
@@ -200,6 +205,10 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
             <div className="mt-2 flex gap-2">
               {["20", "50", "100"].map((v) => <Chip key={v} onClick={() => setDaily(v)} active={daily === v}>{v}</Chip>)}
             </div>
+            <AmountHelp room={perBuy} dp={0} value={daily} onPick={setDaily} shares={false}>
+              You have {f7(bal.data)} TESTUSD{accountCap !== null && accountCap < (bal.data ?? 0n) && <>, and this account can send ${f7(accountCap, 0)} of it now</>}. That is at most ${f7(perBuy, 0)} {n > 1n ? <>{each}, {String(n)} times</> : "at once"}.
+            </AmountHelp>
+            {amtOk && out > 0n && <p className="mt-2 text-sm text-mute">${f7(amt, 0)} buys about {f7(out, P.qtyDp)} {P.unit} of {P.noun} now.</p>}
             {!amtOk && <p className="mt-2 text-sm text-warn">Choose between 1 and 1,000 a day.</p>}
           </Question>
 

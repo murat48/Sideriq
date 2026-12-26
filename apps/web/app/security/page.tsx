@@ -9,6 +9,7 @@ import { f7, safeP7 } from "@/lib/format";
 import { feePayer } from "@/lib/evmAccount";
 import { requestTestUsd } from "@/lib/onboard";
 import { downloadKeyFile } from "@/lib/smartAccount";
+import { AmountHelp } from "@/components/AmountHelp";
 import { addr, balance, hex, i128, invoke, read, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
@@ -22,6 +23,7 @@ export default function Security() {
   const w = useWallet();
   const tx = useTx();
   const [fund, setFund] = useState("2500");
+  const mine = useAsync(async () => (w.address ? balance(D.testusd, w.address) : null), [w.address], 20_000);
 
   const target = w.smart?.account ?? D.smart_account_demo;
   const info = useAsync(async () => {
@@ -136,12 +138,15 @@ export default function Security() {
                 {!w.address ? (
                   <Button kind="ghost" disabled={tx.busy} onClick={() => tx.run(() => requestTestUsd(w.smart!.account)).then(() => info.refresh())}>Get 5,000 test TESTUSD</Button>
                 ) : (
+                <div>
                 <Field label="Fund from your wallet (TESTUSD)">
                   <div className="flex gap-2">
                     <Input value={fund} onChange={(e) => setFund(e.target.value)} />
                     <Button kind="ghost" onClick={fundIt} disabled={tx.busy}>Send</Button>
                   </div>
                 </Field>
+                <AmountHelp room={mine.data} dp={2} value={fund} onPick={setFund}>Your wallet has {f7(mine.data)} TESTUSD.</AmountHelp>
+                </div>
                 )}
                 <Button kind="ghost" onClick={setRecovery} disabled={tx.busy}>Set ML-DSA recovery key (24h timelock)</Button>
                 <div className="flex items-center gap-2">

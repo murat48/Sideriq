@@ -16,6 +16,7 @@ import { EVM_ACCOUNTS_ENABLED } from "@/lib/evmAccount";
 import { ProductPicker, useProduct } from "@/lib/products";
 import { AccountChoice } from "@/components/AccountChoice";
 import { DatePicker } from "@/components/DatePicker";
+import { AmountHelp } from "@/components/AmountHelp";
 import { Chip, Outcome, Question } from "@/components/Choices";
 import { DEFAULT_LEVEL, LEVEL_NAMES, atLeast, premiumOf, worthText } from "@/lib/guarantee";
 import { secureOffer, useGuaranteeDate, useQuotes } from "@/lib/quotes";
@@ -262,6 +263,12 @@ export default function Transfer() {
   const at = offer && needQty > 0n ? atLeast(offer, needQty) : null;
   // the same amount MetaMask asks to approve: the guarantee's cost has 2% of room, and what is left of it comes back
   const pays = o ? escrowNeed : amt ? up10(amt) + (offer ? up10((premiumOf(offer, needQty) * 51n) / 50n + 1n) : 0n) : null;
+  // spend + the floor's cost (for 99% of spend / limit, with 2% of room) must fit in the balance; $1 is kept for rounding
+  const spendRoom = !bal.data ? null : (() => {
+    const all = bal.data.usd - S7;
+    const v = offer && lim ? (all * lim * 10_000n) / (lim * 10_000n + offer.premium_per_unit * 10_098n) : bal.data.usd;
+    return v > 0n ? v : 0n;
+  })();
   const cancelled = status.data?.ack?.[0] === 4;
 
   return (
@@ -272,7 +279,7 @@ export default function Transfer() {
         <Card>
           <div className="space-y-7">
             <ProductPicker />
-            <Question label="How much do you want to spend?" note={bal.data ? `You have ${f7(bal.data.usd)} TESTUSD on Arbitrum` : undefined}>
+            <Question label="How much do you want to spend?">
               <div className="relative">
                 <Input aria-label="Spend" value={spend} onChange={(e) => setSpend(e.target.value)} placeholder="Amount, e.g. 500" inputMode="decimal" className="pr-24 !text-2xl font-semibold placeholder:font-normal placeholder:text-mute/70" />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">TESTUSD</span>
@@ -280,6 +287,10 @@ export default function Transfer() {
               <div className="mt-2 flex gap-2">
                 {["100", "250", "500"].map((v) => <Chip key={v} onClick={() => setSpend(v)} active={spend === v}>{v}</Chip>)}
               </div>
+              <AmountHelp room={spendRoom} dp={0} value={spend} onPick={setSpend} shares={false}>
+                You have {f7(bal.data?.usd)} TESTUSD on Arbitrum{offer ? <>: at most ${f7(spendRoom, 0)} of {P.noun}, because the price floor is paid from it too</> : null}.
+              </AmountHelp>
+              {!!amt && ref.data && <p className="mt-2 text-sm text-mute">${f7(amt, 0)} buys about {f7((amt * S7) / ref.data.price, P.qtyDp)} {P.unit} of {P.noun} at the price now.</p>}
             </Question>
           </div>
           <Advanced title="Details & settings">

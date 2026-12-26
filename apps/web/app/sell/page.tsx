@@ -14,6 +14,7 @@ import { useAct } from "@/lib/act";
 import { useEvmWallet } from "@/lib/evm";
 import { DEFAULT_WITHDRAW_LIMITS, evmSpendLimit, policyAllows, policyWithRecipient } from "@/lib/evmAccount";
 import { accountStatus, addTrustlines, missingTrust } from "@/lib/onboard";
+import { AmountHelp, least } from "@/components/AmountHelp";
 import { MarketClosed } from "@/components/MarketClosed";
 import { ProductPicker, REAL_PRODUCTS, productById, useProduct } from "@/lib/products";
 import { Chip, Line } from "@/components/Choices";
@@ -107,6 +108,8 @@ function SellOrders() {
   // an account made before this product was listed has no limit for it yet; it is added with the order
   const base = DEFAULT_WITHDRAW_LIMITS[P.id];
   const lim = cap.data ? (cap.data.lim ?? (base && { ...base, spentToday: 0n })) : undefined;
+  // with two prices each order sells half, so the limit per order counts twice
+  const sellable = have === null ? null : lim ? least(have, lim.perTx * BigInt(Math.max(1, used.length)), lim.perDay - lim.spentToday) : have;
   const biggest = legs.reduce((a, l) => (l.qty > a ? l.qty : a), 0n);
 
   const problem = badPrice
@@ -246,16 +249,16 @@ function SellOrders() {
             <div>
               <div className="mb-1 flex items-baseline justify-between gap-3">
                 <span className="text-base font-semibold text-fg">How much?</span>
-                {have !== null && <span className="text-xs text-mute">You have {f7(have, P.qtyDp)} {P.id}</span>}
               </div>
               <div className="relative">
                 <Input aria-label="Amount" value={amount} placeholder="0" onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="pr-24 !text-2xl font-semibold" />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">{P.id}</span>
               </div>
-              <div className="mt-2 flex gap-2">
-                <Chip onClick={() => have && setAmount(exact(have / 2n))} disabled={!have}>Half</Chip>
-                <Chip onClick={() => have && setAmount(exact(have))} disabled={!have}>All</Chip>
-              </div>
+              <AmountHelp room={sellable} value={amount} onPick={setAmount}>
+                You have {f7(have, P.qtyDp)} {P.id}{spot && have ? <>, worth about ${f7((have * spot) / S7)}</> : null}.
+                {have !== null && sellable !== null && sellable < have && <> Your account can sell {f7(sellable, P.qtyDp)} of it now.</>}
+              </AmountHelp>
+              {!!qty && spot && <p className="mt-2 text-sm text-mute">{f7(qty, P.qtyDp)} {P.unit} is worth about ${f7((qty * spot) / S7)} now.</p>}
             </div>
 
             {D.auto_switch && (
