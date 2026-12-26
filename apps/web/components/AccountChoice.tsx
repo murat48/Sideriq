@@ -61,7 +61,7 @@ export function CreateMlDsa() {
           disabled={tx.busy || reading}
           onClick={() =>
             tx.run(async (st) => {
-              const r = await createSmartAccount(w.address ? { source: w.address, sign: w.sign } : null, st);
+              const r = await createSmartAccount(null, st);
               w.setSmart(r.stored);
               return { hash: r.hash };
             })

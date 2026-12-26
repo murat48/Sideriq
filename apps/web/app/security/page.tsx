@@ -51,7 +51,7 @@ export default function Security() {
     const rk = generateKeyPair();
     const r = await tx.run(async (st) =>
       invoke({
-        ...(w.address ? { source: w.address, sign: w.sign } : await feePayer()),
+        ...(await feePayer()),
         contract: w.smart!.account,
         method: "set_recovery",
         args: [xdr.ScVal.scvBytes(Buffer.from(rk.publicKey)), u64(86_400)],

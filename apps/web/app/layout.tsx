@@ -5,6 +5,7 @@ import { WalletProvider } from "@/lib/wallet";
 import { EvmWalletDialog } from "@/components/EvmWalletDialog";
 import { EvmWalletProvider } from "@/lib/evm";
 import { ProductProvider } from "@/lib/products";
+import { WalletSetup } from "@/components/WalletSetup";
 import { Nav } from "@/components/Nav";
 
 const archivo = localFont({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Testnet demo: TESTUSD, TGOLD, TSILVER, TEUR, TBOND and TGOLDSIM are test tokens with no value. <strong className="font-semibold">TESTUSD stands in for USDT0</strong>, which exists only on mainnet; it is not USDT0. Not a financial product.
           </div>
           <Nav />
+          <WalletSetup />
           <EvmWalletDialog />
           <main className="mx-auto max-w-6xl px-4 py-9 sm:px-6 sm:py-12">{children}</main>
           <footer className="mx-auto max-w-6xl px-4 pb-10 text-xs leading-5 text-mute sm:px-6">

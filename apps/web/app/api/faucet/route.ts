@@ -1,4 +1,4 @@
-import { Address, Asset, BASE_FEE, Horizon, Keypair, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc } from "@stellar/stellar-sdk";
+import { Address, Asset, BASE_FEE, Horizon, Keypair, Operation, StrKey, type Transaction, TransactionBuilder, nativeToScVal, rpc } from "@stellar/stellar-sdk";
 import deployments from "../../../../../deployments/testnet.json";
 
 /**
@@ -40,6 +40,9 @@ async function payContract(kp: Keypair, to: string): Promise<string> {
   const again = () => new Promise((res) => setTimeout(res, 3000)).then(() => preparePayment(kp, to));
   const tx = await preparePayment(kp, to).catch(again).catch(again);
   tx.sign(kp);
+  return confirm(tx);
+}
+async function confirm(tx: Transaction): Promise<string> {
   const sent = await soroban.sendTransaction(tx);
   if (sent.status === "ERROR") throw new Error("send failed");
   for (let i = 0; i < 30; i++) {
@@ -49,6 +52,14 @@ async function payContract(kp: Keypair, to: string): Promise<string> {
     await new Promise((res) => setTimeout(res, 1000));
   }
   throw new Error("timeout");
+}
+
+/** One payment at a time: every payment uses the distribution account's next sequence number. */
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(pay: () => Promise<T>): Promise<T> {
+  const r = queue.then(pay);
+  queue = r.catch(() => {});
+  return r;
 }
 
 const lastByAddress = new Map<string, number>();
@@ -80,7 +91,7 @@ export async function POST(req: Request) {
       const kp = Keypair.fromSecret(secret);
       lastByAddress.set(address, now);
       windowCount++;
-      return Response.json({ hash: await payContract(kp, address), amount: AMOUNT });
+      return Response.json({ hash: await inTurn(() => payContract(kp, address)), amount: AMOUNT });
     }
     const dest = await horizon.loadAccount(address).catch(() => null);
     if (!dest) return Response.json({ error: "Fund the account with test XLM first." }, { status: 400 });
@@ -88,15 +99,17 @@ export async function POST(req: Request) {
       return Response.json({ error: "Add the TESTUSD trustline first." }, { status: 400 });
 
     const kp = Keypair.fromSecret(secret);
-    const src = await horizon.loadAccount(kp.publicKey());
-    const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-      .addOperation(Operation.payment({ destination: address, asset, amount: AMOUNT }))
-      .setTimeout(60)
-      .build();
-    tx.sign(kp);
     lastByAddress.set(address, now);
     windowCount++;
-    const r = await horizon.submitTransaction(tx);
+    const r = await inTurn(async () => {
+      const src = await soroban.getAccount(kp.publicKey()); // the same node the other payments are confirmed on
+      const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+        .addOperation(Operation.payment({ destination: address, asset, amount: AMOUNT }))
+        .setTimeout(60)
+        .build();
+      tx.sign(kp);
+      return { hash: await confirm(tx) };
+    });
     return Response.json({ hash: r.hash, amount: AMOUNT });
   } catch {
     lastByAddress.delete(address);

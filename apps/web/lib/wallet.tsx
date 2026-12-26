@@ -188,14 +188,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     async (txXdr: string) => {
       if (!address) throw new Error("Connect a wallet first");
       const kit = await loadKit();
+      const name = walletName ?? "your wallet";
+      const net = await kit.getNetwork().catch(() => null);
+      if (net?.networkPassphrase && net.networkPassphrase !== PASSPHRASE) throw new Error(`Switch ${name} to Testnet, then try again.`);
+      let r;
       try {
-        const r = await kit.signTransaction(txXdr, { networkPassphrase: PASSPHRASE, address });
-        return r.signedTxXdr;
+        r = await kit.signTransaction(txXdr, { networkPassphrase: PASSPHRASE, address });
       } catch (e) {
         throw new Error(errMsg(e));
       }
+      // the wallet may have been moved to another account since it was connected; the network would refuse that signature
+      if (r.signerAddress && r.signerAddress !== address)
+        throw new Error(`${name} signed with another account (${r.signerAddress.slice(0, 5)}…${r.signerAddress.slice(-4)}). Choose ${address.slice(0, 5)}…${address.slice(-4)} in it, or disconnect here and connect again.`);
+      return r.signedTxXdr;
     },
-    [address],
+    [address, walletName],
   );
 
   const setSmart = useCallback((s: StoredSmart | null) => {
