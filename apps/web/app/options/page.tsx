@@ -10,6 +10,7 @@ import { Chip, Outcome, Question } from "@/components/Choices";
 import { MAX_COLLATERAL, askDemoFloor, useGuaranteeDate } from "@/lib/quotes";
 import { PayoffChart } from "@/components/PayoffChart";
 import { D } from "@/lib/config";
+import { evmSpendLimit } from "@/lib/evmAccount";
 import { f7, fpx, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
 import { allOffers, marketConfig, quoteFill, spotPrice, type Offer } from "@/lib/protocol";
 import { addr, balance, enumVal, i128, none, sym, u64 } from "@/lib/stellar";
@@ -35,7 +36,8 @@ function Options() {
   const tx = useTx();
   const { product: P } = useProduct();
   const offers = useAsync(allOffers, [], 20_000);
-  const ref = useAsync(() => spotPrice(P.id).catch(() => null), [P.id], P.fixture ? 10_000 : 30_000);
+  const latest = useAsync(async () => ({ id: P.id, price: (await spotPrice(P.id).catch(() => null))?.price ?? null }), [P.id], P.fixture ? 10_000 : 30_000);
+  const spot = latest.data?.id === P.id ? latest.data.price : null; // never the price of the product shown before
   const cfg = useAsync(marketConfig, []);
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const [sel, setSel] = useState<bigint | null>(null);
@@ -91,12 +93,12 @@ function Options() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker fixtures />
         <span className="text-xs text-mute">
-          {P.blurb} Reference price: {ref.data ? `$${fpx(ref.data.price)}` : "…"} ({P.source}).
+          {P.blurb} Reference price: {spot ? `$${fpx(spot)}` : "…"} ({P.source}).
         </span>
       </div>
       <MarketClosed />
       {selling ? (
-        <WriteOffer key={P.id} product={P} refPrice={ref.data?.price ?? null} feeBps={cfg.data?.[3] ?? 100} mine={open.filter((o) => o.writer === w.actor)} usd={bal.data ?? null} onDone={refresh} />
+        <WriteOffer key={P.id} product={P} refPrice={spot} feeBps={cfg.data?.[3] ?? 100} mine={open.filter((o) => o.writer === w.actor)} usd={bal.data ?? null} onDone={refresh} />
       ) : (
       <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
         <div className="min-w-0 space-y-4 lg:col-span-3">
@@ -144,7 +146,7 @@ function Options() {
           )}
         </Card>
         {selected && q && typeof quote.data === "object" && quote.data && (
-          <PayoffChart product={P} payoff={selected.payoff} qty={q} premium={quote.data[0]} spot={ref.data?.price} when={P.fixture ? clock(selected.expiry) : day(selected.expiry)} />
+          <PayoffChart product={P} payoff={selected.payoff} qty={q} premium={quote.data[0]} spot={spot ?? undefined} when={P.fixture ? clock(selected.expiry) : day(selected.expiry)} />
         )}
         </div>
 
@@ -248,7 +250,14 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
     const earn = (((q * p) / S7) * BigInt(10_000 - feeBps)) / 10_000n;
     return { locked, earn, after10: earn - (locked + 9n) / 10n };
   }, [k, q, p, feeBps]);
-  const tooMuch = !!terms && terms.locked > MAX_COLLATERAL;
+  // the most one offer can lock: the balance, the registry's cap, and a smart account's own spending limits
+  const cap = useAsync(async () => (w.actAs !== "wallet" && w.actor ? evmSpendLimit(w.actor, D.testusd) : null), [w.actAs, w.actor, usd], 30_000);
+  const limits = [MAX_COLLATERAL, ...(cap.data ? [cap.data.perTx, cap.data.perDay - cap.data.spentToday] : [])];
+  const limit = limits.reduce((a, b) => (b < a ? b : a));
+  const room = usd === null ? null : usd < limit ? usd : limit > 0n ? limit : 0n;
+  const share = (pct: bigint) => (k && k > 0n && room !== null ? f7((((room * pct) / 100n) * S7) / k, P.qtyDp).replace(/,/g, "") : null);
+  const most = share(100n);
+  const tooMuch = !!terms && terms.locked > limit;
   const poor = !!terms && usd !== null && usd < terms.locked;
   const above = !!k && !!refPrice && k > refPrice;
   const net = (v: bigint) => (v < 0n ? `−$${f7(-v)}` : `+$${f7(v)}`);
@@ -273,9 +282,24 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
               <Input inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} />
             </Field>
             {above && <p className="text-sm text-warn">This floor is above the price now: you would already owe the difference.</p>}
-            <Field label={`How much ${P.noun} do you cover? (${P.unit})`} hint="Buyers can take a part of it.">
-              <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
-            </Field>
+            <div>
+              <Field label={`How much ${P.noun} do you cover? (${P.unit})`}>
+                <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+              </Field>
+              {usd !== null && most !== null && (
+                <>
+                  <p className="mt-2 text-sm text-fg">
+                    You have {f7(usd)} TESTUSD. {room! < usd && <>One offer can lock ${f7(room!)} of it. </>}That covers up to <strong>{most} {P.unit}</strong> at this floor.
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {([["25%", 25n], ["50%", 50n], ["Max", 100n]] as const).map(([name, pct]) => (
+                      <Chip key={name} onClick={() => setQty(share(pct)!)} active={qty === share(pct)} disabled={room === 0n}>{name}</Chip>
+                    ))}
+                  </div>
+                </>
+              )}
+              <p className="mt-2 text-sm text-mute">You do not buy {P.noun} here: your TESTUSD is locked as the payout for this amount. Buyers can take a part of it.</p>
+            </div>
             <Field label={`The fee you ask ($ per ${P.unit})`} hint={terms && q && p ? `$${f7((q * p) / S7)} for all of it. The buyer pays it once, when they buy.` : undefined}>
               <Input inputMode="decimal" value={prem} onChange={(e) => setPrem(e.target.value)} />
             </Field>
@@ -302,7 +326,7 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
               {w.canAct ? `Lock $${terms ? f7(terms.locked) : "—"} and publish` : "Connect wallet"}
             </Button>
           </div>
-          {tooMuch && <p className="mt-3 text-sm">One offer can lock at most $10,000. Cover less {P.noun}.</p>}
+          {tooMuch && <p className="mt-3 text-sm">You can lock at most ${f7(limit > 0n ? limit : 0n)} in one offer now. Cover less {P.noun}.</p>}
           <p className="mt-4 text-sm text-slab-mute">
             The contract holds the money, not SIDERIQ. It can only go to the buyer or back to you. You can take back the unsold part at any time; a sold part stays until its date.
           </p>
