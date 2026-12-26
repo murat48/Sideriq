@@ -2,25 +2,41 @@
 
 **Buy gold every day, protect it if you want, and rotate into bonds. One signature.**
 
-SIDERIQ automates investing in tokenized real-world assets on Stellar, built for *Stellar Hacks: Full Orbit 2026*. One signature starts a plan with up to three steps:
+SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three steps:
 
-1. **Buy.** Choose an amount and a number of days. Stop at any time and the money for the days left comes back.
-2. **Protect (optional).** Add a price floor to each purchase. It is a fully collateralized put, bought from another user in the same transaction as the gold.
-3. **Rotate (optional).** Choose your target, for example 5%. When a purchase reaches it, it is sold and all of the money buys a bond token, in one transaction: both happen, or neither. Or keep the dollars.
+| 1. Buy | 2. Protect (optional) | 3. Rotate (optional) |
+|---|---|---|
+| An amount every day, for as many days as you choose. Stop at any time and the rest comes back. | A price floor for each purchase. Another user sells it and locks the full payout first. | At your target, for example +5%, the gold is sold and all of the money buys a bond token, in one transaction. |
 
-Contracts hold the money for the user's account only, and refuse to buy when a price is stale, when the two gold sources disagree, or when a pool is more than 1% above the market. Without a price floor, a fall is the user's loss.
+![A finished plan on demo gold, whose price is simulated: paid 49.99 dollars, sold at +5%, now 51.77 dollars in the bond token](docs/images/sold.png)
 
-**The options venue.** The floors come from an options market between users. Whoever wants a floor buys a put; whoever sells it locks the full payout first and can lose it. SIDERIQ is the venue, not the insurer, and guarantees nothing itself. A floor counts once, on its date. The only regular seller on testnet is our own demo bot.
+*A finished plan on Demo gold, whose price is simulated (FIXTURE). The user signed once: [bought](https://stellar.expert/explorer/testnet/tx/4e428fd8af1ea5ae184fe3953366744460d3e0e6d7aa01cf0afc857986dca1b5), then [sold and moved into the bond token](https://stellar.expert/explorer/testnet/tx/6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e) under three minutes later. [More runs, also at the real gold price](#see-it-run).*
 
-Underneath is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
+**Everything here runs on Stellar testnet with test tokens that have no value.** Without a price floor, a fall is the user's loss.
 
-Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. MetaMask users get a **Stellar account controlled by their Ethereum key**: a Soroban custom account that verifies EIP-712 signatures (`secp256k1_recover`), so they trade on Stellar without installing a Stellar wallet. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with reference prices from **Reflector** and gold-api.com (see [Prices](#prices)).
+## Who needs this
 
-Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **TEUR** (a euro money-market fund stand-in) and **TBOND** (a token that follows the price of USTRY, Etherfuse's US Treasury token on Stellar mainnet). The same contracts, payload and keeper handle all of them; the web app has a product picker. A fifth entry, **Demo gold** (TGOLDSIM), is a FIXTURE with a simulated price, for [showing a whole plan in minutes](#prices).
+- **Someone who saves in gold a little at a time** and does not want to watch the price every day. One signature replaces the daily purchase, the sell order and the move into bonds.
+- **The same person, afraid of a fall.** Large investors protect gold with put options; here a $50 purchase can have one, shown as "at least $46, a week later", with its cost.
+- **Someone with idle dollars** who is ready to take the other side: they earn the fee for a floor, and lose money if the price falls below it.
+
+The hard part is the third group. A floor exists only if somebody sells it, and on testnet the only regular seller is our own demo bot. We have not tested demand with real users.
+
+## The options venue and its oracle guards
+
+- **Between users.** Whoever wants a floor buys a put; whoever sells it locks the full payout first and can lose it. SIDERIQ is the venue, not the insurer, and guarantees nothing itself. A floor counts once, on its date. No leverage, no margin, no crypto options: only real-world assets.
+- **No good price, no trade.** The contracts refuse a price that is stale, two gold sources more than 0.5% from their mean, and a pool more than 1% above the market. If there is no valid price at the end, the floor is void and its fee goes back.
+- **Nobody can move the money.** Contracts hold it for the user's account only, and check that they can pay everyone after every transfer. Admin keys cannot touch deposits, and anyone may run the bot's transactions, because the contracts check price, amount and target themselves.
+
+## Also built in
+
+- **ML-DSA-65 accounts:** a Stellar smart account that accepts only a post-quantum signature, checked on chain with Protocol 30, with spending limits. No wallet needed. It protects this account's authorization, not the whole network.
+- **LayerZero:** pay on Arbitrum, own on Stellar. One order carries the money and the instructions, and Stellar reports back.
+- **Any wallet:** Stellar wallets through Stellar Wallets Kit, or a Stellar account controlled by an Ethereum key.
 
 > **TESTUSD stands in for USDT0.** USDT0 exists only on mainnet, so everything here is paid, locked and settled in TESTUSD, a test token with no value. It crosses from Arbitrum as a LayerZero OFT, the token standard USDT0 is built on. It is not USDT0 and is never labelled as it; using the real one is the mainnet plan and has not been tested.
 
-> **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value; TBOND is not a bond and pays nothing. Prices are real market data (except Demo gold, a FIXTURE), but the gold, silver and bond prices are **relayed by one SIDERIQ operator key**, not a decentralized oracle. Offers and positions keep the oracle policy they were created with, so older gold guarantees still settle on Reflector's testnet feed, and offers #1–#2 on the **FIXTURE** oracles. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+> **Status:** testnet hackathon build. TESTUSD, TGOLD, TSILVER, TEUR and TBOND are test tokens with no value; TBOND is not a bond and pays nothing. Prices are real market data (except Demo gold, a FIXTURE), but the gold, silver and bond prices are **relayed by one SIDERIQ operator key**, not a decentralized oracle. Offers and positions keep the oracle policy they were created with, so older gold floors still settle on Reflector's testnet feed, and offers #1–#2 on the **FIXTURE** oracles. Nothing here is a financial product, has regulatory approval, or should hold real funds. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## See it run
 
@@ -48,7 +64,7 @@ Real gold rarely moves 5% in minutes, so this run uses **Demo gold**, whose pric
 
 **2. Rotate, under three minutes later, when the price is up 5%.** The demo gold is sold for 52.29 TESTUSD and 47.79 TBOND are bought, in [one transaction](https://stellar.expert/explorer/testnet/tx/6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e). The user did nothing in between.
 
-![The finished plan: paid 49.99 dollars, now worth 51.77 dollars as 47.79 TBOND](docs/images/sold.png)
+The finished plan is the picture at the top of this page.
 
 The bot that sends these transactions cannot choose the terms: the contracts check price, amount and target themselves, and anyone may send them. The result is lower than +5% because of pool fees and the 0.2% fee on each side. With real gold prices, daily purchases run (`daily_plan` evidence), but no order has yet reached a real 5% rise.
 
@@ -64,9 +80,23 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 
 ## What works today (verified on Stellar testnet)
 
+What works ran on testnet; its transactions are recorded in [deployments/testnet-evidence.json](deployments/testnet-evidence.json) and [crosschain-evidence.json](deployments/crosschain-evidence.json). `npm test` runs 157 Rust tests, plus the SDK and EVM tests.
+
+| | Status |
+|---|---|
+| Buy, protect and rotate with one signature | ✅ at the real gold price with a +0.01% test target; at +5% only on the simulated price |
+| Price floors bought, settled and paid | ✅ including two accounts with no bot between them |
+| Purchases at real 24-hour intervals | ⏳ a 7-day plan started on 2026-12-26 |
+| ML-DSA and Ethereum-key accounts | ✅ created and used from the web app |
+| Arbitrum → Stellar → Arbitrum with a token transfer | ✅ twice, once fully automatic |
+| Real USDT0, real gold token, mainnet | ❌ |
+
+<details>
+<summary><b>Every feature with its evidence</b></summary>
+
 | Feature | Status | Evidence |
 |---|---|---|
-| **Auto-buy plans**: "every day, $50 of gold; sell it if it rises 5%", with a guaranteed price for each purchase only if the user asks for it. One signature and one deposit; each purchase and its sell order (and its put, if chosen) are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); a 7-day plan at real 24-hour intervals was started on 2026-12-26 (`daily_plan` evidence) and has not finished | without a guarantee: `plan_no_guarantee` evidence, buys `b85036ec…dfb3`, `dca91bfa…05b8`; with one: `auto_buy_plan`, `auto_buy_web` evidence, buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
+| **Auto-buy plans**: "every day, $50 of gold; sell it if it rises 5%", with a price floor for each purchase only if the user asks for it. One signature and one deposit; each purchase and its sell order (and its put, if chosen) are created in one transaction and belong to the user. The contract refuses a stale price, a pool more than 1% above the market, or a premium over the signed limit, and that day is skipped. Stop at any time and the rest comes back | ✅ testnet, with a 60-second and 5-minute **test interval** (gold and silver); a 7-day plan at real 24-hour intervals was started on 2026-12-26 (`daily_plan` evidence) and has not finished | without a floor: `plan_no_guarantee` evidence, buys `b85036ec…dfb3`, `dca91bfa…05b8`; with one: `auto_buy_plan`, `auto_buy_web` evidence, buys `e5c95f2d…334f`, `5b16f8b8…1d72` |
 | **The two in one plan**: "every day, $50 of gold; when a purchase is up 5%, sell it and buy the US bond token with the money". Optional, set on the Buy page (step 3, **Rotate**; the default keeps the dollars), one signature; every purchase places its own switch order, which only the user can cancel | ✅ testnet: bought 0.0136 TGOLD with its price floor, sold it at the target and bought 45.15 TBOND, with no further signature by the user. The target was +0.01% and the test pool was moved by us beforehand; no plan has yet waited for a real 5% rise. On **Demo gold**, whose price is simulated (FIXTURE), the whole sequence ran at a +5% target in about four minutes: bought for 50.00, sold for 53.26, 48.74 TBOND received. Started, cancelled and stopped from the web app with an ML-DSA account | `plan_then_buy` evidence, tx `bc24d985…d72b`; simulated price: `plan_then_buy_sim` |
 | **Switch orders**: "when gold rises 5%, sell it and buy the bond token with the money". One signature; the sale and the purchase happen in one transaction or not at all, each at most 1.5% from the market price (signed limit). Works between any two of the four products, for a rise or a fall; only gold to bond has been run. Cancel at any time | ✅ testnet: the order bot sold 0.01 TGOLD on one pool and bought 33.32 TBOND on Aquarius in one transaction, on a trigger set below the price on purpose; placed and cancelled from the web app with an ML-DSA account. No order has yet waited for a real price move | `auto_switch` evidence; tx `9937d36c…a266` |
 | **0.2% fee** on daily purchases and switches, fixed at deployment, shown before signing | ✅ testnet: two purchases (fee 0.0987 of 49.97 TESTUSD each) and a switch; the admin withdrew the collected switch fee | `fees` evidence |
@@ -74,10 +104,10 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 | Atomic Protected Order: escrow, AMM spot buy and put-spread fill in one tx | ✅ testnet (TEST AMM) | tx `ad89dc93…f442` |
 | Same Protected Order routed through live testnet DEXes | ✅ testnet: **Soroswap** router (tx `d7c9390f…fa49`) and **Aquarius** pool (tx `7049debf…8d16`) | `deployments/testnet-evidence.json` |
 | Reflector oracle read directly: TGOLD policy until 2026-12-24, TEUR still, from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
-| **Guaranteed price settled and paid automatically** by the order bot from the live Reflector price (position 26, strike 3728.56 set 2% above the market on purpose, settle 3655.45, buyer paid 14.62 TESTUSD) | ✅ testnet | settle `55ecb6c8…072a`, payment `c016ed9d…d40e` |
+| **Price floor settled and paid automatically** by the order bot from the live Reflector price (position 26, strike 3728.56 set 2% above the market on purpose, settle 3655.45, buyer paid 14.62 TESTUSD) | ✅ testnet | settle `55ecb6c8…072a`, payment `c016ed9d…d40e` |
 | Option settled from the live Reflector expiry price (position 9, put spread 3650/3250, settle 3652.77, out of the money) | ✅ testnet | settle `94fb7aec…8429` |
 | ML-DSA-65 smart account authorizing a Protected Order (2.63M CPU per `__check_auth`) | ✅ testnet | tx `9214669e…a199` |
-| **Account choice in the web app**: normal (wallet key) or ML-DSA. The ML-DSA account needs no wallet, is used only after its key file is downloaded, and can be restored from that file | ✅ testnet: created, bought gold with a guaranteed price, restored in a clean browser, withdrew to a Stellar wallet | tx `938afa7e…a782`, `37a3f9de…d1b1` |
+| **Account choice in the web app**: normal (wallet key) or ML-DSA. The ML-DSA account needs no wallet, is used only after its key file is downloaded, and can be restored from that file | ✅ testnet: created, bought gold with a price floor, restored in a clean browser, withdrew to a Stellar wallet | tx `938afa7e…a782`, `37a3f9de…d1b1` |
 | **Stellar account controlled by a MetaMask key** (EIP-712 `eth_signTypedData_v4`, verified on-chain with `secp256k1_recover`; 2.51M CPU per `__check_auth`). Permissionless factory gives each Ethereum address one deterministic account; same trading policy as the ML-DSA account | ✅ testnet: account `CDCZ7KYP…4OEL` bought gold with protection, authorised only by an EIP-712 signature (tx `a7d0e9fc…e0a1`); another key's signature rejected. Also driven from the web app: create account, protected buy, spot buy, and **withdraw to the user's own Stellar wallet** (first time: `set_policy` adds the wallet to the recipient allow-list, then the transfer; tx `7c343c66…d046`, `e768f361…abaa`) | `evm_account_*` evidence |
 | Network rejects a tampered ML-DSA signature, a wrong key, and a validly signed policy violation | ✅ testnet (simulation rejections) | `deployments/testnet-evidence.json` |
 | Option lifecycle: offer, fill, expiry observation, settle, claim (buyer and writer) | ✅ testnet | settle `4d615845…7987`, claims `be6a284e…`, `a59f9f84…` |
@@ -89,12 +119,22 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 | Cross-chain round trip, message only (v1): Arbitrum Sepolia intent → Stellar → test-escrow funding → execution → ACK `Executed` | ✅ testnet, twice (run 2 fully automatic) | `deployments/crosschain-evidence.json` |
 | **Cross-chain round trip with real token transfer (v2):** `submitFundedIntent` on Arbitrum moves the escrow as OFT TESTUSD with a compose payload → Stellar OFT unlocks to the gateway → `lz_compose` opens the engine order → atomic DEX spot + option → ACK `Executed` | ✅ testnet, twice. Run 1 (order `0x72edb039…`, Soroswap): executor budgets were too low, so `lz_receive` and `lz_compose` were executed via their permissionless entrypoints. Run 2 (order `0x8edbd2b3…`, Aquarius, budgets raised): fully automatic in both directions | `deployments/crosschain-evidence.json` |
 | USDT0 | ❌ not integrated (USDT0 is mainnet-only). **Testnet equivalent used instead:** TESTUSD bridged as a LayerZero **OFT**, the same token standard USDT0 is built on (Stellar lock/unlock adapter `CACYSTAU…2XYL` ↔ Arbitrum Sepolia mint/burn token `0xD9f9a4C4…eDFe`). It carries the escrow of cross-chain Protected Orders via OFT `send` + compose, which is the path USDT0 would use on mainnet. TESTUSD is a test token with no value and is not named or styled USDT0 | `oft_bridge_*`, `lz_auto_delivery_oft_and_compose` evidence |
-| More RWA instruments: **TEUR** (euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver, gold-api.com XAG/USD via the SIDERIQ price relay), each with Soroswap + Aquarius pools and guaranteed-price (put) offers priced by the quote bot | ✅ testnet: listed in the registry as `AssetClass::Rwa`; bought from the web app as a spot buy (TSILVER) and a protected buy (TEUR, offer #7) | `rwa_instruments_v3`, `rwa_instruments_web_buys`, `tsilver_price_relay` evidence |
-| **TBOND** (follows USTRY, a US Treasury token; Reflector mainnet USTRY/USDC via the price relay), with Soroswap + Aquarius TEST pools and guaranteed-price offers | ✅ testnet: listed as `AssetClass::Rwa`; bought through a switch order | `tbond_instrument` evidence |
+| More RWA instruments: **TEUR** (euro money-market fund stand-in, Reflector EUR/USD) and **TSILVER** (silver, gold-api.com XAG/USD via the SIDERIQ price relay), each with Soroswap + Aquarius pools and price-floor (put) offers priced by the quote bot | ✅ testnet: listed in the registry as `AssetClass::Rwa`; bought from the web app as a spot buy (TSILVER) and a protected buy (TEUR, offer #7) | `rwa_instruments_v3`, `rwa_instruments_web_buys`, `tsilver_price_relay` evidence |
+| **TBOND** (follows USTRY, a US Treasury token; Reflector mainnet USTRY/USDC via the price relay), with Soroswap + Aquarius TEST pools and price-floor offers | ✅ testnet: listed as `AssetClass::Rwa`; bought through a switch order | `tbond_instrument` evidence |
 | Matrixdock XAUm | ❌ not verified; TGOLD stands in | [INTEGRATION_MATRIX](docs/INTEGRATION_MATRIX.md) |
 | SDEX (classic order book) | ❌ not integrable: classic path payments cannot be invoked from a Soroban contract, so they cannot be a leg of an atomic Protected Order | — |
 
 Cross-chain funding: `submitFundedIntent` moves real (test) tokens through the OFT. The older `submitIntent` path is message-only, funded on Stellar from a TESTUSD test escrow by `fund_intent`.
+
+</details>
+
+### How it works underneath
+
+Underneath is the **Universal Protected Order**. In one Soroban transaction it escrows funds, buys a tokenized real-world asset on a spot venue (limit price and minimum output enforced), and buys a fully collateralized put or put spread for the quantity received. If any leg fails a constraint, the whole transaction reverts.
+
+Users can authorize orders with an **ML-DSA-65 (FIPS 204) smart account**, verified on-chain by the Protocol 30 host function and bounded by a trading policy. MetaMask users get a **Stellar account controlled by their Ethereum key**: a Soroban custom account that verifies EIP-712 signatures (`secp256k1_recover`), so they trade on Stellar without installing a Stellar wallet. A **LayerZero V2** gateway lets the same orders arrive as authenticated intents from Arbitrum Sepolia, funded by a real token transfer through a LayerZero **OFT** (TESTUSD) and executed on **Soroswap** or **Aquarius** testnet pools, with reference prices from **Reflector** and gold-api.com (see [Prices](#prices)).
+
+Four RWA test instruments are listed: **TGOLD** (gold), **TSILVER** (silver), **TEUR** (a euro money-market fund stand-in) and **TBOND** (a token that follows the price of USTRY, Etherfuse's US Treasury token on Stellar mainnet). The same contracts, payload and keeper handle all of them; the web app has a product picker. A fifth entry, **Demo gold** (TGOLDSIM), is a FIXTURE with a simulated price, for [showing a whole plan in minutes](#prices).
 
 ## MetaMask users: testnet today, mainnet plan
 
@@ -185,7 +225,7 @@ npm run relay               # price relay only: gold, silver and bond prices, ev
 npm run switch:test         # end-to-end check of switch orders (needs the order bot running)
 npm run sim                 # the simulated price of Demo gold (FIXTURE); also part of npm run demo
 npm run plan:test           # end-to-end check of auto-buy plans (add `-- --level 0` for a plan with a price floor)
-npm run short               # opens one real guaranteed-price position with a chosen date (6 minutes by default), to show a settlement
+npm run short               # opens one real price-floor position with a chosen date (6 minutes by default), to show a settlement
 npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends the short ones (see docs/LIMITATIONS.md)
 npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the price relay (gold, silver, bond) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
 ```
@@ -217,7 +257,7 @@ Test totals at the time of writing are 178 passing:
 |---|---|
 | Registry | `CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ` |
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
-| Auto-buy plans | `CBZWT7WHMEXWHL4GCGKXL52BGQZCM2SKLYPORAYK6BRN62RC2AJXIG6O` (third version, a guarantee with every purchase: `CBBRGQTYCC2AWYSRCHQUEGDUXZFE53PXWU7CXBWO6WMXNCS6GDIKUIPX`; second version: `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI`; first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
+| Auto-buy plans | `CBZWT7WHMEXWHL4GCGKXL52BGQZCM2SKLYPORAYK6BRN62RC2AJXIG6O` (third version, a floor with every purchase: `CBBRGQTYCC2AWYSRCHQUEGDUXZFE53PXWU7CXBWO6WMXNCS6GDIKUIPX`; second version: `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI`; first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
 | Switch orders | `CBTQNAIAX5MFYDFLSMX5RMUBKLJAUILHVRYIR4A5LLDFUJFFS5ANPR7B` (second version: `CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2`; first version, no fee: `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4`) |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
@@ -246,11 +286,11 @@ Full IDs are in [deployments/testnet.json](deployments/testnet.json), and every 
 
 Anyone can write an offer (**Price floors → Sell a floor**; the buyer uses **Buy a floor** on the same page); the full maximum payout is locked up front. On testnet the offers come from **one demo writer** run by us, kept fresh by `scripts/ts/quote-bot.ts` (`npm run quotes`, also started by `npm run demo`). No independent writers use the system. The same page also ran between two test accounts of ours with no bot in between: [offer](https://stellar.expert/explorer/testnet/tx/97ac2bbffd22d5a2dea22347306bd85622a03e963ce3a20e64cc86baae2e5647), [purchase of a third of it](https://stellar.expert/explorer/testnet/tx/5ad713320d1a3db88d9fd40471afb8514ac1a4537c75782f5abd7c5c46cafc17), [unsold part taken back](https://stellar.expert/explorer/testnet/tx/368f806ca1face70b9d7f98ec6db4d3826b8e0019724fb9811c1bf02be9969b9).
 
-**Who carries the risk:** the seller. In a sharp fall every guarantee pays at once, so fees that look like steady income can turn into a large loss. At the light level's price on 2026-12-24 (about 0.04% for a week), 7,000 open $50 purchases would bring a seller about $140, and a 20% fall would cost about $42,000. A real seller would probably ask for more than our bot does, and in a real product SIDERIQ would not sell guarantees itself.
+**Who carries the risk:** the seller. In a sharp fall every floor pays at once, so fees that look like steady income can turn into a large loss. At the light level's price on 2026-12-24 (about 0.04% for a week), 7,000 open $50 purchases would bring a seller about $140, and a 20% fall would cost about $42,000. A real seller would probably ask for more than our bot does, and in a real product SIDERIQ would not sell floors itself.
 
-- **What is offered:** three **guaranteed prices** per asset (tight, balanced, light), as fully collateralized puts, for **any date the buyer picks** up to about three months ahead. The writer's bot prices the date on request (`/api/quote`) and opens an offer for exactly that quantity when the user buys; offers for about a week, a month and three months stay open on chain and are the fallback when the bot is off. The web app shows them as "worth at least $…", next to the total paid. For gold at $3,655 on 2026-12-22 they were $3,600, $3,500 and $3,400 per oz.
+- **What is offered:** three **price floors** per asset (tight, balanced, light), as fully collateralized puts, for **any date the buyer picks** up to about three months ahead. The writer's bot prices the date on request (`/api/quote`) and opens an offer for exactly that quantity when the user buys; offers for about a week, a month and three months stay open on chain and are the fallback when the bot is off. The web app shows them as "worth at least $…", next to the total paid. For gold at $3,655 on 2026-12-22 they were $3,600, $3,500 and $3,400 per oz.
 - **Premium:** Black-Scholes put value at zero rates, plus a 10% writer margin (`packages/sdk/src/pricing.ts`). Volatility is the higher of the 20- and 60-day realized volatility from Yahoo Finance daily closes, clamped per instrument. The three gold levels cost 2.46%, 1.37% and 0.68% of the price.
-- **The guaranteed worth shown to a buyer** counts only the least quantity the swap may deliver, so pool fees and slippage are inside it. It holds at expiry, not before. If no valid price exists at expiry, the guarantee is void and only its premium is refunded.
+- **The lowest worth shown to a buyer** counts only the least quantity the swap may deliver, so pool fees and slippage are inside it. It holds at expiry, not before. If no valid price exists at expiry, the floor is void and only its premium is refunded.
 - **Collateral:** a put locks its full strike, about ten times more than the put spreads offered before. The registry caps one offer at 10,000 TESTUSD, so a single gold offer covers 2.5 oz.
 - **Replacing offers:** an offer is replaced when its fair premium moves over 25%, under a quarter of its capacity is left, or it is close to expiry. The old one is cancelled 30 minutes later; sold positions are not affected.
 - **Not covered:** one flat volatility, no skew, no hedging, no jump risk. The contracts never read this model.
@@ -261,15 +301,15 @@ Anyone can write an offer (**Price floors → Sell a floor**; the buyer uses **B
 |---|---|
 | Daily purchase | 0.2% of the money that goes to the purchase, inside the daily amount: about 10 cents of $50 |
 | Switch into another asset | 0.2% of what the sale brings, taken only when the order is carried out |
-| Guarantee | 1% of its price, taken from the seller's side; the contract caps it at 5% |
+| Price floor | 1% of its price, taken from the seller's side; the contract caps it at 5% |
 | Plain sales, waiting orders, cancelling, stopping, withdrawing | none |
 
 The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed (they accept at most 0.5%) and nobody can change it afterwards. The admin can withdraw collected fees; deposits are counted separately and cannot leave that way. The app shows the fee in dollars before signing. Pools take about 0.3% per trade on top. The rate is a starting assumption, not tested against the market. A plan that sells and buys another asset pays the 0.2% twice: on the purchase and on the switch. Plans and orders in the first versions of both contracts pay no such fee and keep working there.
 
 ## Not built yet
 
-- Locking a buy or sell price ahead of time (calls), and getting paid to wait: selling a guarantee, or being paid to buy lower.
-- A cheaper guarantee that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
+- Locking a buying price ahead of time (calls), and being paid to buy lower.
+- A cheaper floor that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
 - Gold price sources posted by independent operators. The two sources agree on chain today, but one key posts both.
 
 ## Prices
