@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Badge, Button, TxStatus, useAsync, useTx } from "./ui";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Badge, Button, TxLink, TxStatus, useAsync, useTx } from "./ui";
 import { useAct } from "@/lib/act";
 import { f7, fpx } from "@/lib/format";
 import { apart, priceNow } from "@/lib/price";
+import { buyKey, planKey, planTxs, saleKey } from "@/lib/planTx";
 import { productById } from "@/lib/products";
 import type { Plan, PlanBuyNow } from "@/lib/protocol";
 import { u64 } from "@/lib/stellar";
@@ -58,6 +59,25 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const value = open && !px ? null : sum((b) => (worth(b) ?? 0n) + b.paid);
   const g = value !== null && paid > 0n ? gain(value, paid) : null;
   const stop = () => tx.run((st) => act(p.contract, "stop", [u64(p.id)], st)).then(onChange);
+  // the transactions behind the card; looked up again when a purchase or a sale is added, and while one is still missing
+  const settled = p.buys.filter((b) => b.sold > 0n).length;
+  const lacking = useRef(true);
+  const txs = useAsync(async () => (lacking.current ? planTxs(p.owner) : null), [p.contract, p.id, p.buys.length, settled], 60_000);
+  const known = useRef<Record<string, string>>({});
+  if (txs.data) known.current = txs.data;
+  const madeBy = known.current[planKey(p.contract, p.id)];
+  const boughtBy = (b: PlanBuyNow) => known.current[buyKey(p.contract, p.id, b.at)];
+  const soldBy = (b: PlanBuyNow) => (b.sold > 0n ? known.current[saleKey(b.order, !!T)] : undefined);
+  lacking.current = !madeBy || p.buys.some((b) => !boughtBy(b) || (b.sold > 0n && !soldBy(b)));
+  const links = (list: [string, string | undefined][]) => {
+    const found = list.filter((x): x is [string, string] => !!x[1]);
+    return found.length > 0 && (
+      <span className="block text-mute">
+        {found.map(([label, hash], i) => <Fragment key={label}>{i > 0 && " · "}{label} <TxLink hash={hash} /></Fragment>)}
+      </span>
+    );
+  };
+  const buyLinks = (b: PlanBuyNow): [string, string | undefined][] => [["Purchase:", boughtBy(b)], [T ? `Sale and ${T.id} purchase:` : "Sale:", soldBy(b)]];
   // while a purchase is under way, look every 5 seconds so that it shows as soon as it is made
   const buying = active && late >= 0 && late < 120;
   const reload = useRef(onChange);
@@ -97,6 +117,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
               Worth at least ${f7((b.received * b.strike) / 10_000_000n)} on {day(b.expiry)} (${fpx(b.strike)} per {P?.unit}){b.order > 0n && target && <>, to be sold at {target}{T && <>, then {T.id}</>}</>}
             </span>
           ) : b.order > 0n && b.sold === 0n && target && <span className="block text-mute">To be sold at {target}{T && <>, then {T.id}</>}</span>}
+          {(compact || p.buys.length > 1) && links(buyLinks(b))}
         </li>
       ))}
     </ul>
@@ -125,6 +146,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
             <summary className="cursor-pointer font-medium text-accent">Details</summary>
             {active && <p className="mt-2 tabular-nums text-mute">${f7(p.remaining)} is still in the plan. Stop returns it to you.</p>}
             {costs}
+            {madeBy && <p className="mt-2">{links([["Plan signed:", madeBy]])}</p>}
             {p.buys.length > 0 && purchases}
           </details>
         )}
@@ -159,6 +181,8 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
         {p.runs_done} of {p.terms.runs} purchase{p.terms.runs === 1 ? "" : "s"}{active && <> · ${f7(p.remaining)} still in the plan</>}
         {test && <> · test interval</>}
       </p>
+      {/* a single purchase shows everything here; with more, each one has its own links in the list below */}
+      <p className="mt-2 text-sm">{links([["Plan signed:", madeBy], ...(p.buys.length === 1 ? buyLinks(p.buys[0]) : [])])}</p>
       {p.buys.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer font-medium text-accent">{p.terms.with_put === false ? "Each purchase" : "Each purchase and its price floor"}</summary>
