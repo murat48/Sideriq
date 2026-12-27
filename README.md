@@ -124,7 +124,7 @@ One complete run on testnet, with no manual step, in about four minutes:
 
 **If something goes wrong**, for example the price limit is not met before the deadline, the money goes to the Stellar account named in the order, not back to Arbitrum. The Arbitrum gateway holds no funds, and the Stellar gateway accepts orders only from its own Arbitrum contract.
 
-**Limits.** From Ethereum a user can make single purchases, with or without a floor; daily plans and shared gains start on Stellar. LayerZero's automatic delivery sometimes stopped because its fee budget was too low; those messages were then delivered by hand, which anyone may do. [Details](docs/LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [All cross-chain transactions](deployments/crosschain-evidence.json)
+**Limits.** From Ethereum a user can make single purchases, with or without a floor; daily plans and shared gains start on Stellar. The app cannot send dollars back to Arbitrum yet: the user sells on Stellar and can withdraw to a Stellar wallet. The bridge itself works in both directions, and we have sent TESTUSD from Stellar to Arbitrum with a [script](scripts/ts/oft-bridge.ts). LayerZero's automatic delivery sometimes stopped because its fee budget was too low; those messages were then delivered by hand, which anyone may do. [Details](docs/LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [All cross-chain transactions](deployments/crosschain-evidence.json)
 
 ## ML-DSA accounts: a post-quantum signature on every order
 
@@ -354,6 +354,7 @@ The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed 
 **Product**
 
 - **A better reason to take the other side:** let the locked dollars wait in the bond token and keep what it earns, and let the two sides agree on a share other than half.
+- **Send dollars back to Arbitrum.** After a sale, one button returns the money to the user's Ethereum wallet through the same LayerZero bridge. It needs a new permission in the account's rules and a way to pay the LayerZero fee without XLM.
 - **Taking a part of a listing:** today one person takes a whole one.
 - **A test with real users,** above all with people who would take the other side.
 

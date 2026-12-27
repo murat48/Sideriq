@@ -49,6 +49,7 @@ SIDERIQ is a hackathon build on public testnets. Read this before drawing conclu
 - Fees are paid by a throwaway key in the browser's localStorage, funded with free testnet XLM by friendbot. This only works on testnet. Mainnet would need a fee sponsor or relayer.
 - The factory gives every account the same default policy (TESTUSD 2,000 per transaction and 5,000 per day; TGOLD 1 per transaction and 2 per day). Withdrawals obey the same limits. The web app changes the policy only to add a withdrawal wallet to the recipients; there is no screen for other policy changes.
 - MetaMask's own Stellar wallet (G-address) is not used: its dapp adapter signs on Stellar mainnet only, so on testnet it cannot open the TGOLD trustline. Delivering directly to it is a mainnet plan, not built (see README).
+- The app has no way to send TESTUSD back to Arbitrum. The OFT supports it (`scripts/ts/oft-bridge.ts` does it from a Stellar key), but the account policies do not allow a call to the OFT and the LayerZero fee is paid in XLM.
 - This account covers trading on Stellar. Cross-chain orders from Arbitrum still go through the gateway. The cross-chain page offers the account as the order's Stellar recipient; a spot buy was delivered to one on 2026-12-22 (engine order #27, 0.2518629 TGOLD). A protected cross-chain order to such an account has not been run.
 
 ## Post-quantum scope
