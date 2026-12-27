@@ -2,15 +2,14 @@
 import { useState } from "react";
 import { xdr } from "@stellar/stellar-sdk";
 import { generateKeyPair, signPayload, verifyPayload } from "@sideriq/sdk";
-import { Addr, Badge, Button, Card, Field, Input, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Badge, Button, Card, PageHeader, Stat, TxStatus, useAsync, useTx } from "@/components/ui";
 import { CreateMlDsa, KeyBackup } from "@/components/AccountChoice";
 import { D } from "@/lib/config";
-import { f7, safeP7 } from "@/lib/format";
+import { f7 } from "@/lib/format";
 import { feePayer } from "@/lib/evmAccount";
 import { requestTestUsd } from "@/lib/onboard";
 import { downloadKeyFile } from "@/lib/smartAccount";
-import { AmountHelp } from "@/components/AmountHelp";
-import { addr, balance, hex, i128, invoke, read, tryRead, u64 } from "@/lib/stellar";
+import { addr, balance, hex, invoke, read, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
 interface Policy {
@@ -22,8 +21,6 @@ interface Policy {
 export default function Security() {
   const w = useWallet();
   const tx = useTx();
-  const [fund, setFund] = useState("2500");
-  const mine = useAsync(async () => (w.address ? balance(D.testusd, w.address) : null), [w.address], 20_000);
 
   const target = w.smart?.account ?? D.smart_account_demo;
   const info = useAsync(async () => {
@@ -38,13 +35,6 @@ export default function Security() {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", signer as BufferSource));
     return { signerHash: hex(digest), signerLen: signer.length, version, policy, recovery, usd, spent: spent ?? 0n };
   }, [target]);
-
-  async function fundIt() {
-    const a = safeP7(fund);
-    if (!w.address || !w.smart || !a) return;
-    await tx.run((st) => invoke({ source: w.address!, sign: w.sign, contract: D.testusd, method: "transfer", args: [addr(w.address!), addr(w.smart!.account), i128(a)], onStatus: st }));
-    info.refresh();
-  }
 
   async function setRecovery() {
     if (!w.smart) return;
@@ -135,19 +125,7 @@ export default function Security() {
               </p>
               <div className="mt-4 space-y-3">
                 <Button kind="ghost" onClick={() => downloadKeyFile(w.smart!)}>Download key file</Button>
-                {!w.address ? (
-                  <Button kind="ghost" disabled={tx.busy} onClick={() => tx.run(() => requestTestUsd(w.smart!.account)).then(() => info.refresh())}>Get 5,000 test TESTUSD</Button>
-                ) : (
-                <div>
-                <Field label="Fund from your wallet (TESTUSD)">
-                  <div className="flex gap-2">
-                    <Input value={fund} onChange={(e) => setFund(e.target.value)} />
-                    <Button kind="ghost" onClick={fundIt} disabled={tx.busy}>Send</Button>
-                  </div>
-                </Field>
-                <AmountHelp room={mine.data} dp={2} value={fund} onPick={setFund}>Your wallet has {f7(mine.data)} TESTUSD.</AmountHelp>
-                </div>
-                )}
+                <Button kind="ghost" disabled={tx.busy} onClick={() => tx.run(() => requestTestUsd(w.smart!.account)).then(() => info.refresh())}>Get 5,000 test TESTUSD</Button>
                 <Button kind="ghost" onClick={setRecovery} disabled={tx.busy}>Set ML-DSA recovery key (24h timelock)</Button>
                 <div className="flex items-center gap-2">
                   {w.actAs === "smart" ? <Badge tone="ok">In use</Badge> : <Button kind="ghost" onClick={() => w.setActAs("smart")}>Use this account</Button>}
