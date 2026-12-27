@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Addr, Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
@@ -10,6 +10,7 @@ import { allDeals, gainCredits, type Deal } from "@/lib/gains";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
+import { BuyBack, canBuyBack } from "@/components/BuyBack";
 import { EvmWithdraw } from "@/components/EvmWithdraw";
 import { FixtureBadge, Ingot, PRODUCTS } from "@/lib/products";
 
@@ -59,8 +60,14 @@ export default function Portfolio() {
     const settleAfter = await Promise.all(
       mine.filter((p) => p.status[0] === "Open").map(async (p) => [String(p.id), await tryRead<bigint>(D.options_market, "settle_after", [u64(p.id)])] as const),
     );
-    return { deals, gains: await gainCredits(who, deals), usd, bal, plans, switches: switches.filter((o) => o.status[0] === "Open"), waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
+    return { deals, gains: await gainCredits(who, deals), usd, bal, plans, switches: switches.filter((o) => o.status[0] === "Open"), waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), after: deals.find((g) => canBuyBack(g, who, orders)) ?? null, px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
   }, [who], 30_000);
+
+  // stays on screen after the purchase, so that its result can be read
+  const [offered, setOffered] = useState<Deal | null>(null);
+  const after = data.data?.after;
+  useEffect(() => { if (after) setOffered(after); }, [after]);
+  useEffect(() => setOffered(null), [who]);
 
   // one button: settle first if nobody has, then pay out everything this account is owed
   const collect = (id?: bigint) =>
@@ -96,6 +103,7 @@ export default function Portfolio() {
       </>
     );
   const d = data.data;
+  const shown = offered ?? d?.after ?? null;
   const nowS = Math.floor(Date.now() / 1000);
   const running = (d?.plans ?? []).filter((p) => p.status[0] === "Active");
   const ended = (d?.plans ?? []).filter((p) => p.status[0] !== "Active" && p.buys.length > 0);
@@ -184,7 +192,7 @@ export default function Portfolio() {
     return (
       <Row
         key={`s${g.id}`}
-        title={st === "Open" ? `${f7(t.qty, dp)} ${t.instrument}, looking for protection` : owns ? `${f7(t.qty, dp)} ${t.instrument} protected below $${fpx(g.floor)}` : `You protect ${f7(t.qty, dp)} ${t.instrument} below $${fpx(g.floor)}`}
+        title={st === "Open" ? `${f7(t.qty, dp)} ${t.instrument}, waiting for somebody to take it` : owns ? `${f7(t.qty, dp)} ${t.instrument} with your loss limited at $${fpx(g.floor)}` : `You cover ${f7(t.qty, dp)} ${t.instrument} below $${fpx(g.floor)}`}
         sub={
           st === "Settled"
             ? `The price was $${fpx(g.settle_price)}. ${g.to_owner > 0n ? `${owns ? "You received" : "You paid"} $${f7(g.to_owner)}.` : g.to_seller > 0n ? `${owns ? "The seller received" : "You earned"} ${f7(g.to_seller, 7)} ${t.instrument}, worth $${f7((g.to_seller * g.settle_price) / 10_000_000n)}.` : "Nobody owed anything."}`
@@ -220,6 +228,7 @@ export default function Portfolio() {
           <Button onClick={() => collectGain()} disabled={tx.busy}>Get paid</Button>
         </div>
       )}
+      {shown && d && <BuyBack key={String(shown.id)} g={shown} usd={d.usd} onDone={data.refresh} />}
       <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
         <Card title="What you have" className="lg:col-span-2">
           {!d ? <p className="text-sm text-mute">{data.error ?? "Loading…"}</p> : (

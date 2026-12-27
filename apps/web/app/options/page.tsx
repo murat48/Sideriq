@@ -14,7 +14,7 @@ import { spotPrice } from "@/lib/protocol";
 import { balance } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
-/** `/options` protects what somebody owns, `/options?sell=1` takes the other side. */
+/** `/options` limits the loss of an owner, `/options?sell=1` takes the other side. */
 export default function Page() {
   return (
     <Suspense>
@@ -37,10 +37,10 @@ function Options() {
 
   return (
     <>
-      <PageHeader title="Price floors" sub="The owner can lose only a set amount and keeps the first part of a gain. Any gain above that is shared half and half with the person who protects them. Nobody pays a fee." />
+      <PageHeader title="Price floors" sub="For gold you will turn into dollars soon. If the price falls, you lose only a set amount and somebody else pays the rest. In return they get half of a large gain. Nobody pays a fee." />
       <nav aria-label="What do you want to do?" className="mb-6 grid gap-3 sm:grid-cols-2">
-        <Role href="/options" active={!covering} title={`I have ${P.noun}`} text="List it: say how much you can lose, and somebody else carries the rest." />
-        <Role href="/options?sell=1" active={covering} title="I have dollars" text="Pick a listing and protect it: get half of a large gain, pay for a large fall." />
+        <Role href="/options" active={!covering} title={`I have ${P.noun}`} text="Limit my loss until I sell it." />
+        <Role href="/options?sell=1" active={covering} title="I have dollars" text="Cover somebody: get half of a large gain, pay for a large fall." />
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker fixtures />

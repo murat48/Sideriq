@@ -72,7 +72,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-      <Card title="Who do you protect?">
+      <Card title="Whose loss do you cover?">
         {items.length === 0 && !deals && <Empty>{error ? "The listings could not be loaded." : "Loading listings…"}</Empty>}
         {items.length > 0 && (
           <div role="radiogroup" aria-label="Listings" className="space-y-2">
@@ -91,7 +91,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
         )}
         {deals && items.length === 0 && (
           <>
-            <p className="text-base text-fg">{open.length ? `Only your own listing is open. Another account can take it here.` : `Nobody is looking for protection of ${P.noun} right now.`}</p>
+            <p className="text-base text-fg">{open.length ? `Only your own listing is open. Another account can take it here.` : `Nobody has listed ${P.noun} right now.`}</p>
             {short ? (
               <div className="mt-4">
                 <Button onClick={ask} disabled={asking === "…"}>{asking === "…" ? "Opening a listing…" : "Get a listing from the demo bot"}</Button>
@@ -105,7 +105,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
 
       {d && (
         <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
-          <h2 className="text-lg font-semibold">You protect {f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}</h2>
+          <h2 className="text-lg font-semibold">You cover {f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}</h2>
           {t ? (
             <>
               <ul className="mt-2 divide-y divide-paper/15">
@@ -118,7 +118,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
           ) : <p className="mt-3 text-base">There is no live price for {P.noun} right now. A deal can start only at a live price, so try again when the market is open.</p>}
           <div className="mt-5">
             <Button onClick={w.canAct ? take : w.connect} disabled={w.canAct ? !w.actor || !t || poor || tooMuch || tx.busy : w.connecting}>
-              {w.canAct ? `Lock ${t ? `$${usd2(t.locked)}` : "dollars"} and protect` : "Connect wallet"}
+              {w.canAct ? `Lock ${t ? `$${usd2(t.locked)}` : "dollars"} and cover it` : "Connect wallet"}
             </Button>
           </div>
           {tooMuch && <p className="mt-3 text-sm">Your account can send at most ${f7(dollars.limit)} now.</p>}

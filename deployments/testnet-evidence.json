@@ -861,5 +861,27 @@
         "claim_tx": "5109a3634e2fa07f1788d0ebaf2a98983c9113c797532c36d7fc01bde27106ac"
       }
     ]
+  },
+  {
+    "at": "2026-12-27T11:00:06.419Z",
+    "kind": "shared_gain_buy_back_demo_gold",
+    "contract": "CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3",
+    "note": "FIXTURE price (simulated). After a shared gain, My gold offers the owner to buy with dollars: the missing part of the gold after a rise, more gold after a fall. Two transactions on the order engine, ML-DSA test account, ours; no new contract.",
+    "after_fall": {
+      "deal": 2,
+      "received_testusd": 18.39,
+      "bought_about": "0.0055 oz",
+      "execute_tx": "1f096964ef8a043351b122983fe10820ab9ae3b4cf47b4f82a8600de6ebf782d"
+    },
+    "after_rise": {
+      "deal": 4,
+      "share_given_up": "about 0.0021 of 0.05 oz",
+      "paid_testusd": 7.77,
+      "result": "0.05 oz again",
+      "listing_tx": "0518f5a0b63015d59d895ffbaee133a2b565ad5fc7701f3c3848d397ce405d4f",
+      "accept_tx": "4f92aa27fcf6ca005df087882f9ad6e3fa7958f06e5a748cfe21ddac74f33e2a",
+      "settle_tx": "0c0536173ce037ec0fd1059db0c9e62625a9217ab991bd5eeaa0faee4fe2470e",
+      "execute_tx": "2cccfd17faba04360efe10d9d828fca8c559e01e48e43c2064cc2489ad233ed8"
+    }
   }
 ]

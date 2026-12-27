@@ -83,7 +83,7 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
     setNote(null);
     try {
       await askDemoBot({ protect: String(id) });
-      setNote({ ok: true, text: `Our demo bot protects your ${P.noun} now.` });
+      setNote({ ok: true, text: `Our demo bot covers your ${P.noun} now.` });
       await onDone();
     } catch (e) {
       setNote({ ok: false, text: (e as Error).message });
@@ -105,10 +105,10 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
                 <li key={String(d.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <span>
                     <span className="block text-fg">{f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}, lose at most {d.terms.loss_bps / 100}%, until {until(d.terms.expiry, short)}</span>
-                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. You are not protected yet."}</span>
+                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. Your loss is not limited yet."}</span>
                   </span>
                   <span className="flex flex-wrap gap-2">
-                    {!late && <Button onClick={() => askBot(d.id)} disabled={asking !== null || tx.busy}>{asking === d.id ? "Asking…" : "Let our demo bot protect it"}</Button>}
+                    {!late && <Button onClick={() => askBot(d.id)} disabled={asking !== null || tx.busy}>{asking === d.id ? "Asking…" : "Let our demo bot take it"}</Button>}
                     <Button kind="ghost" onClick={() => takeBack(d.id)} disabled={asking !== null || tx.busy}>Take it back</Button>
                   </span>
                 </li>
@@ -122,7 +122,7 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
         <Card title="New listing">
           <div className="space-y-6">
             <div>
-              <Question label={`1. How much ${P.noun} do you protect?`} note={P.unit}>
+              <Question label={`1. How much ${P.noun}?`} note={P.unit}>
                 <Input inputMode="decimal" aria-label={`Amount of ${P.noun}`} value={amount} onChange={(e) => setAmount(e.target.value)} className="!text-lg font-semibold" />
               </Question>
               <AmountHelp room={room} dp={P.qtyDp} value={amount} onPick={setAmount}>
@@ -147,11 +147,11 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
         <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
           <h2 className="text-lg font-semibold">What can happen</h2>
           <ul className="mt-2 divide-y divide-paper/15">
-            <Outcome when="You can lose at most" what={t ? `$${usd2(worth(t.qty, t.from - t.floor))}` : ok ? `${lossBps / 100}%` : "—"} note="the other person pays the rest of a fall" bad />
+            <Outcome when="You can lose at most" what={t ? `$${usd2(worth(t.qty, t.from - t.floor))}` : ok ? `${lossBps / 100}%` : "—"} note="the other side pays the rest of a fall" bad />
             {fair !== null && fair > 0 && <Outcome when="The first gain is yours" what={t ? `$${usd2(keep)}` : `${fair / 100}%`} note={t ? `up to $${fpx(t.gain_from)}` : "of the price when it starts"} />}
-            <Outcome when={fair ? "Any gain above that" : "Any gain"} what="Half and half" note="shared with the person who protects you" />
+            <Outcome when={fair ? "Any gain above that" : "Any gain"} what="Half and half" note="shared with the other side" />
           </ul>
-          {t && <SplitTable t={t} name={P.name} you="owner" />}
+          {t && <SplitTable t={t} name={P.name} you="owner" unit={P.unit} dp={P.qtyDp} />}
           <div className="mt-5">
             <Button onClick={w.canAct ? publish : w.connect} disabled={w.canAct ? !w.actor || !terms || !!problem || tx.busy : w.connecting}>
               {w.canAct ? `Lock ${qty ? f7(qty, P.qtyDp) : "—"} ${P.unit} and publish` : "Connect wallet"}
@@ -162,8 +162,9 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
             {short ? "The price is simulated, so both amounts are equal here. "
               : terms && fair === null ? "This is not balanced: for so small a loss over so long a time, even half of every gain does not pay for the risk. Choose a larger loss or an earlier date, or nobody may take it. "
                 : "The first gain is set so that both sides get about as much as they give for this length of time. It is an estimate. "}
-            It starts at the price when somebody accepts. Until then you can take your {P.noun} back. Nobody pays a fee.
+            It starts at the price when somebody accepts. Until then you can take your {P.noun} back.
           </p>
+          <p className="mt-3 text-sm text-slab-mute">After a large gain, the other side&apos;s half is taken from your {P.noun}: you have a little less of it, worth more than before. You can buy that part back with dollars in My gold. If you will keep your {P.noun} for years, you do not need this.</p>
         </section>
       </div>
       <TxStatus s={tx} />

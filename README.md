@@ -18,14 +18,15 @@ SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three
 
 - **Someone who saves in gold a little at a time** and does not want to watch the price every day. One signature replaces the daily purchase, the sell order and the move into bonds.
 - **The same person, afraid of a fall.** Large investors protect gold with put options; here a $50 purchase can have one, shown as "at least $46, a week later", with its cost.
+- **Someone who will sell their gold soon**, for a house, a wedding or a debt in dollars, and does not want to receive far less on that day. They limit the loss without paying a fee. Someone who keeps gold for years and counts in ounces does not need this, and the page says so.
 - **Someone with idle dollars** who expects the price to rise and is ready to take the other side: they get half of a large gain, and pay for a large fall.
 
-The hard part is the third group. A floor exists only if somebody sells it, and on testnet the only regular seller is our own demo bot. We have not tested demand with real users.
+The hard part is the last group. A floor exists only if somebody sells it, and on testnet the only regular seller is our own demo bot. We have not tested demand with real users.
 
 ## The options venue and its oracle guards
 
 - **Between users.** SIDERIQ is the venue, not the insurer, and guarantees nothing itself. The other side is another user, who locks the full payout first and can lose it. A daily plan can also buy a floor for a fee, which is a put option. A floor counts once, on its date. No leverage, no margin, no crypto options: only real-world assets.
-- **Protection without a fee, in one sentence.** You can lose at most, say, $20; the first $12 of a gain is yours; anything above it you share half and half with the person who protects you. The owner of the gold posts a listing; somebody with dollars picks it and locks enough to pay for any fall. The $12 is not a taste: it is computed from the loss and the length of time so that both sides give about as much as they get. The contract has no admin and takes no fee.
+- **Protection without a fee, in one sentence.** You can lose at most, say, $20; the first $12 of a gain is yours; anything above it you share half and half with the person who covers you. The owner of the gold posts a listing; somebody with dollars picks it and locks enough to pay for any fall. The $12 is not a taste: it is computed from the loss and the length of time so that both sides give about as much as they get. The contract has no admin and takes no fee. After a large gain, that half is taken from the gold, so the owner has a little less gold, worth more; **My gold** offers to buy the missing part back with dollars, and after a fall to buy more gold with the dollars received.
 - **No good price, no trade.** The contracts refuse a price that is stale, two gold sources more than 0.5% from their mean, and a pool more than 1% above the market. If there is no valid price at the end, the floor is void and its fee goes back.
 - **Nobody can move the money.** Contracts hold it for the user's account only, and check that they can pay everyone after every transfer. Admin keys cannot touch deposits, and anyone may run the bot's transactions, because the contracts check price, amount and target themselves.
 
@@ -96,7 +97,9 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 | Rise, our demo bot lists | [197.98 TESTUSD locked](https://stellar.expert/explorer/testnet/tx/b8b0e108ded3377ad93a8df7db87ed13b4f035bf1ec05cedc7f6292f19a1c040) | $3,367 → [$3,769](https://stellar.expert/explorer/testnet/tx/510e3c7eb5d4a3d122476aaa97473c969dddcb52f574002e993344f4668d6f40) | +14.09 of a gain of 24.14 | [+10.05](https://stellar.expert/explorer/testnet/tx/5109a3634e2fa07f1788d0ebaf2a98983c9113c797532c36d7fc01bde27106ac), paid in demo gold |
 | In between, two accounts, no bot between them | [164.98 TESTUSD locked](https://stellar.expert/explorer/testnet/tx/eed66cddde6c0c3398bca7fa1035cbc9fa3f409f19207585a53540cd96985e95) | $3,367 → [$3,326](https://stellar.expert/explorer/testnet/tx/b3dd74b7cfeee3404f5330087797750b2d1d416615bc6883a562578632f365e6) | −2.05 | 0, everything back |
 
-**Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles, or one: the demo bot can protect your listing or post one for you). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
+**Keeping the ounces.** After another rise the other side's share left the owner with 0.0478 of 0.05 oz. One button in **My gold** [bought the missing part for 7.77 dollars](https://stellar.expert/explorer/testnet/tx/2cccfd17faba04360efe10d9d828fca8c559e01e48e43c2064cc2489ad233ed8). After the fall above, the same button [turned the 18.39 dollars into about 0.0055 oz more](https://stellar.expert/explorer/testnet/tx/1f096964ef8a043351b122983fe10820ab9ae3b4cf47b4f82a8600de6ebf782d).
+
+**Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles, or one: the demo bot can take your listing or post one for you). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
 
 ## What works today (verified on Stellar testnet)
 
