@@ -13,7 +13,7 @@ import { f7, fpx, safeP7, usd2 } from "@/lib/format";
 import { EVEN, HALF_BPS, fairKeep, isEven, splitAt, worth, type Deal } from "@/lib/gains";
 import { usePrepareGain } from "@/lib/prepare";
 import type { Product } from "@/lib/products";
-import { MAX_COLLATERAL, askDemoBot, useGuaranteeDate } from "@/lib/quotes";
+import { MAX_COLLATERAL, askDemoBot, useDemoBot, useGuaranteeDate } from "@/lib/quotes";
 import { addr, i128, struct, sym, u32, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
@@ -42,6 +42,7 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
   const [asking, setAsking] = useState<bigint | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const short = !!P.fixture;
+  const bot = useDemoBot();
 
   const cap = useAsync(async () => (w.actAs !== "wallet" && w.actor ? { lim: await evmSpendLimit(w.actor, P.token) } : null), [w.actAs, w.actor, P.token, owned], 30_000);
   const base = DEFAULT_WITHDRAW_LIMITS[P.id];
@@ -106,10 +107,10 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
                 <li key={String(d.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <span>
                     <span className="block text-fg">{f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}, {isEven(d.terms) ? "all gains and losses half and half" : `lose at most ${d.terms.loss_bps / 100}%`}, until {until(d.terms.expiry, short)}</span>
-                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. Until then the whole loss is yours."}</span>
+                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. Until then the whole loss is yours."}{!late && short && " If nobody takes it, our demo bot does after about a minute and a half (up to $500)."}</span>
                   </span>
                   <span className="flex flex-wrap gap-2">
-                    {!late && <Button onClick={() => askBot(d.id)} disabled={asking !== null || tx.busy}>{asking === d.id ? "Asking…" : "Let our demo bot take it"}</Button>}
+                    {!late && bot && <Button onClick={() => askBot(d.id)} disabled={asking !== null || tx.busy}>{asking === d.id ? "Asking…" : "Let our demo bot take it"}</Button>}
                     <Button kind="ghost" onClick={() => takeBack(d.id)} disabled={asking !== null || tx.busy}>Take it back</Button>
                   </span>
                 </li>

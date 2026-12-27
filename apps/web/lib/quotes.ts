@@ -46,6 +46,9 @@ export function useQuotes(q: { product: string; expiry: number | null; offers: O
   return { levels, any: !!got?.levels, loading: !!q.expiry && !got && !live.error, refresh: live.refresh };
 }
 
+/** Whether this server reaches the demo bot; a hosted website does not. Null until known. */
+export const useDemoBot = () => useAsync(async () => (await fetch("/api/quote?product=TGOLDSIM&expiry=0")).status !== 503, []).data;
+
 /** Asks the demo bot to protect this listing (`protect`), or to list a little demo gold itself (`list`). */
 export async function askDemoBot(q: { protect: string } | { list: true }): Promise<bigint> {
   const r = await fetch("/api/quote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(q) });

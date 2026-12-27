@@ -19,6 +19,10 @@
  * for exactly the quantity asked. Such an offer is open for minutes, not days, and is cancelled
  * once that time is over.
  *
+ * Listings of Demo gold (FIXTURE price) that nobody took within TAKE_AFTER seconds are taken by the bot
+ * without being asked: it sees them on chain, so somebody alone can try them on a website that cannot
+ * reach this computer. Real products are never taken this way.
+ *
  * A put locks its full strike, and the registry caps one offer at 10,000 TESTUSD of collateral,
  * so the quantities are small.
  *
@@ -236,7 +240,7 @@ async function openRequested(q: Record<string, string>) {
 }
 
 // ----- shared gains: the bot stands in for the other person --------------------
-interface Deal { id: bigint; owner: string; seller?: string | null; status: [string]; terms: { instrument: string; qty: bigint; loss_bps: number; cover_bps: number; keep_bps: number; share_bps: number; expiry: bigint; valid_until: bigint } }
+interface Deal { id: bigint; owner: string; seller?: string | null; status: [string]; created_at: bigint; terms: { instrument: string; qty: bigint; loss_bps: number; cover_bps: number; keep_bps: number; share_bps: number; expiry: bigint; valid_until: bigint } }
 const MAX_TAKE = 5_000_000_000n; // the bot protects at most 500 dollars per listing
 const spotOf = async (product: string) => BigInt(((await call(d.registry, "spot_price", [sym(product)])).value as { price: bigint }).price);
 const oneAtATime = new Map<string, Promise<{ id: string }>>();
@@ -280,6 +284,33 @@ async function listDemoGold() {
   log(`shared gain #${r.value}: listed ${usd(qty)} TGOLDSIM (FIXTURE price) -> ${explorer(r.hash)}`);
   return { id: listed.id };
 }
+
+/** Demo gold listings that nobody took in time. */
+const TAKE_AFTER = 75, WATCH_MS = 10_000;
+const passed = new Set<number>(); // finished, taken, ours or refused: not looked at again
+let watched = 1; // every deal below this id has been passed
+async function coverRound() {
+  const count = Number((await call(d.gain_share, "count", [])).value);
+  const now = Math.floor(Date.now() / 1000);
+  for (let from = watched; from <= count; from += 20)
+    for (const x of (await call(d.gain_share, "deals", [u64(from), xdr.ScVal.scvU32(20)])).value as Deal[]) {
+      const id = Number(x.id);
+      if (passed.has(id)) continue;
+      if (x.status[0] !== "Open" || x.owner === ME || x.terms.instrument !== "TGOLDSIM" || Number(x.terms.valid_until) <= now) passed.add(id);
+      else if (Number(x.created_at) + TAKE_AFTER <= now) {
+        passed.add(id);
+        await shared(`protect ${id}`, () => takeListing(x.id)).catch((e) => log(`shared gain #${id}: not taken, ${(e as Error).message.slice(0, 160)}`));
+      }
+    }
+  while (passed.has(watched)) passed.delete(watched++);
+}
+if (!once && !dry && d.gain_share)
+  void (async () => {
+    for (;;) {
+      await coverRound().catch((e) => log(`demo listings: ${(e as Error).message.slice(0, 160)}; retrying`));
+      await new Promise((r) => setTimeout(r, WATCH_MS));
+    }
+  })();
 
 /** Takes back the bot's own listings that nobody accepted in time. */
 let seen = 1; // every deal below this id is finished or not ours

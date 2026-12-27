@@ -212,7 +212,7 @@ The terminal says that the bots were not started. That is expected: this way use
 4. Set 1 day, sell at **+5%**, then buy the **US bond token**, and sign once. Start when the chart is near its lowest point, at about minute 7, 17, 27 and so on of the hour.
 5. The purchase appears within one or two minutes, and the sale into the bond token when the price is up 5%. Each step links to its transaction.
 
-To try **Price floors**, use two accounts in two browser profiles: one lists gold, the other takes the listing. The demo bot buttons on that page work in your own sandbox only.
+To try **Price floors** alone, list a little Demo gold. If nobody takes it, our demo bot does after about a minute and a half. To be the other side, use a second account in another browser profile and take the listing within a minute.
 
 ### Your own sandbox: your keys, your bots
 
@@ -348,7 +348,7 @@ The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed 
 
 - **Bots on a hosted server.** Today they run on a team computer, and prices stop when it is off. Next they run day and night on a server, restart by themselves, and send an alert when a price is late.
 - **A separate key for prices.** The price relay now uses the admin key. On a server it should have its own key that can only post prices.
-- **The full website.** The [public site](https://sideriq.vercel.app) works today, except for the demo bot buttons and price floors for a date of your choice. Those need the bots on a server.
+- **The full website.** The [public site](https://sideriq.vercel.app) works today, except for price floors for a date of your choice and listings on request from the demo bot. Those need the bots on a server.
 - **Independent price sources.** Several operators post the gold price, so that it does not depend on one key. On mainnet the contracts can read Reflector directly.
 
 **Product**

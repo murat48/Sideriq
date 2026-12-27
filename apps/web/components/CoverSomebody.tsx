@@ -13,7 +13,7 @@ import { f7, fpx, rel, usd2 } from "@/lib/format";
 import { fairKeep, isEven, isLimit, splitAt, worth, type Deal } from "@/lib/gains";
 import { usePrepareGain } from "@/lib/prepare";
 import type { Product } from "@/lib/products";
-import { askDemoBot } from "@/lib/quotes";
+import { askDemoBot, useDemoBot } from "@/lib/quotes";
 import { addr, i128, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
@@ -31,6 +31,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
   const [done, setDone] = useState(false);
   const [asking, setAsking] = useState<string | null>(null); // "…" while the demo bot lists something, or why it did not
   const short = !!P.fixture;
+  const bot = useDemoBot();
 
   const now = Date.now() / 1000;
   const open = (deals ?? []).filter((d) => d.status[0] === "Open" && d.terms.instrument === P.id && Number(d.terms.valid_until) > now && (isEven(d.terms) || isLimit(d.terms)));
@@ -93,7 +94,9 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
         {deals && items.length === 0 && (
           <>
             <p className="text-base text-fg">{open.length ? `Only your own listing is open. Another account can take it here.` : `Nobody has listed ${P.noun} right now.`}</p>
-            {short ? (
+            {short && bot === false ? (
+              <p className="mt-2 text-sm text-mute">To try this side, list a little demo gold with a second account in another browser profile, then take it here within a minute; after that our demo bot takes it.</p>
+            ) : short ? (
               <div className="mt-4">
                 <Button onClick={ask} disabled={asking === "…"}>{asking === "…" ? "Opening a listing…" : "Get a listing from the demo bot"}</Button>
                 <p className="mt-2 text-sm text-mute">Try this side alone: it ends in about 7 minutes. The price is simulated.</p>
