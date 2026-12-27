@@ -212,7 +212,16 @@ The terminal says that the bots were not started. That is expected: this way use
 4. Set 1 day, sell at **+5%**, then buy the **US bond token**, and sign once. Start when the chart is near its lowest point, at about minute 7, 17, 27 and so on of the hour.
 5. The purchase appears within one or two minutes, and the sale into the bond token when the price is up 5%. Each step links to its transaction.
 
-To try **Price floors** alone, list a little Demo gold. If nobody takes it, our demo bot does after about a minute and a half. To be the other side, use a second account in another browser profile and take the listing within a minute.
+**Price floors in about ten minutes, alone**
+
+1. Buy a little **Demo gold** on the **Buy** page and choose "Keep it".
+2. Open **Price floors → I have demo gold**, enter an amount worth up to $500, keep "Limit my loss" and publish.
+3. Wait. If nobody takes the listing, our demo bot does after about a minute and a half. It finds the listing on chain, so this works on the website too.
+4. The deal ends at the time you chose. A few minutes later the result is paid and appears under **Your results**.
+
+**To be the other side,** list with a second account in another browser profile and take the listing with the first one within a minute, before the bot does. When the app runs on the same computer as the bots, two buttons make this faster: "Let our demo bot take it" and "Get a listing from the demo bot". The website cannot reach the bot directly, so it does not show them.
+
+The bot does this for Demo gold only. A listing of any other product waits for a real person.
 
 ### Your own sandbox: your keys, your bots
 
