@@ -6,7 +6,7 @@
 
 **[Try it live: sideriq.vercel.app](https://sideriq.vercel.app)** (Stellar testnet, nothing to install, no wallet needed)
 
-*Bots on the team's computer post the prices. If a price is old, they are off at that moment and trading waits; the pages still open.*
+*Our bots post the prices, from the team's computer. If a price is old, they are off at that moment: please try again later. Installing the project does not help, because only our key can post prices. Until then, the [recorded transactions](docs/EVIDENCE.md) show every step.*
 
 [Guide and local setup](#try-it) · [What works today](#what-works-today) · [All transactions](docs/EVIDENCE.md)
 
@@ -213,7 +213,7 @@ Contracts cannot start by themselves, so small programs post prices and send due
 | Order bot | Makes due purchases, sales and payouts | anyone |
 | Cross-chain keeper | Finishes orders that come from Arbitrum | anyone |
 
-**If a price is missing or old,** the team's bots are not running at that moment, or the market is closed. The contracts then refuse to trade, and nothing is lost. **More → System & evidence** shows the age of each price.
+**If a price is missing or old,** the team's bots are not running at that moment, or the market is closed. The contracts then refuse to trade, and nothing is lost. This is the same on the website and on your computer: running `npm run demo` yourself does not start the price bots, so try again later. **More → System & evidence** shows the age of each price.
 
 To run your own order bot, install the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli), create its key once, and start the demo again. `npm run demo` starts every bot whose key it finds:
 
