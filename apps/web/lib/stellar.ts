@@ -224,9 +224,10 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
   [D.auto_switch]: names(
     "Paused NotFound NotOpen InvalidTerms NotRwa Disabled AdapterNotAllowed TriggerNotMet DeadlinePassed DeadlineNotPassed PriceTooFar DeliveryMismatch MathError Insolvent FeeTooHigh NoFees",
   ),
-  [D.gain_share]: names(
-    "NotFound NotRwa OptionsDisabled InvalidTerms ExpiryTooFar CollateralCap MathError NotSeller NotOpen OfferExpired SelfDeal NotExpired AlreadyFinal AwaitingPrice NothingToClaim Insolvent TransferMismatch",
-  ),
+  [D.gain_share]: {
+    ...names("NotFound NotRwa OptionsDisabled InvalidTerms ExpiryTooFar CollateralCap MathError NotOwner NotOpen OfferExpired SelfDeal NotExpired AlreadyFinal AwaitingPrice NothingToClaim Insolvent TransferMismatch"),
+    18: "LockAboveMax (the price moved; try again)", 19: "NoPrice (no live price right now)",
+  },
   [D.registry]: {
     ...names("NotFound CryptoOptionsForbidden BadOraclePolicy FeedMetadataMismatch TokenDecimalsMismatch BadRiskSettings SettlementDecimals NoPendingAdmin"),
     10: "InsufficientQuorum (oracle guard)", 11: "Disagreement (oracle deviation guard)", 12: "InvalidPrice", 13: "Overflow", 14: "Disabled",

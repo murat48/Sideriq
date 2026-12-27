@@ -1,19 +1,19 @@
 "use client";
-/** Shared gains (contracts/stellar/contracts/gain_share): a floor without a fee, paid for with a part of the rise. */
+/** Shared gains (contracts/stellar/contracts/gain_share): an owner is protected against a fall and gives a part of the rise. No fee. */
+import { SHARE_VOL, balancedKeep } from "@sideriq/sdk";
 import { D } from "./config";
 import { S7 } from "./format";
 import { addr, read, readRecords } from "./stellar";
-import { PRODUCTS } from "./products";
+import { PRODUCTS, type Product } from "./products";
 import type { Feed } from "./protocol";
 
 export interface GainTerms {
   instrument: string;
   qty: bigint;
-  floor: bigint;
-  low: bigint;
-  gain_from: bigint;
+  /** percentages count from the price at which somebody accepts */
+  loss_bps: number;
+  keep_bps: number;
   share_bps: number;
-  max_gain: bigint;
   expiry: bigint;
   valid_until: bigint;
 }
@@ -21,13 +21,18 @@ export interface GainTerms {
 export interface Deal {
   id: bigint;
   terms: GainTerms;
-  seller: string;
-  owner: string | null;
+  owner: string;
+  seller: string | null;
   token: string;
-  locked: bigint;
   oracle: { feeds: Feed[]; min_sources: number };
   status: ["Open" | "Active" | "Settled" | "Voided" | "Cancelled"];
   created_at: bigint;
+  /** zero until somebody accepts */
+  start_price: bigint;
+  floor: bigint;
+  gain_from: bigint;
+  /** the seller's dollars */
+  locked: bigint;
   settle_price: bigint;
   /** dollars */
   to_owner: bigint;
@@ -38,13 +43,22 @@ export interface Deal {
 /** Calls a smart account's policy must allow. */
 export const GAIN_CALLS = ["accept", "cancel", "claim_to", "create"];
 /**
- * The one rule of the Price floors page: the owner loses at most X, keeps the first X of a gain, and shares the rest half and half.
- * The seller locks the whole floor, so "at most" holds however deep the fall is. The contract also allows other terms.
+ * The one rule of the Price floors page: the owner loses at most X, keeps the first Y of a gain, and shares the rest half and half.
+ * The seller locks the whole floor, so "at most" holds however deep the fall is. The contract also allows other shares.
  */
 export const HALF_BPS = 5_000;
-/** The contract wants a limit on what the seller earns; the page sets none anybody could reach. */
-export const NO_LIMIT = 1_000_000_000n * S7;
-export const isSimple = (t: GainTerms) => t.low === 0n && t.share_bps === HALF_BPS && t.max_gain >= NO_LIMIT;
+
+/** Y for a given X and time, so that both sides give about as much as they get. On the simulated price they are equal. null: no fair Y exists. */
+export const fairKeep = (P: Product, lossBps: number, secs: number) => (P.fixture ? lossBps : balancedKeep(lossBps, secs, SHARE_VOL[P.id] ?? SHARE_VOL.TGOLD));
+
+export interface Split { qty: bigint; from: bigint; floor: bigint; gain_from: bigint; share_bps: number; locked: bigint }
+/** What the terms mean if somebody accepts at this price, rounded as the contract does. */
+export function splitAt(t: Pick<GainTerms, "qty" | "loss_bps" | "keep_bps" | "share_bps">, price: bigint): Split {
+  const floor = (price * BigInt(10_000 - t.loss_bps)) / 10_000n;
+  const gain_from = (price * BigInt(10_000 + t.keep_bps) + 9_999n) / 10_000n;
+  return { qty: t.qty, from: price, floor, gain_from, share_bps: t.share_bps, locked: (t.qty * floor + S7 - 1n) / S7 };
+}
+export const worth = (qty: bigint, price: bigint) => (qty * price) / S7;
 
 export async function allDeals(): Promise<Deal[]> {
   if (!D.gain_share) return [];
@@ -64,9 +78,8 @@ export async function gainCredits(who: string, deals: Deal[]): Promise<{ token: 
 }
 
 /** Dollars each side gets at this price, as the contract computes it. */
-export function resultAt(t: Pick<GainTerms, "qty" | "floor" | "low" | "gain_from" | "share_bps" | "max_gain">, price: bigint) {
-  const fall = price >= t.floor ? 0n : (t.qty * (t.floor - (price > t.low ? price : t.low))) / S7;
-  const rise = price <= t.gain_from ? 0n : (t.qty * (price - t.gain_from)) / S7;
-  const share = (rise * BigInt(t.share_bps)) / 10_000n;
-  return { toOwner: fall, toSeller: share < t.max_gain ? share : t.max_gain };
+export function resultAt(t: Split, price: bigint) {
+  const toOwner = price >= t.floor ? 0n : worth(t.qty, t.floor - price);
+  const rise = price <= t.gain_from ? 0n : worth(t.qty, price - t.gain_from);
+  return { toOwner, toSeller: (rise * BigInt(t.share_bps)) / 10_000n };
 }

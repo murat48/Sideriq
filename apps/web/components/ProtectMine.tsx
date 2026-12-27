@@ -1,148 +1,172 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Addr, Advanced, Button, Card, Empty, TxStatus, useAsync, useTx } from "./ui";
-import { least } from "./AmountHelp";
-import { Choice, Outcome } from "./Choices";
+import { Button, Card, Input, TxStatus, useAsync, useTx } from "./ui";
+import { AmountHelp, least } from "./AmountHelp";
+import { Chip, Outcome, Question } from "./Choices";
+import { DatePicker } from "./DatePicker";
 import { SplitTable } from "./SplitTable";
 import { useAct } from "@/lib/act";
 import { D } from "@/lib/config";
 import { DEFAULT_WITHDRAW_LIMITS, evmSpendLimit } from "@/lib/evmAccount";
-import { S7, f7, fpx, rel, usd2 } from "@/lib/format";
-import { isSimple, type Deal } from "@/lib/gains";
+import { f7, fpx, safeP7, usd2 } from "@/lib/format";
+import { HALF_BPS, fairKeep, splitAt, worth, type Deal } from "@/lib/gains";
 import { usePrepareGain } from "@/lib/prepare";
 import type { Product } from "@/lib/products";
-import { askDemoShare } from "@/lib/quotes";
-import { addr, u64 } from "@/lib/stellar";
+import { MAX_COLLATERAL, askDemoBot, useGuaranteeDate } from "@/lib/quotes";
+import { addr, i128, struct, sym, u32, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 
 export const until = (t: bigint, short: boolean) =>
   new Date(Number(t) * 1000).toLocaleString("en-US", short ? { hour: "2-digit", minute: "2-digit", hour12: false } : { month: "short", day: "numeric", year: "numeric" });
 
-/** The owner's side: pick somebody who protects you, see the most to lose, lock the asset. */
-export function ProtectMine({ product: P, deals, error, spot, owned, refresh, onDone }: {
-  product: Product; deals: Deal[] | null; error: string | null; spot: bigint | null; owned: bigint | null; refresh: () => Promise<unknown>; onDone: () => void;
+/** "12.5" percent as 1250 basis points; null while it makes no sense. */
+const bps = (s: string) => (/^\d{1,2}([.,]\d)?$/.test(s.trim()) ? Math.round(Number(s.trim().replace(",", ".")) * 10) * 10 : null);
+/** A first answer for each product: worth roughly $200, and a loss that fits how much its price moves. */
+const START: Record<string, [qty: string, loss: string]> = { TGOLD: ["0.05", "5"], TGOLDSIM: ["0.05", "2"], TSILVER: ["3", "10"], TEUR: ["180", "2"], TBOND: ["180", "2"] };
+const WEEK = 7 * 86400;
+
+/** The owner's side: how much, the most to lose, until when. Publishes a listing that somebody with dollars can take. */
+export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
+  product: Product; deals: Deal[] | null; spot: bigint | null; owned: bigint | null; onDone: () => Promise<unknown>;
 }) {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
   const prepare = usePrepareGain(P);
-  const [sel, setSel] = useState<bigint | null>(null);
-  const [all, setAll] = useState(false);
-  const [done, setDone] = useState(false);
-  const [asking, setAsking] = useState<string | null>(null); // "…" while the demo bot opens an offer, or why it did not
+  const date = useGuaranteeDate();
+  const [mins, setMins] = useState(8);
+  const [amount, setAmount] = useState(START[P.id]?.[0] ?? "1");
+  const [loss, setLoss] = useState(START[P.id]?.[1] ?? "10");
+  const [asking, setAsking] = useState<bigint | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const short = !!P.fixture;
-
-  const now = Date.now() / 1000;
-  const items = (deals ?? [])
-    .filter((d) => d.status[0] === "Open" && d.terms.instrument === P.id && Number(d.terms.valid_until) > now && isSimple(d.terms))
-    .sort((a, b) => Number(a.seller === D.demo_writer) - Number(b.seller === D.demo_writer) || Number(b.id - a.id));
-  const d = items.find((x) => x.id === sel) ?? items[0] ?? null;
-  const t = d?.terms;
-  const shown = all ? items : items.slice(0, Math.max(4, d ? items.indexOf(d) + 1 : 0));
-  // measured from the price now: it may have moved since the offer was made
-  const from = (x: Deal) => spot ?? (x.terms.floor + x.terms.gain_from) / 2n;
-  const part = (x: Deal) => {
-    const f = from(x);
-    const usd = (v: bigint) => (v > 0n ? (x.terms.qty * v) / S7 : 0n);
-    return { lose: usd(f - x.terms.floor), keep: usd(x.terms.gain_from - f), worth: usd(f) };
-  };
 
   const cap = useAsync(async () => (w.actAs !== "wallet" && w.actor ? { lim: await evmSpendLimit(w.actor, P.token) } : null), [w.actAs, w.actor, P.token, owned], 30_000);
   const base = DEFAULT_WITHDRAW_LIMITS[P.id];
   const lim = !cap.data ? null : cap.data.lim ? least(cap.data.lim.perTx, cap.data.lim.perDay - cap.data.lim.spentToday) : base ? least(base.perTx, base.perDay) : null;
-  const missing = !!t && owned !== null && owned < t.qty;
-  const problem = !d || !t || !w.actor ? null
-    : d.seller === w.actor ? "This is your own offer. Another account can take it here."
-      : missing ? `You need ${f7(t.qty, P.qtyDp)} ${P.unit} of ${P.noun} for this offer. You have ${f7(owned, P.qtyDp)}.`
-        : lim !== null && lim < t.qty ? `Your account can move at most ${f7(lim, P.qtyDp)} ${P.unit} of ${P.noun} now.` : null;
+  const room = owned === null ? null : lim === null ? owned : least(owned, lim);
 
-  async function ask() {
-    setAsking("…");
-    try {
-      setSel(await askDemoShare(P.id));
-      await refresh();
-      setDone(false);
-      setAsking(null);
-    } catch (e) {
-      setAsking((e as Error).message);
-    }
-  }
-  async function take() {
-    if (!d || !w.actor || problem) return;
+  const qty = safeP7(amount), lossBps = bps(loss);
+  const ok = lossBps !== null && lossBps >= 100 && lossBps <= 5_000;
+  const secs = short ? mins * 60 : date.expiry ? date.expiry - Date.now() / 1000 : null;
+  const fair = ok && secs ? fairKeep(P, lossBps, secs) : null;
+  const terms = ok && qty && secs ? { qty, loss_bps: lossBps, keep_bps: fair ?? 0, share_bps: HALF_BPS } : null;
+  const t = terms && spot ? splitAt(terms, spot) : null;
+  const keep = t ? worth(t.qty, t.gain_from - t.from) : 0n;
+  const missing = !!qty && owned !== null && owned < qty;
+  const problem = !w.actor ? null
+    : missing ? `You have ${f7(owned, P.qtyDp)} ${P.unit} of ${P.noun}.`
+      : qty && lim !== null && lim < qty ? `Your account can move at most ${f7(lim, P.qtyDp)} ${P.unit} of ${P.noun} now.`
+        : t && t.locked > MAX_COLLATERAL ? `One listing can be worth about $${f7(MAX_COLLATERAL)} at most.` : null;
+
+  async function publish() {
+    if (!terms || problem || !w.actor) return;
     const who = w.actor;
+    setNote(null);
     const r = await tx.run(async (st) => {
       await prepare(who, true, st);
-      return act(D.gain_share, "accept", [addr(who), u64(d.id)], st);
+      const now = Math.floor(Date.now() / 1000);
+      // the simulated price has a record every 30 seconds
+      const expiry = short ? Math.ceil((now + mins * 60) / 30) * 30 : date.expiry!;
+      // the split is balanced for this length, so a listing does not wait until most of it is over
+      const valid = short ? expiry - 60 : now + Math.min(WEEK, Math.floor((expiry - now) / 2));
+      return act(D.gain_share, "create", [addr(who), struct({
+        instrument: sym(P.id), qty: i128(terms.qty), loss_bps: u32(terms.loss_bps), keep_bps: u32(terms.keep_bps), share_bps: u32(terms.share_bps), expiry: u64(expiry), valid_until: u64(valid),
+      })], st);
     });
-    if (r) {
-      setDone(true);
-      setSel(null);
-      onDone();
-    }
+    if (r) await onDone();
   }
-  const mine = d && part(d);
+  const takeBack = (id: bigint) => tx.run((st) => act(D.gain_share, "cancel", [addr(w.actor!), u64(id)], st)).then(onDone);
+  async function askBot(id: bigint) {
+    setAsking(id);
+    setNote(null);
+    try {
+      await askDemoBot({ protect: String(id) });
+      setNote({ ok: true, text: `Our demo bot protects your ${P.noun} now.` });
+      await onDone();
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+    }
+    setAsking(null);
+  }
+
+  const now = Date.now() / 1000;
+  const mine = (deals ?? []).filter((d) => d.owner === w.actor && d.status[0] === "Open" && d.terms.instrument === P.id).reverse();
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-      <Card title="Who protects you?">
-        {items.length === 0 && !deals && <Empty>{error ? "The offers could not be loaded." : "Loading offers…"}</Empty>}
-        {items.length > 0 && (
-          <div role="radiogroup" aria-label="Offers" className="space-y-2">
-            {shown.map((x) => (
-              <Choice
-                key={String(x.id)}
-                selected={d?.id === x.id}
-                onSelect={() => { setSel(x.id); setDone(false); }}
-                title={`${f7(x.terms.qty, P.qtyDp)} ${P.unit}, worth $${usd2(part(x).worth)}`}
-                sub={<>Until {until(x.terms.expiry, short)} ({rel(x.terms.expiry)}) · {x.seller === w.actor ? "your offer" : x.seller === D.demo_writer ? "demo bot" : <>by <Addr a={x.seller} n={4} /></>}</>}
-                side={<><strong className="block">${usd2(part(x).lose)}</strong>most to lose</>}
-              />
-            ))}
-            {shown.length < items.length && <Button kind="ghost" onClick={() => setAll(true)}>Show all {items.length}</Button>}
-          </div>
-        )}
-        {deals && !items.some((x) => x.seller !== w.actor) && (
-          <div className={items.length ? "mt-4" : ""}>
-            <p className="mb-3 text-sm text-fg">Nobody else offers this right now. Try it with our demo bot: it protects about $200 of {P.noun} for {short ? "7 minutes" : "a week"}.</p>
-            <Button onClick={ask} disabled={asking === "…"}>{asking === "…" ? "Opening an offer…" : "Get an offer from the demo bot"}</Button>
-            {short && <p className="mt-2 text-sm text-mute">The price is simulated. Start at 20:00, 20:10, 20:20… to see a fall, at 20:05, 20:15… to see a gain.</p>}
-            {asking && asking !== "…" && <p className="mt-2 text-sm text-bad">{asking}</p>}
-          </div>
-        )}
-      </Card>
-
-      {d && t && mine && (
-        <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
-          <h2 className="text-lg font-semibold">Your {f7(t.qty, P.qtyDp)} {P.unit} of {P.noun}</h2>
-          <ul className="mt-2 divide-y divide-paper/15">
-            <Outcome when="You can lose at most" what={`$${usd2(mine.lose)}`} note={`below $${fpx(t.floor)} the seller pays the rest`} bad />
-            <Outcome when="The first gain is yours" what={`$${usd2(mine.keep)}`} note={`up to $${fpx(t.gain_from)}`} />
-            <Outcome when="Any gain above that" what="Half and half" note="shared with the seller" />
+    <div className="space-y-4">
+      {(mine.length > 0 || note) && (
+        <Card title="Your listings">
+          <ul className="-my-3 divide-y divide-line">
+            {mine.map((d) => {
+              const late = Number(d.terms.valid_until) <= now;
+              return (
+                <li key={String(d.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span>
+                    <span className="block text-fg">{f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}, lose at most {d.terms.loss_bps / 100}%, until {until(d.terms.expiry, short)}</span>
+                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. You are not protected yet."}</span>
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    {!late && <Button onClick={() => askBot(d.id)} disabled={asking !== null || tx.busy}>{asking === d.id ? "Asking…" : "Let our demo bot protect it"}</Button>}
+                    <Button kind="ghost" onClick={() => takeBack(d.id)} disabled={asking !== null || tx.busy}>Take it back</Button>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
-          <SplitTable t={t} from={from(d)} name={P.name} you="owner" />
+          {note && <p className={`${mine.length ? "mt-4" : ""} text-base ${note.ok ? "text-fg" : "text-bad"}`}>{note.text}{note.ok && <> The result arrives by itself a few minutes after the date, in <Link href="/portfolio" className="font-medium text-accent hover:underline">My gold</Link>.</>}</p>}
+        </Card>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <Card title="New listing">
+          <div className="space-y-6">
+            <div>
+              <Question label={`1. How much ${P.noun} do you protect?`} note={P.unit}>
+                <Input inputMode="decimal" aria-label={`Amount of ${P.noun}`} value={amount} onChange={(e) => setAmount(e.target.value)} className="!text-lg font-semibold" />
+              </Question>
+              <AmountHelp room={room} dp={P.qtyDp} value={amount} onPick={setAmount}>
+                {t ? <>Worth <strong>${usd2(worth(t.qty, t.from))}</strong> now. </> : null}You have {f7(owned, P.qtyDp)} {P.unit}.
+              </AmountHelp>
+            </div>
+            <Question label="2. What is the most you can lose?" note="somebody else carries the rest">
+              <div className="flex flex-wrap items-center gap-2">
+                {["2", "5", "10", "20"].map((c) => <Chip key={c} onClick={() => setLoss(c)} active={loss === c}>{c}%</Chip>)}
+                <span className="flex w-28 items-center gap-1.5"><Input inputMode="decimal" aria-label="Your own percentage" placeholder="other" value={loss} onChange={(e) => setLoss(e.target.value)} />%</span>
+              </div>
+              {!ok && <p className="mt-2 text-sm text-bad">Choose from 1% to 50%.</p>}
+            </Question>
+            {short ? (
+              <Question label="3. Until when?">
+                <div className="flex flex-wrap gap-2">{[6, 8, 15].map((x) => <Chip key={x} onClick={() => setMins(x)} active={mins === x}>{x} minutes</Chip>)}</div>
+              </Question>
+            ) : <DatePicker d={date} any shown={null} label="3. Until when?" note="only the price on this day counts" shortest />}
+          </div>
+        </Card>
+
+        <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
+          <h2 className="text-lg font-semibold">What can happen</h2>
+          <ul className="mt-2 divide-y divide-paper/15">
+            <Outcome when="You can lose at most" what={t ? `$${usd2(worth(t.qty, t.from - t.floor))}` : ok ? `${lossBps / 100}%` : "—"} note="the other person pays the rest of a fall" bad />
+            {fair !== null && fair > 0 && <Outcome when="The first gain is yours" what={t ? `$${usd2(keep)}` : `${fair / 100}%`} note={t ? `up to $${fpx(t.gain_from)}` : "of the price when it starts"} />}
+            <Outcome when={fair ? "Any gain above that" : "Any gain"} what="Half and half" note="shared with the person who protects you" />
+          </ul>
+          {t && <SplitTable t={t} name={P.name} you="owner" />}
           <div className="mt-5">
-            <Button onClick={w.canAct ? take : w.connect} disabled={w.canAct ? !w.actor || !!problem || tx.busy : w.connecting}>
-              {w.canAct ? `Lock ${f7(t.qty, P.qtyDp)} ${P.unit}` : "Connect wallet"}
+            <Button onClick={w.canAct ? publish : w.connect} disabled={w.canAct ? !w.actor || !terms || !!problem || tx.busy : w.connecting}>
+              {w.canAct ? `Lock ${qty ? f7(qty, P.qtyDp) : "—"} ${P.unit} and publish` : "Connect wallet"}
             </Button>
           </div>
-          {problem && <p className="mt-3 text-sm">{problem}{missing && d.seller !== w.actor && <> <Link href="/protected" className="font-semibold underline">Buy {P.noun}</Link></>}</p>}
+          {problem && <p className="mt-3 text-sm">{problem}{missing && <> <Link href="/protected" className="font-semibold underline">Buy {P.noun}</Link></>}</p>}
           <p className="mt-4 text-sm text-slab-mute">
-            You pay nothing now. Your {P.noun} stays locked until {until(t.expiry, short)}, and only the price {short ? "at that moment" : "on that day"} counts.
+            {short ? "The price is simulated, so both amounts are equal here. "
+              : terms && fair === null ? "This is not balanced: for so small a loss over so long a time, even half of every gain does not pay for the risk. Choose a larger loss or an earlier date, or nobody may take it. "
+                : "The first gain is set so that both sides get about as much as they give for this length of time. It is an estimate. "}
+            It starts at the price when somebody accepts. Until then you can take your {P.noun} back. Nobody pays a fee.
           </p>
         </section>
-      )}
-      <div className="space-y-3 lg:col-span-2">
-        {done && <p className="text-base text-fg">Done. The result arrives by itself a few minutes after the date, in <Link href="/portfolio" className="font-medium text-accent hover:underline">My gold</Link>.</p>}
-        <TxStatus s={tx} />
-        {d && (
-          <Advanced title="More about this offer">
-            <p className="text-sm text-mute">
-              Offer #{String(d.id)} by <Addr a={d.seller} />, who has locked ${f7(d.locked)}. Settlement price: {d.oracle.feeds.map((f) => f.label).join(", ")}. If there is no valid price, both sides get back what they locked. The seller&apos;s half is paid in {P.id}. The contract holds both sides; SIDERIQ takes no fee.
-            </p>
-          </Advanced>
-        )}
       </div>
+      <TxStatus s={tx} />
     </div>
   );
 }

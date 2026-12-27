@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the shared-gain contract (a floor paid for with a part of the rise) to Stellar testnet, once.
+# Deploy the shared-gain contract (an owner is protected against a fall and gives a part of the rise) to Stellar testnet, once.
 # It has no admin and no fee, and changes no existing contract. Safe to re-run.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

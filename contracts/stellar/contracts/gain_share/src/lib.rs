@@ -1,25 +1,28 @@
 //! Shared gain: protection against a fall, paid for with a part of the rise.
 //!
-//! * `create`  the seller locks dollars, the most they can lose, and publishes the terms.
-//! * `accept`  the owner locks the asset itself. No fee is paid by either side.
-//! * `cancel`  the seller takes an offer back that nobody accepted.
+//! * `create`  the owner locks an asset and publishes how much of a fall they carry (`loss_bps`), how much of a
+//!             rise they keep alone (`keep_bps`) and which part of the rest they give (`share_bps`).
+//! * `accept`  somebody else takes the risk. The guarded reference price of that moment becomes the start price,
+//!             and they lock enough dollars to pay for any fall below the floor, down to zero. No fee on either side.
+//! * `cancel`  the owner takes back a listing nobody accepted.
 //! * `settle`  anyone, after the date. Below the floor the owner receives the difference in dollars. Above
-//!             `gain_from` the seller receives `share_bps` of the rise, never more than `max_gain`, in the asset
-//!             at the settlement price. Everything else goes back to where it came from. If no valid price
-//!             exists by `expiry + void_after`, both sides get exactly what they locked.
+//!             `gain_from` the seller receives `share_bps` of the rise, in the asset at the settlement price.
+//!             Everything else goes back to where it came from. If no valid price exists by
+//!             `expiry + void_after`, both sides get exactly what they locked.
 //! * `claim`   credited amounts are paid out; a failed transfer can be tried again and never pays twice.
 //!
 //! Safety properties
 //! * No admin, no fee, not upgradeable: nobody can move or freeze locked funds or change terms.
+//! * A listing is in percent, so it cannot go stale: nobody gains by waiting for the price to move first.
 //! * Both sides are fully collateralised. The seller owes at most `locked`; the owner owes at most
 //!   share * (S - gain_from) / S of the asset, which is always less than the locked quantity.
-//! * A fall and a rise exclude each other (`gain_from >= floor`).
-//! * Only real-world assets, with the oracle rules snapshotted into the deal.
+//! * A fall and a rise exclude each other (`gain_from >= start >= floor`).
+//! * Only real-world assets, with the oracle rules snapshotted into the listing.
 //! * Rounding is against the side that receives; solvency is asserted per token after every transfer.
 #![no_std]
 
-use sideriq_math::{mul_div_floor, required_collateral, settle_split, Payoff};
-use sideriq_types::oracle::observe_at;
+use sideriq_math::{mul_div_ceil, mul_div_floor, required_collateral, settle_split, Payoff};
+use sideriq_types::oracle::{observe_at, observe_spot};
 use sideriq_types::{AssetClass, OraclePolicy, RegistryClient, PRICE_DECIMALS};
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Env, Symbol, Vec,
@@ -49,7 +52,7 @@ pub enum Error {
     ExpiryTooFar = 5,
     CollateralCap = 6,
     MathError = 7,
-    NotSeller = 8,
+    NotOwner = 8,
     NotOpen = 9,
     OfferExpired = 10,
     SelfDeal = 11,
@@ -59,23 +62,24 @@ pub enum Error {
     NothingToClaim = 15,
     Insolvent = 16,
     TransferMismatch = 17,
+    /// The seller would have to lock more than they agreed to.
+    LockAboveMax = 18,
+    /// The oracle guard has no valid price now, so a deal cannot start.
+    NoPrice = 19,
 }
 
-/// What the seller offers. Prices are dollars per whole unit, 7 decimals.
+/// What the owner asks for, relative to the price at which somebody accepts.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Terms {
     pub instrument: Symbol,
     pub qty: i128,
-    /// The seller pays for a fall below this price...
-    pub floor: i128,
-    /// ...down to this one; 0 covers the whole fall.
-    pub low: i128,
-    /// The seller shares in a rise above this price.
-    pub gain_from: i128,
+    /// The first part of a fall, which the owner carries alone.
+    pub loss_bps: u32,
+    /// The first part of a rise, which the owner keeps alone.
+    pub keep_bps: u32,
+    /// The seller's part of a rise beyond that.
     pub share_bps: u32,
-    /// The most the seller can earn, in dollars at the settlement price. The seller chooses it.
-    pub max_gain: i128,
     pub expiry: u64,
     pub valid_until: u64,
 }
@@ -95,16 +99,20 @@ pub enum Status {
 pub struct Deal {
     pub id: u64,
     pub terms: Terms,
-    pub seller: Address,
-    pub owner: Option<Address>,
+    pub owner: Address,
+    pub seller: Option<Address>,
     pub token: Address,
-    /// Dollars locked by the seller: the most they can lose.
-    pub locked: i128,
     pub unit_scale: i128,
     pub oracle: OraclePolicy,
     pub void_after: u64,
     pub status: Status,
     pub created_at: u64,
+    /// Set when somebody accepts: the reference price then, and what follows from it.
+    pub start_price: i128,
+    pub floor: i128,
+    pub gain_from: i128,
+    /// Dollars locked by the seller: the most they can lose.
+    pub locked: i128,
     pub settle_price: i128,
     /// Dollars the owner received for a fall.
     pub to_owner: i128,
@@ -118,9 +126,8 @@ pub struct Created {
     #[topic]
     pub deal_id: u64,
     #[topic]
-    pub seller: Address,
+    pub owner: Address,
     pub terms: Terms,
-    pub locked: i128,
 }
 
 #[contractevent]
@@ -129,7 +136,9 @@ pub struct Accepted {
     #[topic]
     pub deal_id: u64,
     #[topic]
-    pub owner: Address,
+    pub seller: Address,
+    pub start_price: i128,
+    pub locked: i128,
 }
 
 #[contractevent]
@@ -166,6 +175,10 @@ const THRESHOLD: u32 = 100_000;
 const MIN_TENOR_SECS: u64 = 300;
 /// The owner always keeps at least half of a rise.
 pub const MAX_SHARE_BPS: u32 = 5_000;
+/// A fall of more than half cannot be left to the owner, nor can a rise of more than all be kept back.
+pub const MAX_LOSS_BPS: u32 = 5_000;
+pub const MAX_KEEP_BPS: u32 = 10_000;
+const BPS: i128 = 10_000;
 
 #[contract]
 pub struct GainShare;
@@ -230,14 +243,6 @@ fn credit(env: &Env, who: &Address, t: &Address, amount: i128) {
     }
 }
 
-fn payoff(t: &Terms) -> Payoff {
-    if t.low == 0 {
-        Payoff::Put { strike: t.floor }
-    } else {
-        Payoff::PutSpread { strike_high: t.floor, strike_low: t.low }
-    }
-}
-
 fn math<T>(r: Result<T, sideriq_math::MathError>) -> Result<T, Error> {
     r.map_err(|_| Error::MathError)
 }
@@ -247,15 +252,14 @@ fn settle_from(d: &Deal) -> u64 {
     d.terms.expiry + 2 * slowest
 }
 
-/// Asset units the seller earns at `price`: a share of the rise, capped, rounded down.
+/// Asset units the seller earns at `price`: a share of the rise, rounded down.
 fn gain_units(d: &Deal, price: i128) -> Result<i128, Error> {
-    let t = &d.terms;
-    if price <= t.gain_from {
+    if price <= d.gain_from {
         return Ok(0);
     }
-    let rise = math(mul_div_floor(t.qty, price - t.gain_from, d.unit_scale))?;
-    let share = math(mul_div_floor(rise, t.share_bps as i128, 10_000))?.min(t.max_gain);
-    Ok(math(mul_div_floor(share, d.unit_scale, price))?.min(t.qty))
+    let rise = math(mul_div_floor(d.terms.qty, price - d.gain_from, d.unit_scale))?;
+    let share = math(mul_div_floor(rise, d.terms.share_bps as i128, BPS))?;
+    Ok(math(mul_div_floor(share, d.unit_scale, price))?.min(d.terms.qty))
 }
 
 #[contractimpl]
@@ -311,10 +315,10 @@ impl GainShare {
         Ok(settle_from(&load(&env, deal_id)?))
     }
 
-    // ----- seller ------------------------------------------------------------
+    // ----- owner of the asset --------------------------------------------------
 
-    pub fn create(env: Env, seller: Address, terms: Terms) -> Result<u64, Error> {
-        seller.require_auth();
+    pub fn create(env: Env, owner: Address, terms: Terms) -> Result<u64, Error> {
+        owner.require_auth();
         let inst = RegistryClient::new(&env, &inst_get(&env, &Key::Registry)).instrument(&terms.instrument);
         if inst.class != AssetClass::Rwa {
             return Err(Error::NotRwa);
@@ -325,12 +329,11 @@ impl GainShare {
         let now = env.ledger().timestamp();
         let t = &terms;
         if t.qty <= 0
-            || t.low < 0
-            || payoff(t).validate().is_err()
-            || t.gain_from < t.floor
+            || t.loss_bps == 0
+            || t.loss_bps > MAX_LOSS_BPS
+            || t.keep_bps > MAX_KEEP_BPS
             || t.share_bps == 0
             || t.share_bps > MAX_SHARE_BPS
-            || t.max_gain <= 0
             || t.valid_until <= now
             || t.valid_until > t.expiry
             || t.expiry < now + MIN_TENOR_SECS
@@ -340,12 +343,7 @@ impl GainShare {
         if t.expiry - now > inst.max_expiry_secs {
             return Err(Error::ExpiryTooFar);
         }
-        let unit_scale = inst.unit_scale();
-        let locked = math(required_collateral(&payoff(t), t.qty, unit_scale))?;
-        if locked > inst.max_option_collateral {
-            return Err(Error::CollateralCap);
-        }
-        pull(&env, &inst_get(&env, &Key::Settlement), &seller, locked)?;
+        pull(&env, &inst.token, &owner, t.qty)?;
         let id: u64 = inst_get(&env, &Key::Next);
         env.storage().instance().set(&Key::Next, &(id + 1));
         env.storage().instance().extend_ttl(THRESHOLD, BUMP);
@@ -354,46 +352,50 @@ impl GainShare {
             &Deal {
                 id,
                 terms: terms.clone(),
-                seller: seller.clone(),
-                owner: None,
+                owner: owner.clone(),
+                seller: None,
                 token: inst.token.clone(),
-                locked,
-                unit_scale,
+                unit_scale: inst.unit_scale(),
                 oracle: inst.oracle.clone(),
                 void_after: inst_get(&env, &Key::VoidAfter),
                 status: Status::Open,
                 created_at: now,
+                start_price: 0,
+                floor: 0,
+                gain_from: 0,
+                locked: 0,
                 settle_price: 0,
                 to_owner: 0,
                 to_seller: 0,
             },
         );
-        Created { deal_id: id, seller, terms, locked }.publish(&env);
+        Created { deal_id: id, owner, terms }.publish(&env);
         Ok(id)
     }
 
-    /// The seller takes back an offer nobody accepted.
-    pub fn cancel(env: Env, seller: Address, deal_id: u64) -> Result<i128, Error> {
-        seller.require_auth();
+    /// The owner takes back a listing nobody accepted.
+    pub fn cancel(env: Env, owner: Address, deal_id: u64) -> Result<i128, Error> {
+        owner.require_auth();
         let mut d = load(&env, deal_id)?;
-        if d.seller != seller {
-            return Err(Error::NotSeller);
+        if d.owner != owner {
+            return Err(Error::NotOwner);
         }
         if d.status != Status::Open {
             return Err(Error::NotOpen);
         }
         d.status = Status::Cancelled;
         save(&env, &d);
-        push(&env, &inst_get(&env, &Key::Settlement), &seller, d.locked)?;
+        push(&env, &d.token, &owner, d.terms.qty)?;
         Cancelled { deal_id }.publish(&env);
-        Ok(d.locked)
+        Ok(d.terms.qty)
     }
 
-    // ----- owner of the asset --------------------------------------------------
+    // ----- seller: takes the risk ----------------------------------------------
 
-    /// Accepts the whole offer at its published terms and locks the asset.
-    pub fn accept(env: Env, owner: Address, deal_id: u64) -> Result<Deal, Error> {
-        owner.require_auth();
+    /// Protects the owner from the reference price of this moment on, and locks the dollars that takes.
+    /// `max_lock` is transferred, and the part that is not needed goes back in the same transaction.
+    pub fn accept(env: Env, seller: Address, deal_id: u64, max_lock: i128) -> Result<Deal, Error> {
+        seller.require_auth();
         let mut d = load(&env, deal_id)?;
         if d.status != Status::Open {
             return Err(Error::NotOpen);
@@ -401,17 +403,37 @@ impl GainShare {
         if env.ledger().timestamp() >= d.terms.valid_until {
             return Err(Error::OfferExpired);
         }
-        if d.seller == owner {
+        if d.owner == seller {
             return Err(Error::SelfDeal);
         }
-        if !RegistryClient::new(&env, &inst_get(&env, &Key::Registry)).instrument(&d.terms.instrument).options_enabled {
+        let inst = RegistryClient::new(&env, &inst_get(&env, &Key::Registry)).instrument(&d.terms.instrument);
+        if !inst.options_enabled {
             return Err(Error::OptionsDisabled);
         }
+        let start = observe_spot(&env, &d.oracle, PRICE_DECIMALS).map_err(|_| Error::NoPrice)?.price;
+        d.start_price = start;
+        d.floor = math(mul_div_floor(start, BPS - d.terms.loss_bps as i128, BPS))?;
+        d.gain_from = math(mul_div_ceil(start, BPS + d.terms.keep_bps as i128, BPS))?;
+        if d.floor <= 0 {
+            return Err(Error::NoPrice);
+        }
+        d.locked = math(required_collateral(&Payoff::Put { strike: d.floor }, d.terms.qty, d.unit_scale))?;
+        if d.locked > inst.max_option_collateral {
+            return Err(Error::CollateralCap);
+        }
+        if d.locked > max_lock {
+            return Err(Error::LockAboveMax);
+        }
         d.status = Status::Active;
-        d.owner = Some(owner.clone());
+        d.seller = Some(seller.clone());
         save(&env, &d);
-        pull(&env, &d.token, &owner, d.terms.qty)?;
-        Accepted { deal_id, owner }.publish(&env);
+        // the transfer is the signed amount, not one that depends on the price: a smart account signs it beforehand
+        let usd: Address = inst_get(&env, &Key::Settlement);
+        pull(&env, &usd, &seller, max_lock)?;
+        if max_lock > d.locked {
+            push(&env, &usd, &seller, max_lock - d.locked)?;
+        }
+        Accepted { deal_id, seller, start_price: start, locked: d.locked }.publish(&env);
         Ok(d)
     }
 
@@ -420,8 +442,8 @@ impl GainShare {
     /// Permissionless. The price is the oracle's record at the date; the caller cannot choose it.
     pub fn settle(env: Env, deal_id: u64) -> Result<Deal, Error> {
         let mut d = load(&env, deal_id)?;
-        let owner = match (d.status, &d.owner) {
-            (Status::Active, Some(o)) => o.clone(),
+        let seller = match (d.status, &d.seller) {
+            (Status::Active, Some(s)) => s.clone(),
             (Status::Open, _) => return Err(Error::NotOpen),
             _ => return Err(Error::AlreadyFinal),
         };
@@ -431,7 +453,7 @@ impl GainShare {
         }
         match observe_at(&env, &d.oracle, PRICE_DECIMALS, d.terms.expiry) {
             Ok(obs) => {
-                let (fall, _) = math(settle_split(&payoff(&d.terms), d.terms.qty, obs.price, d.unit_scale, d.locked))?;
+                let (fall, _) = math(settle_split(&Payoff::Put { strike: d.floor }, d.terms.qty, obs.price, d.unit_scale, d.locked))?;
                 d.settle_price = obs.price;
                 d.to_owner = fall;
                 d.to_seller = gain_units(&d, obs.price)?;
@@ -442,10 +464,10 @@ impl GainShare {
         }
         save(&env, &d);
         let usd: Address = inst_get(&env, &Key::Settlement);
-        credit(&env, &owner, &usd, d.to_owner);
-        credit(&env, &d.seller, &usd, d.locked - d.to_owner);
-        credit(&env, &d.seller, &d.token, d.to_seller);
-        credit(&env, &owner, &d.token, d.terms.qty - d.to_seller);
+        credit(&env, &d.owner, &usd, d.to_owner);
+        credit(&env, &seller, &usd, d.locked - d.to_owner);
+        credit(&env, &seller, &d.token, d.to_seller);
+        credit(&env, &d.owner, &d.token, d.terms.qty - d.to_seller);
         assert_solvent(&env, &usd)?;
         assert_solvent(&env, &d.token)?;
         Settled {

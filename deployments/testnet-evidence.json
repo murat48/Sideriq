@@ -812,5 +812,54 @@
       "dfeeee8cdcaeccf4d3602e40c7f43a49517da2973b841055dc44f24293064a82",
       "8a88b36149e96e634b5ab17fcaa9df0e25fa06abc0e55ddb1842d231828f89ec"
     ]
+  },
+  {
+    "at": "2026-12-27T10:27:07.154Z",
+    "kind": "shared_gain_listings_demo_gold",
+    "contract": "CDY5IHRRCFMF5LHN6B4W3PZIIL3S3Z5G2Y7XKBFZPXTJFSFAVWM4KKWD",
+    "note": "FIXTURE price (simulated), not a market move. Second version of gain_share: the owner posts a listing in percent, whoever accepts locks dollars at the guarded price of that moment. Price floors page, ML-DSA test accounts and our demo bot; all accounts are ours. Terms: loss 2%, kept gain 2%, share 50% (on real assets the kept gain is computed; not run there yet). Start times were chosen to show each ending. Settled and paid by the order bot; the contract owed and held 0 afterwards.",
+    "deals": [
+      {
+        "id": 1,
+        "ending": "in between, two accounts without a bot between them",
+        "qty": "0.05",
+        "start": 3367.0031,
+        "settle": 3326.0957,
+        "locked": 164.9831522,
+        "to_owner": 0,
+        "to_seller": 0,
+        "create_tx": "1414e5905def611f58e6b9c98938defb05d27c892c451ab2bc065a570c6eb009",
+        "accept_tx": "eed66cddde6c0c3398bca7fa1035cbc9fa3f409f19207585a53540cd96985e95",
+        "settle_tx": "b3dd74b7cfeee3404f5330087797750b2d1d416615bc6883a562578632f365e6"
+      },
+      {
+        "id": 2,
+        "ending": "fall, demo bot protects",
+        "qty": "0.05",
+        "start": 3769.2822,
+        "settle": 3326.0957,
+        "locked": 184.6948255,
+        "to_owner": 18.3900393,
+        "to_seller": 0,
+        "create_tx": "cceea7b7eea74360dacce0c4cb6c58be23f56d72f26b68141ae7e2f933711036",
+        "accept_tx": "e7db6e395203bba41fdafb0e626e34040e8b6122d37b4fe6500e2135b549b6e2",
+        "settle_tx": "a9a0a2e52f5ef253680694def384440ec06fb2eb3cdd32d6fd719a32e8b3d48d",
+        "claim_tx": "e71b40397218c4649b09fb4a8e4924a8f21d24ca9fe729527efe33c119c0170b"
+      },
+      {
+        "id": 3,
+        "ending": "rise, demo bot lists",
+        "qty": "0.06",
+        "start": 3367.0031,
+        "settle": 3769.2822,
+        "locked": 197.9797827,
+        "to_owner": 0,
+        "to_seller_tgoldsim": 0.0026658,
+        "create_tx": "2b8474851e0f2afd83503c04811eb3d1e5299193db6378b83979b96f3ed07b84",
+        "accept_tx": "b8b0e108ded3377ad93a8df7db87ed13b4f035bf1ec05cedc7f6292f19a1c040",
+        "settle_tx": "510e3c7eb5d4a3d122476aaa97473c969dddcb52f574002e993344f4668d6f40",
+        "claim_tx": "5109a3634e2fa07f1788d0ebaf2a98983c9113c797532c36d7fc01bde27106ac"
+      }
+    ]
   }
 ]

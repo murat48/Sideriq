@@ -1,21 +1,21 @@
 "use client";
 import { S7, fpx, usd2 } from "@/lib/format";
-import { resultAt, type GainTerms } from "@/lib/gains";
+import { resultAt, worth, type Split } from "@/lib/gains";
 
 const signed = (v: bigint) => (v > -S7 / 200n && v < S7 / 200n ? "$0" : v < 0n ? `−$${usd2(-v)}` : `+$${usd2(v)}`);
 
-/** Four possible endings side by side: what the owner's asset gains or loses from `from`, after what the two pay each other. */
-export function SplitTable({ t, from, name, you }: { t: Pick<GainTerms, "qty" | "floor" | "low" | "gain_from" | "share_bps" | "max_gain">; from: bigint; name: string; you: "owner" | "seller" }) {
-  // twice and half of the owner's part, so that every row shows something else
-  const part = t.gain_from - t.floor;
-  const rows = [t.floor - part, t.floor + part / 4n, t.gain_from - part / 4n, t.gain_from + part].filter((p) => p > 0n);
+/** Four possible endings side by side: what the owner's asset gains or loses, after what the two pay each other. */
+export function SplitTable({ t, name, you }: { t: Split; name: string; you: "owner" | "seller" }) {
+  // steps of twice the owner's loss, the same up and down, so that neither side's large move looks bigger
+  const part = t.from - t.floor;
+  const rows = [t.from - 3n * part, t.from - part / 2n, t.from + (t.gain_from - t.from) / 2n, t.from + 3n * part].filter((p, i, a) => p > 0n && a.indexOf(p) === i);
   return (
     <table className="mt-3 w-full tabular-nums [&_td]:border-paper/15 [&_td]:py-2.5 [&_th]:border-paper/15 [&_th]:!text-slab-mute">
-      <thead><tr><th className="text-left">{name} ends at</th><th className="num">{you === "owner" ? "You" : "Owner"}</th><th className="num">{you === "seller" ? "You" : "Seller"}</th></tr></thead>
+      <thead><tr><th className="text-left">{name} ends at</th><th className="num">{you === "owner" ? "You" : "Owner"}</th><th className="num">{you === "seller" ? "You" : "Protector"}</th></tr></thead>
       <tbody>
         {rows.map((p) => {
           const r = resultAt(t, p);
-          const owner = (t.qty * (p - from)) / S7 + r.toOwner - r.toSeller, seller = r.toSeller - r.toOwner;
+          const owner = worth(t.qty, p - t.from) + r.toOwner - r.toSeller, seller = r.toSeller - r.toOwner;
           const cls = (v: bigint, mine: boolean) => `num ${mine ? "text-lg font-semibold" : ""} ${v > S7 / 200n ? "text-guard" : ""}`;
           return (
             <tr key={String(p)}>

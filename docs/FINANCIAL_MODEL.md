@@ -68,18 +68,20 @@ The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The optio
 
 ## Shared gain (`gain_share`)
 
-The seller chooses the quantity `Q`, the floor `F`, the lowest covered price `L` (0 covers the whole fall), the price `G ≥ F` above which a rise is shared, the share `s` (1 to 5 000 bps) and the most they can earn, `M` dollars. At the settlement price `S`:
+The owner lists a quantity `Q` with three percentages: the part of a fall they carry, `l` (0.01% to 50%), the part of a rise they keep alone, `k` (0 to 100%), and the share `s` of the rest that they give (up to 50%). When somebody accepts, the reference price `P` of that moment fixes the floor `F = P × (1 − l)`, rounded down, and `G = P × (1 + k)`, rounded up. At the settlement price `S`:
 
 | | Amount | Rounding |
 |---|---|---|
-| Seller locks | `Q × (F − L)` dollars | up |
 | Owner locks | `Q` of the asset | exact |
-| Owner receives, `S < F` | `Q × (F − max(S, L))` dollars | down |
-| Seller receives, `S > G` | `min(s × Q × (S − G), M) / S` of the asset | down, at every step |
+| The other side locks | `Q × F` dollars | up |
+| Owner receives, `S < F` | `Q × (F − S)` dollars | down |
+| The other side receives, `S > G` | `s × Q × (S − G) / S` of the asset | down, at every step |
 
-Both obligations are always covered: the first is at most the seller's deposit, and the second is at most `Q × (S − G) / S / 2 < Q`. `F ≤ G` means that at most one of them is not zero. Everything else returns to the side that locked it, so the two payouts and the two refunds add up exactly to the two deposits. If there is no valid price within 24 hours, both sides get their deposit back.
+Both obligations are always covered: the first is at most the dollars locked, and the second is at most `Q × (S − G) / S / 2 < Q`. `F ≤ P ≤ G` means that at most one of them is not zero. Everything else returns to the side that locked it, so the two payouts and the two refunds add up exactly to the two deposits. If there is no valid price within 24 hours, both sides get their deposit back.
 
-In option terms the owner holds a put (spread) and has sold a fraction `s` of a covered call spread, and no premium changes hands. The web page uses one set of terms: `L = 0`, `F` and `G` the same distance below and above the price, `s = 50%`, and an `M` nobody can reach. The owner then loses at most `Q × (P − F)`, keeps the first gain of the same size and half of the rest. At equal distances the put is worth roughly as much as the whole call, so the seller receives about half of what a dealer would ask. That is a deliberate choice for a rule that fits in one sentence, and the page tells the seller.
+In option terms the owner holds a put struck at `F` and has sold a fraction `s` of a call struck at `G`; no premium changes hands.
+
+**Balance.** The page fixes `s = 50%` and computes `k`, so that the two are worth about the same. With `σ = vol × √T` and `h(d)` the average excess of a standard normal variable over `d`, it solves `h(k / σ) = 2 × h(l / σ)` (`balancedKeep` in `packages/sdk/src/pricing.ts`) and rounds `k` down to 0.1%. The yearly volatilities are fixed: gold 20%, silver 45%, euro 8%, bond token 2%. For $200 of gold and a loss of at most $20, the owner keeps the first $19 for a week, $17 for a month and $12 for three months. If even `k = 0` is not enough (a small loss over a long time), the page says that the listing is not balanced. This is an estimate: the model is symmetric, has no trend and no dealer's margin, and real volatility changes. The contract does not check it; whoever accepts sees the table and whether the listing is balanced. Demo gold follows a simulated wave, so there the page simply uses `k = l`.
 
 ## Protocol fees
 

@@ -46,11 +46,11 @@ export function useQuotes(q: { product: string; expiry: number | null; offers: O
   return { levels, any: !!got?.levels, loading: !!q.expiry && !got && !live.error, refresh: live.refresh };
 }
 
-/** Asks the demo writer's bot for a shared gain on this product. */
-export async function askDemoShare(product: string): Promise<bigint> {
-  const r = await fetch("/api/quote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ product, share: true }) });
+/** Asks the demo bot to protect this listing (`protect`), or to list a little demo gold itself (`list`). */
+export async function askDemoBot(q: { protect: string } | { list: true }): Promise<bigint> {
+  const r = await fetch("/api/quote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(q) });
   const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
-  if (!r.ok || !j.id) throw new Error(`The demo bot did not answer: ${j.error ?? `error ${r.status}`}`);
+  if (!r.ok || !j.id) throw new Error(`The demo bot did not do it: ${j.error ?? `error ${r.status}`}`);
   return BigInt(j.id);
 }
 

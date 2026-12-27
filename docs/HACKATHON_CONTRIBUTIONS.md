@@ -10,7 +10,7 @@ All SIDERIQ code in this repository was written during *Stellar Hacks: Full Orbi
 | Shared types, SEP-40 client, oracle guard with deterministic expiry observation | `contracts/stellar/crates/types` |
 | Registry (RWA-only options, policy validation, feed metadata checks) | `contracts/stellar/contracts/registry` |
 | Options market (offers, partial fills, settlement, void fallback, credits, solvency invariant) | `contracts/stellar/contracts/options_market` |
-| Shared gain (a floor paid for with a capped part of the rise; both sides fully collateralised, no admin, no fee) | `contracts/stellar/contracts/gain_share` |
+| Shared gain (an owner lists an asset; a floor is paid for with half of a gain above a balanced first part; both sides fully collateralised, no admin, no fee) | `contracts/stellar/contracts/gain_share` |
 | Order engine (spot, limit and stop orders; atomic Universal Protected Order; adapter balance checks; remote orders) | `contracts/stellar/contracts/order_engine` |
 | ML-DSA-65 smart account (policy engine, rolling spend limits, timelocked recovery) | `contracts/stellar/contracts/smart_account` |
 | TEST AMM adapter, FIXTURE SEP-40 oracle | `contracts/stellar/contracts/{test_amm,fixture_oracle}` |

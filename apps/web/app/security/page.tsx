@@ -153,7 +153,7 @@ export default function Security() {
 
 function label(c: string) {
   return (
-    { [D.order_engine]: "order engine", [D.auto_buy]: "auto-buy plans", [D.auto_switch]: "switch orders", [D.gain_share]: "shared gains", [D.options_market]: "options market", [D.testusd]: "TESTUSD", [D.tgold]: "TGOLD", [D.tsilver]: "TSILVER", [D.teur]: "TEUR", [D.tbond]: "TBOND", [D.tgoldsim]: "TGOLDSIM" } as Record<string, string>
+    { [D.order_engine]: "order engine", [D.auto_buy]: "auto-buy plans", [D.auto_switch]: "switch orders", [D.gain_share]: "shared gains", [D.gain_share_v1]: "shared gains (earlier version)", [D.options_market]: "options market", [D.testusd]: "TESTUSD", [D.tgold]: "TGOLD", [D.tsilver]: "TSILVER", [D.teur]: "TEUR", [D.tbond]: "TBOND", [D.tgoldsim]: "TGOLDSIM" } as Record<string, string>
   )[c] ?? "";
 }
 

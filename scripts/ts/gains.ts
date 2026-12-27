@@ -10,7 +10,7 @@ import type { Keeper } from "./keeper-core.ts";
 
 const d = deployments();
 interface Deal {
-  id: bigint; terms: { instrument: string; expiry: bigint; valid_until: bigint }; seller: string; owner?: string | null; token: string;
+  id: bigint; terms: { instrument: string; expiry: bigint; valid_until: bigint }; owner?: string | null; seller?: string | null; token: string;
   status: [string]; settle_price: bigint; to_owner: bigint; to_seller: bigint;
 }
 type Sim = Awaited<ReturnType<Keeper["sim"]>>;
@@ -21,30 +21,35 @@ interface Ctx {
   maxFee: number;
 }
 const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
-const closed = new Set<number>();
-/** "account|token" that may be owed something */
+const closed = new Set<string>();
+/** The version in use, and the one before it (offers came from the seller), whose deals must still end. */
+const CONTRACTS = [d.gain_share, d.gain_share_v1].filter(Boolean);
+/** "contract|account|token" that may be owed something */
 const toPay = new Set<string>();
 
-export async function gainRound({ k, log, send, maxFee }: Ctx) {
-  if (!d.gain_share) return;
+export async function gainRound(c: Ctx) {
+  for (const contract of CONTRACTS) await contractRound(contract, c);
+}
+
+async function contractRound(contract: string, { k, log, send, maxFee }: Ctx) {
   const cheap = async (fn: string, args: Parameters<Keeper["sim"]>[2]) => {
-    const s = await k.sim(d.gain_share, fn, args);
+    const s = await k.sim(contract, fn, args);
     const fee = Number((s.s as rpc.Api.SimulateTransactionSuccessResponse).minResourceFee) / 1e7;
     if (fee > maxFee) throw new Error(`network fee ${fee.toFixed(0)} XLM is too high`);
     return { hash: await send(s), value: s.value };
   };
   const owe = (x: Deal) => {
-    closed.add(Number(x.id));
-    if (x.owner) for (const who of [x.owner, x.seller]) for (const t of [d.testusd, x.token]) toPay.add(`${who}|${t}`);
+    closed.add(`${contract}|${x.id}`);
+    if (x.owner && x.seller) for (const who of [x.owner, x.seller]) for (const t of [d.testusd, x.token]) toPay.add(`${contract}|${who}|${t}`);
   };
 
-  const count = Number((await k.sim(d.gain_share, "count", [])).value);
-  const ids = Array.from({ length: count }, (_, i) => i + 1).filter((id) => !closed.has(id));
+  const count = Number((await k.sim(contract, "count", [])).value);
+  const ids = Array.from({ length: count }, (_, i) => i + 1).filter((id) => !closed.has(`${contract}|${id}`));
   const active: { x: Deal; from: number }[] = [];
   for (let i = 0; i < ids.length; i += 8)
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const x = (await k.sim(d.gain_share, "deal", [u64(id)])).value as Deal;
-      if (x.status[0] === "Active") active.push({ x, from: Number((await k.sim(d.gain_share, "settle_after", [u64(id)])).value) });
+      const x = (await k.sim(contract, "deal", [u64(id)])).value as Deal;
+      if (x.status[0] === "Active") active.push({ x, from: Number((await k.sim(contract, "settle_after", [u64(id)])).value) });
       else if (x.status[0] !== "Open") owe(x); // finished earlier, perhaps never paid out
     }));
 
@@ -66,9 +71,10 @@ export async function gainRound({ k, log, send, maxFee }: Ctx) {
     }
   }
   for (const key of toPay) {
-    const [who, token] = key.split("|");
+    const [from, who, token] = key.split("|");
+    if (from !== contract) continue;
     try {
-      if (BigInt((await k.sim(d.gain_share, "credit", [addr(who), addr(token)])).value as bigint) > 0n) {
+      if (BigInt((await k.sim(contract, "credit", [addr(who), addr(token)])).value as bigint) > 0n) {
         const { hash, value } = await cheap("claim", [addr(who), addr(token)]);
         log(`paid ${n4(BigInt(value as bigint))} ${token === d.testusd ? "TESTUSD" : "of the asset"} from a shared gain to ${who} -> ${explorer(hash)}`);
       }

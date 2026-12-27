@@ -96,3 +96,33 @@ export function requoteReason(o: { premium: bigint; fair: bigint; remaining: big
   const pct = o.movePct ?? 15n;
   return diff * 100n > o.premium * pct ? `fair premium moved more than ${pct}%` : null;
 }
+
+/** Yearly volatility assumed when a shared gain is balanced. Fixed round numbers: both sides must see the same rule. */
+export const SHARE_VOL: Record<string, number> = { TGOLD: 0.2, TSILVER: 0.45, TEUR: 0.08, TBOND: 0.02 };
+
+/** ln of the average excess over `d` standard deviations of a normal distribution, accurate far in the tail too. */
+function lnExcess(d: number): number {
+  // E[(X-d)+] = phi(d) * integral over u > 0 of u * exp(-d*u - u^2/2)
+  const n = 200, w = Math.min(8, 40 / (d + 1)) / n;
+  let sum = 0;
+  for (let i = 0; i <= n; i++) sum += (i % n === 0 ? 1 : i % 2 ? 4 : 2) * i * w * Math.exp(-d * i * w - (i * w) ** 2 / 2);
+  return Math.log((sum * w) / 3) - (d * d) / 2 - Math.log(2 * Math.PI) / 2;
+}
+
+/**
+ * The first part of a gain an owner keeps alone (bps) so that half of the gain beyond it is worth, on average,
+ * as much as the fall beyond `lossBps` that the other side pays for. A symmetric model without a trend: an estimate, not a promise.
+ * null when no such part exists: even half of every gain would not pay for the risk.
+ */
+export function balancedKeep(lossBps: number, secs: number, vol: number): number | null {
+  const s = vol * Math.sqrt(Math.max(secs, 1) / YEAR_SECS) * 10_000;
+  const want = lnExcess(lossBps / s) + Math.LN2;
+  if (want > lnExcess(0)) return null;
+  let lo = 0, hi = lossBps / s;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (lnExcess(mid) > want) lo = mid;
+    else hi = mid;
+  }
+  return Math.floor((lo * s) / 10) * 10;
+}

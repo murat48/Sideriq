@@ -177,3 +177,23 @@ test("auto-buy: worst case, offer choice and money split stay inside the signed 
     assert.ok(free === null || (free >= s && free >= daily - cap && free + ((out * free) / daily * premium + u - 1n) / u <= daily));
   }
 });
+
+test("a shared gain is balanced by the part the owner keeps", async () => {
+  const { SHARE_VOL, balancedKeep, spreadValue } = await import("../src/pricing.ts");
+  const DAY = 86400;
+  // $200 of gold, at most $20 lost: about $19, $17 and $12 are kept for a week, a month and three months
+  assert.deepEqual([7, 30, 85].map((d) => Math.round(balancedKeep(1000, d * DAY, SHARE_VOL.TGOLD)! / 50)), [19, 17, 12]);
+  for (const vol of Object.values(SHARE_VOL)) for (const loss of [200, 500, 1000, 2000]) {
+    let last = loss;
+    for (const d of [1, 7, 30, 60, 89]) {
+      const k = balancedKeep(loss, d * DAY, vol) ?? 0;
+      assert.ok(k >= 0 && k <= last && k % 10 === 0, `${vol} ${loss} ${d}: ${k}`); // longer: the owner keeps less
+      last = k;
+    }
+  }
+  assert.equal(balancedKeep(200, 85 * DAY, SHARE_VOL.TGOLD), null);
+  // against an independent model with the same spread: the fall is worth about half of the rise beyond the kept part
+  const T = 85 / 365, k = balancedKeep(1000, 85 * DAY, 0.2)! / 100;
+  const fall = spreadValue(100, 90, 0, T, 0.2), rise = spreadValue(100, 100 + k, 0, T, 0.2) - k; // put-call parity
+  assert.ok(Math.abs(fall / (rise / 2) - 1) < 0.35, `${fall} ${rise / 2}`);
+});
