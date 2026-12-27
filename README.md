@@ -288,10 +288,22 @@ The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed 
 
 ## Next steps
 
+**Running without our computer**
+
+- **Bots on a hosted server.** Today they run on a team computer, and prices stop when it is off. Next they run day and night on a server, restart by themselves, and send an alert when a price is late.
+- **A separate key for prices.** The price relay now uses the admin key. On a server it should have its own key that can only post prices.
+- **A public website**, so that nobody has to install anything, with the demo bot buttons working for every visitor.
+- **Independent price sources.** Several operators post the gold price, so that it does not depend on one key. On mainnet the contracts can read Reflector directly.
+
+**Product**
+
 - **A better reason to take the other side:** let the locked dollars wait in the bond token and keep what it earns, and let the two sides agree on a share other than half.
-- Taking a part of a listing: today one person takes a whole one.
-- Gold price sources posted by independent operators.
-- Real USDT0 and a real gold token on mainnet, after an audit.
+- **Taking a part of a listing:** today one person takes a whole one.
+- **A test with real users,** above all with people who would take the other side.
+
+**Mainnet**
+
+- Real USDT0 and a real gold token, after an audit.
 
 ## Third-party code and baseline
 
