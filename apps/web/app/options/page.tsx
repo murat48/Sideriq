@@ -92,7 +92,7 @@ function Options() {
       />
       <nav aria-label="What do you want to do?" className="mb-6 grid gap-3 sm:grid-cols-2">
         <Role href="/options" active={!selling} title="Buy a floor" text="You own something and fear a fall. Pay a fee once; if the price is below the floor on the date, you get the difference." />
-        <Role href="/options?sell=1" active={selling} title="Sell a floor" text="You think the price will hold. Earn the fee, but lock the full payout first and pay the difference if it falls." />
+        <Role href="/options?sell=1" active={selling} title="Sell a floor" text="You think the price will hold. Earn the fee, but lock the payout first and pay the difference if it falls. You choose the most you can lose." />
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker fixtures />
@@ -126,7 +126,8 @@ function Options() {
                 {open.map((o) => (
                   <tr key={String(o.id)} onClick={() => setSel(o.id)} className={`cursor-pointer ${selected?.id === o.id ? "bg-accent/5" : "hover:bg-accent/5"}`}>
                     <td>
-                      {coverLabel(o.payoff)}
+                      {coverLabel(o.payoff)}{" "}
+                      {o.payoff[0] === "PutSpread" && <Badge tone="warn">first {fallCovered(o.payoff)}% only</Badge>}
                       {o.designated_buyer && <Badge tone="warn">private</Badge>}
                     </td>
                     <td>{o.writer === w.actor ? <Badge tone="ok">you</Badge> : o.writer === D.demo_writer ? <span className="text-mute">demo bot</span> : <Addr a={o.writer} n={4} />}</td>
@@ -161,6 +162,9 @@ function Options() {
             <>
               <p className="text-sm text-fg">{coverLabel(selected.payoff)}</p>
               <p className="text-xs text-mute">Until {ts(selected.expiry)}</p>
+              {selected.payoff[0] === "PutSpread" && (
+                <p className="mt-2 text-sm text-warn">This seller covers only the first {fallCovered(selected.payoff)}% below the floor. If {P.noun} ends below ${fpx(selected.payoff[2])}, the rest of the fall is your loss.</p>
+              )}
               <div className="mt-4">
                 <Field label={`How much ${P.noun} to protect (${P.unit})`}>
                   <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -216,6 +220,8 @@ function Role({ href, active, title, text }: { href: string; active: boolean; ti
 function coverLabel(p: PayoffNative) {
   return p[0] === "PutSpread" ? `Covers drops from $${fpx(p[1])} to $${fpx(p[2])}` : `Covers drops below $${fpx(p[1])}`;
 }
+/** How far below the floor a limited one reaches, in percent of the floor. */
+const fallCovered = (p: PayoffNative) => (p[0] === "PutSpread" ? Number(((Number(p[1] - p[2]) / Number(p[1])) * 100).toFixed(1)) : 100);
 const day = (t: bigint) => new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 const clock = (t: bigint | number) => new Date(Number(t) * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -241,6 +247,7 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
   const [floor, setFloor] = useState("");
   const [qty, setQty] = useState("");
   const [prem, setPrem] = useState("");
+  const [cover, setCover] = useState(""); // percent of the floor; "" covers the whole fall
   // Starting values around the live price: a floor 5% below it (at it for demo gold, whose price swings within minutes), a fee of 0.5%, about $200 worth.
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
@@ -252,28 +259,33 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
   }, [refPrice, seeded, P.fixture]);
 
   const [k, q, p] = [safeP7(floor), safeP7(qty), safeP7(prem)];
+  // the seller owes nothing more once the price is this low; 0 for the whole fall, null while the percentage makes no sense
+  const pct = /^\d{1,2}([.,]\d)?$/.test(cover.trim()) ? Math.round(Number(cover.trim().replace(",", ".")) * 10) : 0;
+  const low = !k ? null : cover.trim() === "" ? 0n : pct >= 10 ? (k * BigInt(1_000 - pct)) / 1_000n : null;
   const terms = useMemo(() => {
-    if (!k || !q || !p || k <= 0n || q <= 0n || p <= 0n) return null;
-    const locked = (q * k + S7 - 1n) / S7;
+    if (!k || !q || !p || low === null || k <= 0n || q <= 0n || p <= 0n) return null;
+    const locked = (q * (k - low) + S7 - 1n) / S7;
     const earn = (((q * p) / S7) * BigInt(10_000 - feeBps)) / 10_000n;
-    return { locked, earn, after10: earn - (locked + 9n) / 10n };
-  }, [k, q, p, feeBps]);
+    // a tenth of the floor below it, or half of what a limited floor covers
+    const part = low > 0n ? (k - low) / 2n : k / 10n;
+    return { locked, earn, partAt: k - part, afterPart: earn - (q * part + S7 - 1n) / S7 };
+  }, [k, q, p, low, feeBps]);
   // the most one offer can lock: the balance, the registry's cap, and a smart account's own spending limits
   const dollars = useDollarRoom(usd);
   const limit = dollars.limit === null ? MAX_COLLATERAL : least(MAX_COLLATERAL, dollars.limit);
   const room = usd === null ? null : least(usd, limit);
-  const most = room !== null && k && k > 0n ? (room * S7) / k : null;
+  const most = room !== null && k && low !== null && k > low ? (room * S7) / (k - low) : null;
   const tooMuch = !!terms && terms.locked > limit;
   const poor = !!terms && usd !== null && usd < terms.locked;
   const above = !!k && !!refPrice && k > refPrice;
   const net = (v: bigint) => (v < 0n ? `−$${f7(-v)}` : `+$${f7(v)}`);
 
   async function create() {
-    if (!terms || !k || !q || !p || !w.actor || !(P.fixture || date.expiry)) return;
+    if (!terms || !k || !q || !p || low === null || !w.actor || !(P.fixture || date.expiry)) return;
     // the simulated price has a record every 30 seconds
     const expiry = BigInt(P.fixture ? Math.ceil((Date.now() / 1000 + mins * 60) / 30) * 30 : date.expiry!);
     const r = await tx.run((st) =>
-      act(D.options_market, "create_offer", [addr(w.actor!), sym(P.id), enumVal("Put", i128(k)), i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
+      act(D.options_market, "create_offer", [addr(w.actor!), sym(P.id), low > 0n ? enumVal("PutSpread", i128(k), i128(low)) : enumVal("Put", i128(k)), i128(q), i128(p), u64(expiry), u64(expiry - 60n), none()], st),
     );
     if (r) onDone();
   }
@@ -288,6 +300,18 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
               <Input inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} />
             </Field>
             {above && <p className="text-sm text-warn">This floor is above the price now: you would already owe the difference.</p>}
+            <Question label="How much of a fall do you cover?" note="sets what you lock and can lose">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip onClick={() => setCover("")} active={cover === ""}>All of it</Chip>
+                {["5", "10", "20"].map((c) => <Chip key={c} onClick={() => setCover(c)} active={cover === c}>First {c}%</Chip>)}
+                <span className="flex w-28 items-center gap-1.5"><Input inputMode="decimal" aria-label="Your own percentage" placeholder="other" value={cover} onChange={(e) => setCover(e.target.value)} />%</span>
+              </div>
+              <p className={`mt-2 text-sm ${low === null && k ? "text-bad" : "text-mute"}`}>
+                {low === null ? k ? "Choose from 1% to 99%." : "Enter the floor first."
+                  : low > 0n ? `You pay for the fall from $${fpx(k!)} to $${fpx(low)}. Below that the buyer carries the rest, so expect to earn a lower fee.`
+                    : "You pay for the whole fall, however deep. It needs the most money and earns the highest fee."}
+              </p>
+            </Question>
             <div>
               <Field label={`How much ${P.noun} do you cover? (${P.unit})`}>
                 <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -313,10 +337,10 @@ function WriteOffer({ product: P, refPrice, feeBps, mine, usd, onDone }: { produ
         <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
           <h2 className="text-lg font-semibold">If all of it is sold</h2>
           <ul className="mt-2 divide-y divide-paper/15">
-            <Outcome when="You lock now" what={terms ? `$${f7(terms.locked)}` : "—"} note="test dollars; the full payout" bad />
+            <Outcome when="You lock now" what={terms ? `$${f7(terms.locked)}` : "—"} note={low ? "test dollars; the most you can pay" : "test dollars; the full payout"} bad />
             <Outcome when={`${P.name} is at or above $${k ? fpx(k) : "—"}`} what={terms ? net(terms.earn) : "—"} note={`you keep the fee, after our ${feeBps / 100}%`} />
-            <Outcome when="It is 10% below the floor" what={terms ? net(terms.after10) : "—"} note="you pay the difference" bad />
-            <Outcome when="It falls to zero" what={terms ? net(terms.earn - terms.locked) : "—"} note="the most you can lose" bad />
+            <Outcome when={low ? `It is at $${terms ? fpx(terms.partAt) : "—"}` : "It is 10% below the floor"} what={terms ? net(terms.afterPart) : "—"} note="you pay the difference" bad />
+            <Outcome when={low ? `It is at $${fpx(low)} or lower` : "It falls to zero"} what={terms ? net(terms.earn - terms.locked) : "—"} note="the most you can lose" bad />
           </ul>
           <div className="mt-4">
             <Button onClick={w.canAct ? create : w.connect} disabled={w.canAct ? !w.actor || !terms || !(P.fixture || date.expiry) || tooMuch || poor || tx.busy : w.connecting}>

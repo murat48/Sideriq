@@ -749,5 +749,20 @@
       "54cb060c1a70bb2dd9ade2165f9de941b5550f9030506f41c12b0bae5af82370",
       "c5626a25f72e14e3d05456e8085bbf27136dc9fec62f36bfc64bfc2f46538fc4"
     ]
+  },
+  {
+    "at": "2026-12-27T07:39:54.373Z",
+    "kind": "two_account_limited_floor_demo_gold",
+    "note": "FIXTURE price (simulated), not a market move. Price floors page, two fresh ML-DSA test accounts, both ours; no quote bot between them. The seller covered only the first 10% below the floor (put spread 3600/3240) and locked 18.00 TESTUSD for 0.05 oz, where a full put would lock 180.00. Opened early in the simulated wave, so that a fall by the end was expected. Fee 0.90; simulated price at the end 3312; the buyer was paid 14.40 and 3.60 went back to the seller. Settlement and both payments were sent by the order bot.",
+    "position": 62,
+    "seller": "CCETGZ3PNF5GOJVGWMJXAYZLTH24ADGVVJ5AI25WJZEQPYKJRKGUII32",
+    "buyer": "CDYMLOIWYJ2NNZKJWYAFL5XSPCZKTMEGYF77THYL7W2STCIG4JLTVTBJ",
+    "create_tx": "fd45175d85467b46ff46c766e0be7865938d821b0c47d3174ad50aed70b2b981",
+    "fill_tx": "642b13fff31a63baf1f71f06c3cb2a6d8bbcdb3e9d45c88f650bfc6d59e1acb1",
+    "settle_tx": "9de37bdb805df3a7ea28ce5d8b6c456b07b20942614c2aa62dcb57461ade02c1",
+    "claim_txs": [
+      "cd59d1373c80cf36e13fcd3bbce5f7a61ada39d9df1fd3a14a21eb41578bfe0a",
+      "b6e854222365f299881dfcb21e59a17972d249f385bcce5b8c956374198780f6"
+    ]
   }
 ]

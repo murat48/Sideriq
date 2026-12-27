@@ -24,7 +24,7 @@ The hard part is the third group. A floor exists only if somebody sells it, and 
 
 ## The options venue and its oracle guards
 
-- **Between users.** Whoever wants a floor buys a put; whoever sells it locks the full payout first and can lose it. SIDERIQ is the venue, not the insurer, and guarantees nothing itself. A floor counts once, on its date. No leverage, no margin, no crypto options: only real-world assets.
+- **Between users.** Whoever wants a floor buys a put; whoever sells it locks the full payout first and can lose it. The seller chooses how much of a fall to cover: all of it, or only the first 5, 10 or 20%, which locks far less. SIDERIQ is the venue, not the insurer, and guarantees nothing itself. A floor counts once, on its date. No leverage, no margin, no crypto options: only real-world assets.
 - **No good price, no trade.** The contracts refuse a price that is stale, two gold sources more than 0.5% from their mean, and a pool more than 1% above the market. If there is no valid price at the end, the floor is void and its fee goes back.
 - **Nobody can move the money.** Contracts hold it for the user's account only, and check that they can pay everyone after every transfer. Admin keys cannot touch deposits, and anyone may run the bot's transactions, because the contracts check price, amount and target themselves.
 
@@ -75,6 +75,8 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 1. **The seller** locks the full payout for a floor of $3,769 that ends in 6 minutes. [Transaction](https://stellar.expert/explorer/testnet/tx/cfbfb3ef121d3f9a006b83849367c46e00d35204f8b5084e3dd733e45444c38f)
 2. **The buyer** takes 0.02 oz of it and pays 0.38 TESTUSD. [Transaction](https://stellar.expert/explorer/testnet/tx/7f6bee45bbea564ad84d8a8199ba06cf634d9e170e7f555d5081cc2637ce52ed)
 3. **At the end** the simulated price is $3,326. The contract works out the difference ([transaction](https://stellar.expert/explorer/testnet/tx/f8a9a2d4f99b28428894148d062478e4d0ef80e2252cf01a3ccd97f46a37566d)): the buyer gets 8.85 TESTUSD and the seller gets the rest of the locked money back. The order bot sent this and both payments; neither user did anything.
+
+**With a seller who limits the loss.** In a second run the seller covered only the first 10% below a floor of $3,600 and [locked 18 TESTUSD](https://stellar.expert/explorer/testnet/tx/fd45175d85467b46ff46c766e0be7865938d821b0c47d3174ad50aed70b2b981) for 0.05 oz, where covering the whole fall would lock 180. The buyer [paid 0.90](https://stellar.expert/explorer/testnet/tx/642b13fff31a63baf1f71f06c3cb2a6d8bbcdb3e9d45c88f650bfc6d59e1acb1). The simulated price ended at $3,312, so the buyer [got 14.40](https://stellar.expert/explorer/testnet/tx/cd59d1373c80cf36e13fcd3bbce5f7a61ada39d9df1fd3a14a21eb41578bfe0a) and [3.60 went back](https://stellar.expert/explorer/testnet/tx/b6e854222365f299881dfcb21e59a17972d249f385bcce5b8c956374198780f6) to the seller. Below $3,240 the buyer would have received no more than 18.
 
 **Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles, or one with **Get a 7-minute floor from the demo bot**). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
 
@@ -291,7 +293,7 @@ Anyone can write an offer (**Price floors → Sell a floor**; the buyer uses **B
 - **What is offered:** three **price floors** per asset (tight, balanced, light), as fully collateralized puts, for **any date the buyer picks** up to about three months ahead. The writer's bot prices the date on request (`/api/quote`) and opens an offer for exactly that quantity when the user buys; offers for about a week, a month and three months stay open on chain and are the fallback when the bot is off. The web app shows them as "worth at least $…", next to the total paid. For gold at $3,655 on 2026-12-22 they were $3,600, $3,500 and $3,400 per oz.
 - **Premium:** Black-Scholes put value at zero rates, plus a 10% writer margin (`packages/sdk/src/pricing.ts`). Volatility is the higher of the 20- and 60-day realized volatility from Yahoo Finance daily closes, clamped per instrument. The three gold levels cost 2.46%, 1.37% and 0.68% of the price.
 - **The lowest worth shown to a buyer** counts only the least quantity the swap may deliver, so pool fees and slippage are inside it. It holds at expiry, not before. If no valid price exists at expiry, the floor is void and only its premium is refunded.
-- **Collateral:** a put locks its full strike, about ten times more than the put spreads offered before. The registry caps one offer at 10,000 TESTUSD, so a single gold offer covers 2.5 oz.
+- **Collateral:** a put locks its full strike. A seller can cover only the first part of a fall instead (a put spread, for example the first 10%): that locks, and can lose, a tenth as much, and the buyer carries whatever lies below it. The demo bot and the daily plans use full puts only. The registry caps one offer at 10,000 TESTUSD, so a single gold offer covers 2.5 oz.
 - **Replacing offers:** an offer is replaced when its fair premium moves over 25%, under a quarter of its capacity is left, or it is close to expiry. The old one is cancelled 30 minutes later; sold positions are not affected.
 - **Not covered:** one flat volatility, no skew, no hedging, no jump risk. The contracts never read this model.
 
@@ -309,7 +311,7 @@ The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed 
 ## Not built yet
 
 - Locking a buying price ahead of time (calls), and being paid to buy lower.
-- A cheaper floor that covers only part of a fall, and one paid for by giving up part of a rise. The contract already supports put spreads; the app does not sell them.
+- A floor paid for by giving up part of a rise: the owner of the gold would share a gain with the seller, up to a limit. It needs calls, with the owner's side locked too.
 - Gold price sources posted by independent operators. The two sources agree on chain today, but one key posts both.
 
 ## Prices
