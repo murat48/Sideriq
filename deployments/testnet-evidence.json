@@ -940,5 +940,14 @@
       "accept_tx": "a558afb868516d2f5eb7afd5e566384b01546dc5d57b18192176ef52bf7f8010",
       "settle_tx": "25ce4ab7080aacc4bf06f78aa5af1d7f688e2282c4d43dc81b3e92909fbb9bc7"
     }
+  },
+  {
+    "at": "2026-12-27T19:41:21.744Z",
+    "key": "daily_plan_24h",
+    "summary": "Plan #7 (gold, 7 days, one signature): the second purchase came 24 hours after the first, made by the order bot. Each spent 50 TESTUSD at the relayed gold price; the market was closed on both dates (Christmas, Saturday), so that price was not moving",
+    "plan": "7",
+    "create_tx": "4a0c37eb28f8e398bff8d5b7ea0baa9f9a21f29d9f44aae03a205b569796f791",
+    "first_buy_tx": "2d9ec559ac13c6189a7fe10541b726f9ab6620bd2398cd2476461417da2e459c",
+    "tx": "c907fc8e48b60d18b9bcc0c4b6eaa1d466b66fd10f1e7e1a681c3d5d366fdd68"
   }
 ]

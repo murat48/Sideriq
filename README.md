@@ -173,7 +173,7 @@ The pools are real testnet pools, filled with our test tokens. [How each price a
 | | Status on Stellar testnet |
 |---|---|
 | Buy, protect and rotate with one signature | ✅ [at the real gold price](https://stellar.expert/explorer/testnet/tx/bc24d985051fbeecd554a6299bb136a2d9913320ddcf6298607e54a89179d72b) with a +0.01% test target; at +5% only on the simulated price |
-| Purchases at real 24-hour intervals | ⏳ a 7-day plan started on 2026-12-26 |
+| Purchases at real 24-hour intervals | ✅ a 7-day gold plan, signed once: [first purchase](https://stellar.expert/explorer/testnet/tx/2d9ec559ac13c6189a7fe10541b726f9ab6620bd2398cd2476461417da2e459c) on 25 December at 21:21 UTC, [second](https://stellar.expert/explorer/testnet/tx/c907fc8e48b60d18b9bcc0c4b6eaa1d466b66fd10f1e7e1a681c3d5d366fdd68) 24 hours later. The plan is still running |
 | Floors and shared gains, settled and paid | ✅ including two accounts with no bot between them; shared gains only on the simulated price |
 | Trades on Soroswap and Aquarius | ✅ real testnet DEXes, pools filled by us |
 | ML-DSA and Ethereum-key accounts | ✅ created and used from the web app |
