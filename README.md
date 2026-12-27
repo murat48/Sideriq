@@ -145,7 +145,8 @@ Tried on testnet:
 
 ## Also built in
 
-- **Any wallet:** Stellar wallets through Stellar Wallets Kit, or a Stellar account controlled by an Ethereum key.
+- **Stellar wallets:** Varial (formerly Freighter), xBull, LOBSTR, Albedo, Rabet, Hana and eight more, through Stellar Wallets Kit. The user approves every order in the wallet. Not every wallet in the list has been tried by hand.
+- **Ethereum wallets:** MetaMask, Rabby and others can pay from Arbitrum, or control their own Stellar account with the Ethereum key. Only MetaMask has been used by hand.
 
 ## What works today
 
