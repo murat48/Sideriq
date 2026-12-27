@@ -12,6 +12,9 @@ export function f7(v: bigint | number | string | null | undefined, dp = 2): stri
   return `${neg ? "-" : ""}${w}${dp > 0 ? "." + frac : ""}`;
 }
 
+/** Dollars rounded to the nearest cent, for amounts that are computed rather than held. */
+export const usd2 = (v: bigint) => f7(((v + 50_000n) / 100_000n) * 100_000n);
+
 /** Parse a decimal string into a 7-decimal fixed-point integer (truncating). */
 export function p7(s: string): bigint {
   const t = s.trim().replace(/,/g, "");

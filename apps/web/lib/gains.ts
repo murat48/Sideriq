@@ -37,8 +37,14 @@ export interface Deal {
 
 /** Calls a smart account's policy must allow. */
 export const GAIN_CALLS = ["accept", "cancel", "claim_to", "create"];
-/** The contract refuses a larger share: the owner keeps at least half of a rise. */
-export const MAX_SHARE_BPS = 5_000;
+/**
+ * The one rule of the Price floors page: the owner loses at most X, keeps the first X of a gain, and shares the rest half and half.
+ * The seller locks the whole floor, so "at most" holds however deep the fall is. The contract also allows other terms.
+ */
+export const HALF_BPS = 5_000;
+/** The contract wants a limit on what the seller earns; the page sets none anybody could reach. */
+export const NO_LIMIT = 1_000_000_000n * S7;
+export const isSimple = (t: GainTerms) => t.low === 0n && t.share_bps === HALF_BPS && t.max_gain >= NO_LIMIT;
 
 export async function allDeals(): Promise<Deal[]> {
   if (!D.gain_share) return [];
@@ -64,10 +70,3 @@ export function resultAt(t: Pick<GainTerms, "qty" | "floor" | "low" | "gain_from
   const share = (rise * BigInt(t.share_bps)) / 10_000n;
   return { toOwner: fall, toSeller: share < t.max_gain ? share : t.max_gain };
 }
-
-/** The price from which the seller earns no more: everything above it is the owner's. */
-export const fullGainAt = (t: Pick<GainTerms, "qty" | "gain_from" | "share_bps" | "max_gain">) =>
-  t.qty > 0n && t.share_bps > 0 ? t.gain_from + (t.max_gain * 10_000n * S7) / (BigInt(t.share_bps) * t.qty) : null;
-
-/** How far below the floor the seller pays, in percent. */
-export const coveredPct = (t: Pick<GainTerms, "floor" | "low">) => (t.low === 0n ? 100 : Number(((Number(t.floor - t.low) / Number(t.floor)) * 100).toFixed(1)));

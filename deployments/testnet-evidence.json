@@ -795,5 +795,22 @@
         "af1bf8209286a6208d402017dc5779ffd7cb732e3eb7ca0628ac57dc00c69d5e"
       ]
     }
+  },
+  {
+    "at": "2026-12-27T09:47:55.964Z",
+    "kind": "shared_gain_half_and_half_demo_gold",
+    "note": "FIXTURE price (simulated), not a market move. The Price floors page's one rule: the owner loses at most X, keeps the first X of a gain, the rest is halved. Two ML-DSA test accounts, both ours, no bot between them. 0.0552219 oz at 3326, owner's part 2% (3.67): floor 3259.57, sharing above 3392.62; the seller locked 180.00 TESTUSD for the whole fall. Simulated price at the end 3689.00: gain 20.05, of which the owner kept 11.87 and the seller got 0.0022183 TGOLDSIM (8.18) and all dollars back. The start was chosen so that the price rises. Settled and paid by the order bot. The same rule after a fall is covered by unit tests, not by a testnet run.",
+    "deal": 7,
+    "contract": "CDJGV4C7O4FWIPLIKGSBAIQFQJK2H35RD6IEHL6AWU5KWMHPFMABQSBO",
+    "seller": "CCPFRZSXJ7SYJKB2ASEKY72H35WB6SJVHRSKE5PYGNALAJT3CZRYXM3A",
+    "owner": "CDI2X5W265EVEDOGYG5TOXUFQMJS5YGUKPLQPAE2WCMTN6A4Z5FQZ3PA",
+    "create_tx": "f4a2aec51d23ebd6867e0879e2665d95c2c98c81f35f1b4e277a6d8e880d2b6f",
+    "accept_tx": "ab2a322b4cbe8b1b51532b485498bca82f2a08ad186221882bb7c68cb676da3f",
+    "settle_tx": "a6e05775e581f6e4bf18b3253c63cf4ebf257e4e40290ef6b89255f80e53e578",
+    "claim_txs": [
+      "cf3f3b4b63f7b7c0e999507080160f3b008d4919b216022487cf0ec1520a8493",
+      "dfeeee8cdcaeccf4d3602e40c7f43a49517da2973b841055dc44f24293064a82",
+      "8a88b36149e96e634b5ab17fcaa9df0e25fa06abc0e55ddb1842d231828f89ec"
+    ]
   }
 ]

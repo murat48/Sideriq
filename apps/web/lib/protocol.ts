@@ -159,7 +159,6 @@ export async function allPositions(): Promise<Position[]> {
   return readRecords<Position>(D.options_market, "Position", Number(positions), "position");
 }
 
-export const quoteFill = (offerId: bigint, qty: bigint) => read<[bigint, bigint]>(D.options_market, "quote_fill", [u64(offerId), i128(qty)]);
 
 export const marketTotals = () => read<Record<string, bigint>>(D.options_market, "totals");
 export const marketSolvency = () => read<[bigint, bigint]>(D.options_market, "solvency");

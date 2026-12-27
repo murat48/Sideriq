@@ -201,7 +201,7 @@ async function round() {
 const MAX_COLLATERAL = 100_000_000_000n; // registry cap per offer: 10,000 TESTUSD
 const SLACK = 103n; // % the fair premium may have risen since the buyer saw the price
 const PER_HOUR = 60;
-const DEMO_QTY = 1_000_000n; // 0.1 oz of demo gold
+const NO_LIMIT = 10_000_000_000_000_000n; // a billion dollars: the contract wants a limit, the page offers none
 let hour = 0, opened = 0;
 
 async function terms(product: string, expiry: number) {
@@ -236,52 +236,57 @@ async function openRequested(q: Record<string, string>) {
   return { id: String(r.value), premium: String(premium) };
 }
 
-/** Demo gold (FIXTURE price): one public floor at the price now, about 7 minutes long, shared by everyone who asks meanwhile. */
-let demo: { id: string; until: number } | null = null;
-let demoBusy: Promise<{ id: string }> | null = null;
-async function openDemo() {
+/** What the owner carries and keeps alone in a demo shared gain, in percent of the price. */
+const OWN: Record<string, bigint> = { TGOLDSIM: 2n, TGOLD: 5n, TSILVER: 10n, TEUR: 2n, TBOND: 1n };
+const shares = new Map<string, { id: string; until: number }>();
+const shareBusy = new Map<string, Promise<{ id: string }>>();
+/**
+ * A shared gain for about $200 of a product: the bot pays for any fall beyond the owner's part and gets half of a rise beyond it.
+ * One open offer per product, shared by everyone who asks; about 7 minutes on demo gold (FIXTURE price), a week on the others.
+ */
+async function openShare(product: string) {
+  const own = OWN[product];
+  if (!own) throw new Error("unknown product");
   const now = Math.floor(Date.now() / 1000);
-  if (demo && demo.until - now > 180) {
-    const o = (await call(d.options_market, "offer", [u64(BigInt(demo.id))])).value as Offer;
-    if (o.status[0] === "Open" && BigInt(o.qty_total) - BigInt(o.qty_filled) >= DEMO_QTY / 5n) return { id: demo.id };
+  const had = shares.get(product);
+  if (had && had.until - now > 180) {
+    const o = (await call(d.gain_share, "deal", [u64(BigInt(had.id))])).value as { status: [string] };
+    if (o.status[0] === "Open") return { id: had.id };
   }
   const h = Math.floor(Date.now() / 3600_000);
   if (h !== hour) [hour, opened] = [h, 0];
   if (++opened > PER_HOUR) throw new Error("too many requests, try again later");
-  const spot = BigInt(((await call(d.registry, "spot_price", [sym("TGOLDSIM")])).value as { price: bigint }).price);
-  const strike = nearest(spot, 10_000_000n), premium = spot / 200n;
-  const expiry = Math.ceil((now + 420) / 30) * 30; // the simulated price has a record every 30 seconds
-  const r = await send(d.options_market, "create_offer", [
-    addr(ME), sym("TGOLDSIM"), enumVal("Put", i128(strike)), i128(DEMO_QTY), i128(premium), u64(expiry), u64(expiry - 60), xdr.ScVal.scvVoid(),
-  ]);
-  demo = { id: String(r.value), until: expiry - 60 };
-  log(`offer #${r.value} on request: TGOLDSIM (FIXTURE price) ${usd(strike)} x ${usd(DEMO_QTY)} until ${new Date(expiry * 1000).toISOString().slice(11, 19)} -> ${explorer(r.hash)}`);
-  return { id: demo.id };
+  const spot = BigInt(((await call(d.registry, "spot_price", [sym(product)])).value as { price: bigint }).price);
+  const qty = nearest((2_000_000_000n * 10_000_000n) / spot, 100_000n);
+  const sim = product === "TGOLDSIM";
+  const expiry = sim ? Math.ceil((now + 420) / 30) * 30 : nextExpiry(now, 7); // the simulated price has a record every 30 seconds
+  const until = sim ? expiry - 60 : now + 86_400;
+  const r = await send(d.gain_share, "create", [addr(ME), struct({
+    instrument: sym(product), qty: i128(qty), floor: i128((spot * (100n - own)) / 100n), low: i128(0n), gain_from: i128((spot * (100n + own)) / 100n),
+    share_bps: xdr.ScVal.scvU32(5_000), max_gain: i128(NO_LIMIT), expiry: u64(expiry), valid_until: u64(until),
+  })]);
+  shares.set(product, { id: String(r.value), until });
+  log(`shared gain #${r.value} on request: ${product}${sim ? " (FIXTURE price)" : ""} ${usd(qty)} at ${usd(spot)} +/-${own}% until ${new Date(expiry * 1000).toISOString().slice(0, 19)} -> ${explorer(r.hash)}`);
+  return { id: String(r.value) };
 }
 
-/** The same without a fee: the bot covers the first 10% of a fall and gets 20% of a rise, at most twice what it locks. */
-let share: { id: string; until: number } | null = null;
-let shareBusy: Promise<{ id: string }> | null = null;
-async function openShare() {
+/** Takes back the dollars of this bot's shared gains that nobody accepted in time. */
+let sharesSeen = 1; // every deal below this id is finished or not ours
+async function takeBackShares() {
+  if (!d.gain_share || dry) return;
   const now = Math.floor(Date.now() / 1000);
-  if (share && share.until - now > 180) {
-    const o = (await call(d.gain_share, "deal", [u64(BigInt(share.id))])).value as { status: [string] };
-    if (o.status[0] === "Open") return { id: share.id };
+  const count = Number((await call(d.gain_share, "count", [])).value);
+  let first = count + 1;
+  for (let from = sharesSeen; from <= count; from += 20) {
+    const deals = (await call(d.gain_share, "deals", [u64(from), xdr.ScVal.scvU32(20)])).value as { id: bigint; seller: string; status: [string]; terms: { valid_until: bigint } }[];
+    for (const x of deals) {
+      if (x.seller !== ME || x.status[0] !== "Open") continue;
+      if (Number(x.terms.valid_until) + 60 > now) { first = Math.min(first, Number(x.id)); continue; }
+      const r = await send(d.gain_share, "cancel", [addr(ME), u64(x.id)]);
+      log(`shared gain #${x.id}: nobody accepted it, ${usd(BigInt(r.value as bigint))} TESTUSD taken back -> ${explorer(r.hash)}`);
+    }
   }
-  const h = Math.floor(Date.now() / 3600_000);
-  if (h !== hour) [hour, opened] = [h, 0];
-  if (++opened > PER_HOUR) throw new Error("too many requests, try again later");
-  const spot = BigInt(((await call(d.registry, "spot_price", [sym("TGOLDSIM")])).value as { price: bigint }).price);
-  const start = nearest(spot, 10_000_000n), low = (start * 9n) / 10n, qty = 500_000n; // 0.05 oz
-  const locked = (qty * (start - low)) / 10_000_000n;
-  const expiry = Math.ceil((now + 420) / 30) * 30;
-  const r = await send(d.gain_share, "create", [addr(ME), struct({
-    instrument: sym("TGOLDSIM"), qty: i128(qty), floor: i128(start), low: i128(low), gain_from: i128(start), share_bps: xdr.ScVal.scvU32(2_000), max_gain: i128(2n * locked),
-    expiry: u64(expiry), valid_until: u64(expiry - 60),
-  })]);
-  share = { id: String(r.value), until: expiry - 60 };
-  log(`shared gain #${r.value} on request: TGOLDSIM (FIXTURE price) from ${usd(start)} x ${usd(qty)} until ${new Date(expiry * 1000).toISOString().slice(11, 19)} -> ${explorer(r.hash)}`);
-  return { id: share.id };
+  sharesSeen = first;
 }
 
 if (!once && !dry) {
@@ -299,8 +304,11 @@ if (!once && !dry) {
       let body = "";
       for await (const c of req) if ((body += c).length > 2000) return reply(413, { error: "too large" });
       const q = JSON.parse(body);
-      if (q.product === "TGOLDSIM" && q.share) return reply(200, await (shareBusy ??= openShare().finally(() => (shareBusy = null))));
-      if (q.product === "TGOLDSIM") return reply(200, await (demoBusy ??= openDemo().finally(() => (demoBusy = null))));
+      if (q.share) {
+        const p = String(q.product);
+        if (!shareBusy.has(p)) shareBusy.set(p, openShare(p).finally(() => shareBusy.delete(p)));
+        return reply(200, await shareBusy.get(p));
+      }
       reply(200, await openRequested(q));
     } catch (e) {
       const m = (e as Error).message;
@@ -314,6 +322,7 @@ if (!once && !dry) {
 log(`writer ${ME}${dry ? " (dry run)" : ""}; margin ${MARGIN_BPS} bps`);
 for (;;) {
   await round().catch((e) => log(`round failed: ${(e as Error).message}; retrying`));
+  await takeBackShares().catch((e) => log(`shared gains: ${(e as Error).message}; retrying`));
   if (once) break;
   await new Promise((r) => setTimeout(r, POLL_MS));
 }

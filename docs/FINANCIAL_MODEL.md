@@ -79,7 +79,7 @@ The seller chooses the quantity `Q`, the floor `F`, the lowest covered price `L`
 
 Both obligations are always covered: the first is at most the seller's deposit, and the second is at most `Q × (S − G) / S / 2 < Q`. `F ≤ G` means that at most one of them is not zero. Everything else returns to the side that locked it, so the two payouts and the two refunds add up exactly to the two deposits. If there is no valid price within 24 hours, both sides get their deposit back.
 
-In option terms the owner holds a put (spread) and has sold a fraction `s` of a covered call spread, and no premium changes hands. That is only a fair exchange when the two are worth about the same. Cover that starts at today's price is worth roughly as much as **all** of the rise, not a fifth of it, so a seller who asks for a small share should start the cover lower. The app does not calculate a fair share.
+In option terms the owner holds a put (spread) and has sold a fraction `s` of a covered call spread, and no premium changes hands. The web page uses one set of terms: `L = 0`, `F` and `G` the same distance below and above the price, `s = 50%`, and an `M` nobody can reach. The owner then loses at most `Q × (P − F)`, keeps the first gain of the same size and half of the rest. At equal distances the put is worth roughly as much as the whole call, so the seller receives about half of what a dealer would ask. That is a deliberate choice for a rule that fits in one sentence, and the page tells the seller.
 
 ## Protocol fees
 

@@ -46,9 +46,9 @@ export function useQuotes(q: { product: string; expiry: number | null; offers: O
   return { levels, any: !!got?.levels, loading: !!q.expiry && !got && !live.error, refresh: live.refresh };
 }
 
-/** Asks the demo writer's bot for a short floor on demo gold (FIXTURE price), or for a shared gain. */
-export async function askDemoFloor(share = false): Promise<bigint> {
-  const r = await fetch("/api/quote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ product: "TGOLDSIM", share }) });
+/** Asks the demo writer's bot for a shared gain on this product. */
+export async function askDemoShare(product: string): Promise<bigint> {
+  const r = await fetch("/api/quote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ product, share: true }) });
   const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
   if (!r.ok || !j.id) throw new Error(`The demo bot did not answer: ${j.error ?? `error ${r.status}`}`);
   return BigInt(j.id);

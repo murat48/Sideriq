@@ -6,7 +6,7 @@ import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
 import { PlanCard } from "@/components/PlanCard";
 import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, switchesOf, type Position } from "@/lib/protocol";
-import { allDeals, coveredPct, gainCredits, type Deal } from "@/lib/gains";
+import { NO_LIMIT, allDeals, gainCredits, type Deal } from "@/lib/gains";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
@@ -184,7 +184,7 @@ export default function Portfolio() {
     return (
       <Row
         key={`s${g.id}`}
-        title={owns ? `${f7(t.qty, dp)} ${t.instrument} covered below $${fpx(t.floor)} without a fee` : `You cover ${f7(t.qty, dp)} ${t.instrument} below $${fpx(t.floor)} for ${t.share_bps / 100}% of a rise`}
+        title={owns ? `${f7(t.qty, dp)} ${t.instrument} protected below $${fpx(t.floor)}` : `You protect ${f7(t.qty, dp)} ${t.instrument} below $${fpx(t.floor)}`}
         sub={
           st === "Settled"
             ? `The price was $${fpx(g.settle_price)}. ${g.to_owner > 0n ? `${owns ? "You received" : "You paid"} $${f7(g.to_owner)}.` : g.to_seller > 0n ? `${owns ? "The seller received" : "You earned"} ${f7(g.to_seller, 7)} ${t.instrument}, worth $${f7((g.to_seller * g.settle_price) / 10_000_000n)}.` : "Nobody owed anything."}`
@@ -192,7 +192,7 @@ export default function Portfolio() {
               : st === "Open" ? nowS >= Number(t.valid_until) ? `Nobody accepted it in time. Take back your $${f7(g.locked)}.` : `Waiting for an owner · $${f7(g.locked)} locked`
                 : nowS >= due ? "The date has passed. This is settled and paid automatically; you can also do it now."
                   : nowS >= Number(t.expiry) ? "The date has passed. The result comes within about 10 minutes."
-                    : `Counts on ${when(t.expiry)} (${rel(t.expiry)}) · ${owns ? `${t.low > 0n ? `first ${coveredPct(t)}% of a fall` : "whole fall"}; the seller gets ${t.share_bps / 100}% of a rise above $${fpx(t.gain_from)}, at most $${f7(t.max_gain)}` : `you can lose $${f7(g.locked)} and earn at most $${f7(t.max_gain)}`}`
+                    : `Counts on ${when(t.expiry)} (${rel(t.expiry)}) · ${t.low > 0n ? `only down to $${fpx(t.low)} · ` : ""}${owns ? "the seller gets" : "you get"} ${t.share_bps / 100}% of a gain above $${fpx(t.gain_from)}${t.max_gain < NO_LIMIT ? `, at most $${f7(t.max_gain)}` : ""}${owns ? "" : ` · $${f7(g.locked)} locked`}`
         }
         action={st === "Open" ? <Button kind="ghost" onClick={() => cancelGain(g.id)} disabled={tx.busy}>Take it back</Button> : st === "Active" && nowS >= due ? <Button onClick={() => collectGain(g)} disabled={tx.busy}>Get result</Button> : undefined}
       />
