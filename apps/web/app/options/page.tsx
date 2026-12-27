@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PageHeader, useAsync } from "@/components/ui";
 import { CoverSomebody } from "@/components/CoverSomebody";
+import { DealHistory } from "@/components/DealHistory";
 import { MarketClosed } from "@/components/MarketClosed";
 import { ProtectMine } from "@/components/ProtectMine";
 import { D } from "@/lib/config";
@@ -50,6 +51,7 @@ function Options() {
       {covering
         ? <CoverSomebody key={P.id} product={P} deals={deals.data} error={deals.error} spot={spot} usd={usd} refresh={deals.refresh} onDone={done} />
         : <ProtectMine key={P.id} product={P} deals={deals.data} spot={spot} owned={own.data?.id === P.id ? own.data.v : null} onDone={done} />}
+      <DealHistory key={`h${P.id}`} product={P} deals={deals.data} who={w.actor} spot={spot} />
     </>
   );
 }
