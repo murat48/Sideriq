@@ -176,7 +176,7 @@ The pools are real testnet pools, filled with our test tokens. [How each price a
 | Purchases at real 24-hour intervals | ✅ a 7-day gold plan, signed once: [first purchase](https://stellar.expert/explorer/testnet/tx/2d9ec559ac13c6189a7fe10541b726f9ab6620bd2398cd2476461417da2e459c) on 25 December at 21:21 UTC, [second](https://stellar.expert/explorer/testnet/tx/c907fc8e48b60d18b9bcc0c4b6eaa1d466b66fd10f1e7e1a681c3d5d366fdd68) 24 hours later. The plan is still running |
 | Floors and shared gains, settled and paid | ✅ including two accounts with no bot between them; shared gains only on the simulated price |
 | Trades on Soroswap and Aquarius | ✅ real testnet DEXes, pools filled by us |
-| ML-DSA and Ethereum-key accounts | ✅ created and used from the web app |
+| ML-DSA and Ethereum-key accounts | ✅ created and used from the web app. In one deal an ML-DSA account [listed demo gold](https://stellar.expert/explorer/testnet/tx/65ecc7fe219c460d0839fe5cf499bec16d18b619cd9f0515c88a8c71cff87478) and a MetaMask account [took the other side](https://stellar.expert/explorer/testnet/tx/8523c8cd377690a551fec6cbb58a9910398e86327e35c46308ae8734c60ea1ed), with no bot between them |
 | Arbitrum → Stellar → Arbitrum with a token transfer | ✅ twice, once fully automatic |
 | Real USDT0, real gold token, mainnet | ❌ |
 

@@ -949,5 +949,14 @@
     "create_tx": "4a0c37eb28f8e398bff8d5b7ea0baa9f9a21f29d9f44aae03a205b569796f791",
     "first_buy_tx": "2d9ec559ac13c6189a7fe10541b726f9ab6620bd2398cd2476461417da2e459c",
     "tx": "c907fc8e48b60d18b9bcc0c4b6eaa1d466b66fd10f1e7e1a681c3d5d366fdd68"
+  },
+  {
+    "at": "2026-12-27T20:04:15.001Z",
+    "key": "shared_gain_mldsa_and_ethereum_key",
+    "summary": "Shared gain #11 on Demo gold (simulated price, FIXTURE): the owner's account is controlled by an ML-DSA-65 key, the other side's by an Ethereum key in MetaMask, with no bot between them. 0.0035 TGOLDSIM, loss limited to 2%, 3511.00 to 3833.00: +0.69 for the owner, +0.44 in demo gold for the other side, whose 12.04 TESTUSD came back. Both accounts are ours",
+    "create_tx": "65ecc7fe219c460d0839fe5cf499bec16d18b619cd9f0515c88a8c71cff87478",
+    "accept_tx": "8523c8cd377690a551fec6cbb58a9910398e86327e35c46308ae8734c60ea1ed",
+    "tx": "b995b72056ef7b8839e8454f0b8253e4e40707748526ad93b2d3634d0470ea1c",
+    "paid_tx": "d8d679182ed7a4b68bf8be0ca868a0e241bafce1103685d91a9066b9afbd943b"
   }
 ]
