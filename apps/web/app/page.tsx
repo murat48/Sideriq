@@ -114,7 +114,7 @@ export default function Home() {
           <Goal href="/protected?goal=bond" title="Buy gold, then move into bonds" text="At your target it is sold and all of the money buys a US bond token, in one transaction." />
           <Goal href="/sell" title="Sell gold I already have" text="Now, or when the price reaches the level you choose." />
           <Goal href="/options" title="Protect gold I already have" text="Pay another user a fee once. If the price is below your floor on the date, you get the difference." />
-          <Goal href="/options?sell=1" title="Earn a fee by selling a floor" text="You take the other side: lock the full payout first, and lose some of it if the price falls." />
+          <Goal href="/options?sell=1" title="Earn by covering somebody" text="You take the other side: lock the most you can lose, and pay some of it if the price falls." />
         </ul>
         {productById("TGOLDSIM") && (
           <Link href="/protected?goal=demo" className="group mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl bg-slab p-6 text-paper">
