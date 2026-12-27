@@ -119,3 +119,9 @@ Rust (`gateway/src/codec.rs`), Solidity (`SideriqCodec.sol`) and TypeScript (`pa
 ## Web app
 
 Next.js (App Router) reads all state by simulating contract calls through Stellar RPC; there is no backend database. Writes are signed by the wallet the user picks in Stellar Wallets Kit (Freighter/Varial, xBull, LOBSTR, Albedo, …). In "act as smart account" mode, the app records the simulation, signs the smart account's auth entries with ML-DSA-65 in the browser (`signSmartAccountEntries`), re-simulates and submits, and a local testnet fee key pays the fee. In "act as MetaMask account" mode the same flow asks MetaMask for an EIP-712 signature (`eth_signTypedData_v4`, `signEvmAccountEntries`) per authorization entry, and the local fee key submits. `/api/deployments` serves only the public files in `deployments/`.
+
+## MetaMask users: testnet today, mainnet plan
+
+MetaMask has its own Stellar wallet (a G-address derived from the same recovery phrase), and dapps can reach it through MetaMask's SEP-43 adapter (`@metamask/connect-stellar`, bundled in Stellar Wallets Kit). That adapter signs **on Stellar mainnet only**, and a G-address needs a signed trustline before it can hold TGOLD. On testnet MetaMask can therefore neither open the trustline nor sign Stellar transactions, so SIDERIQ gives MetaMask users a Soroban account controlled by their Ethereum key (EIP-712) instead. They trade from it and can withdraw to any Stellar wallet they own (Portfolio → *Withdraw to my Stellar wallet*).
+
+**Mainnet plan (not built or deployed; mainnet needs explicit authorization):** offer the MetaMask Stellar wallet as a receiving and trading option, so gold arrives directly at the user's MetaMask Stellar address after a one-time trustline signed in MetaMask. The EVM-key account would stay as the option for users who do not want to manage a Stellar address. Nothing in this repository runs on mainnet.

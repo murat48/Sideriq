@@ -104,7 +104,7 @@ export default function SystemPage() {
                 {feeds.some(({ feed }) => isFixtureFeed(feed.label))
                   ? "FIXTURE feeds are run by the deployer key: their prices are demo inputs, not market data."
                   : feeds.some(({ feed }) => isRelayFeed(feed.label))
-                    ? "A public market price, posted on this testnet every 5 minutes by one SIDERIQ key. Sources and limits: see README, Prices."
+                    ? "A public market price, posted on this testnet every 5 minutes by one SIDERIQ key. Sources and limits: see docs/PRICES.md."
                   : "This price comes from Reflector's public testnet FX oracle (SEP-40). Reflector publishes on weekdays only, so the guard rejects the price over weekends and option expiries are set on weekdays."}{" "}
                 The guard logic (freshness, deviation, quorum, asset identity) runs on-chain on every read.
               </p>
