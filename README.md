@@ -41,11 +41,12 @@ Tried on testnet with Demo gold (simulated price) and our own accounts:
 
 | Run, 0.05 oz | Price | Owner | Other side |
 |---|---|---|---|
-| Limit my loss (2%), a fall | $3,769 → [$3,326](https://stellar.expert/explorer/testnet/tx/a9a0a2e52f5ef253680694def384440ec06fb2eb3cdd32d6fd719a32e8b3d48d) | −3.77 instead of −22.16 | −18.39 |
+| Limit my loss (2%), a fall, no bot between the two accounts | $3,833 → [$3,326](https://stellar.expert/explorer/testnet/tx/879ca13cfde1807c8aafa1c5476e208e1951888e82ee822339377e26ab743bf9) | −3.83 instead of −25.35 | −21.51 |
+| Limit my loss (2%), a rise | $3,326 → [$3,833](https://stellar.expert/explorer/testnet/tx/25ce4ab7080aacc4bf06f78aa5af1d7f688e2282c4d43dc81b3e92909fbb9bc7) | +14.34 | +11.01 |
 | Half and half, a fall, no bot between the two accounts | $3,769 → [$3,689](https://stellar.expert/explorer/testnet/tx/1f163e060bca99acb2f2b20ff73935cc3748f7bf0e3430511b863691660deef3) | −2.01 | −2.01 |
 | Half and half, a rise | $3,326 → [$3,833](https://stellar.expert/explorer/testnet/tx/5792d435caf75dd30298c6794f1ec9a5c515504b33450e14c757421cb5dfb6c9) | +12.67 | +12.67 |
 
-The first run used the previous version of the contract; the current one has passed only the automatic tests with a payment under that rule. A daily plan can also buy a floor for a fee, a fully collateralized put option. [All runs](docs/EVIDENCE.md).
+A daily plan can also buy a floor for a fee, a fully collateralized put option. [All runs](docs/EVIDENCE.md).
 
 ## The options venue and its oracle guards
 

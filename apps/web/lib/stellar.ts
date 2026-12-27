@@ -238,6 +238,7 @@ const CONTRACT_ERRORS: Record<string, Record<number, string>> = {
 for (const k of ["auto_buy", "auto_switch"]) for (const v of ["v1", "v2", "v3"]) if (D[`${k}_${v}`]) CONTRACT_ERRORS[D[`${k}_${v}`]] = CONTRACT_ERRORS[D[k]];
 for (const k of ["aquarius_adapter", "soroswap_adapter"])
   if (D[k]) CONTRACT_ERRORS[D[k]] = { ...names("BadAmount BadToken Slippage DeliveryMismatch NoPool"), 3: "Slippage (the price moved; try again)" };
+if (D.soroswap_router) CONTRACT_ERRORS[D.soroswap_router] = { 507: "Slippage (the price moved; try again)" };
 // Stellar Asset Contract (TESTUSD, TGOLD) errors.
 const SAC_ERRORS = {
   ...names("InternalError OperationNotSupported AlreadyInitialized Unauthorized Authentication AccountMissing AccountIsNotClassic NegativeAmount Allowance"),
@@ -246,7 +247,7 @@ const SAC_ERRORS = {
   12: "overflow",
   13: "missing trustline (add the asset to the account first)",
 };
-for (const k of ["testusd", "tgold", "tsilver", "teur", "tbond"]) if (D[k]) CONTRACT_ERRORS[D[k]] = SAC_ERRORS;
+for (const k of ["testusd", "tgold", "tsilver", "teur", "tbond", "tgoldsim"]) if (D[k]) CONTRACT_ERRORS[D[k]] = SAC_ERRORS;
 if (D.test_amm) CONTRACT_ERRORS[D.test_amm] = { ...names("BadToken BadAmount Slippage NoLiquidity Overflow"), 3: "Slippage (the price moved; try again)" };
 
 /** The contract that first raised the error, from the simulation's diagnostic events (oldest first). */

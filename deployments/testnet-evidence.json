@@ -911,5 +911,34 @@
       "accept_tx": "f83d5fda16f39224284c5bbc8867f672c7698e56d8c9657d6700c6dbfd5c3c72",
       "settle_tx": "5792d435caf75dd30298c6794f1ec9a5c515504b33450e14c757421cb5dfb6c9"
     }
+  },
+  {
+    "at": "2026-12-27T13:59:37.747Z",
+    "kind": "shared_gain_limit_loss_v3_demo_gold",
+    "contract": "CC5YJHWUYVPDBJY5H5SVYSBWNHCB4RUHBB2PZ2C4OXB573T3VQDLF73B",
+    "note": "FIXTURE price (simulated). 'Limit my loss' (2%, first gain 2%, then half) on the contract in use, with a payment in both directions. 0.05 oz each, ML-DSA test accounts and our demo bot, all ours; the starts were chosen to show each ending. Settled and paid by the order bot.",
+    "fall": {
+      "deal": 8,
+      "with": "two accounts, no bot between them",
+      "start": 3832.9969,
+      "settle": 3326.0957,
+      "locked": 187.8168,
+      "owner_received_testusd": 21.5121,
+      "create_tx": "d78c72cc6b4ec84fa1415ca4555dfa42cd447748eddcb7887082fb9f722a9154",
+      "accept_tx": "a78a72711ec527b3cf09eef3c99e3273cbde091da3d6b37bedbb1e339914c482",
+      "settle_tx": "879ca13cfde1807c8aafa1c5476e208e1951888e82ee822339377e26ab743bf9",
+      "paid_tx": "4602926c4a7f0a1cf2af2b02277a829fe50fad5787c60d5ce4eadd89fbc03501"
+    },
+    "rise": {
+      "deal": 7,
+      "with": "demo bot",
+      "start": 3326.0957,
+      "settle": 3832.9969,
+      "locked": 162.9787,
+      "other_side_received_tgoldsim": 0.0028722,
+      "create_tx": "6f99ae84bc16ace549dc2b0a761bd22ecefbcd9d8148b54fb028267a572672b2",
+      "accept_tx": "a558afb868516d2f5eb7afd5e566384b01546dc5d57b18192176ef52bf7f8010",
+      "settle_tx": "25ce4ab7080aacc4bf06f78aa5af1d7f688e2282c4d43dc81b3e92909fbb9bc7"
+    }
   }
 ]

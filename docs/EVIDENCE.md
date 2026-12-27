@@ -61,11 +61,13 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 
 **Half and half, always.** Two more runs of 0.05 oz. The price [fell from $3,769 to $3,689](https://stellar.expert/explorer/testnet/tx/1f163e060bca99acb2f2b20ff73935cc3748f7bf0e3430511b863691660deef3): 4.01 lost, 2.01 by each side. It [rose from $3,326 to $3,833](https://stellar.expert/explorer/testnet/tx/5792d435caf75dd30298c6794f1ec9a5c515504b33450e14c757421cb5dfb6c9): 25.35 gained, 12.67 for each side.
 
+**Limited loss on the contract in use.** The same rule as in the table above, 2% and 0.05 oz, repeated on the third version. The price [fell from $3,833 to $3,326](https://stellar.expert/explorer/testnet/tx/879ca13cfde1807c8aafa1c5476e208e1951888e82ee822339377e26ab743bf9): the gold lost 25.35, the other side [paid 21.51](https://stellar.expert/explorer/testnet/tx/4602926c4a7f0a1cf2af2b02277a829fe50fad5787c60d5ce4eadd89fbc03501), so the owner lost 3.83. It [rose from $3,326 to $3,833](https://stellar.expert/explorer/testnet/tx/25ce4ab7080aacc4bf06f78aa5af1d7f688e2282c4d43dc81b3e92909fbb9bc7): of 25.35 gained, 14.34 stayed with the owner and 11.01 went to the other side.
+
 **Keeping the ounces.** After another rise the other side's share left the owner with 0.0478 of 0.05 oz. One button in **My gold** [bought the missing part for 7.77 dollars](https://stellar.expert/explorer/testnet/tx/2cccfd17faba04360efe10d9d828fca8c559e01e48e43c2064cc2489ad233ed8). After the fall above, the same button [turned the 18.39 dollars into about 0.0055 oz more](https://stellar.expert/explorer/testnet/tx/1f096964ef8a043351b122983fe10820ab9ae3b4cf47b4f82a8600de6ebf782d).
 
 ## Every feature with its evidence
 
-The "limited loss" runs of the shared gain used the second version of its contract, "half and half" the third, which is the one in use.
+The first "limited loss" runs of the shared gain used the second version of its contract. Both rules have since run on the third, which is the one in use (`shared_gain_limit_loss_v3_demo_gold`, `shared_gain_even_demo_gold` evidence).
 
 | Feature | Status | Evidence |
 |---|---|---|
