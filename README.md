@@ -215,6 +215,17 @@ To run your own order bot, install the [Stellar CLI](https://developers.stellar.
 stellar keys generate sideriq-orders --network testnet --fund
 ```
 
+### Optional settings
+
+The app runs without these. They go in `apps/web/.env.local`, or in the hosting service's secret settings. Both are private keys of test accounts: never commit them, and never give them a name that starts with `NEXT_PUBLIC_`.
+
+| Name | What it is for | Without it |
+|---|---|---|
+| `FAUCET_SECRET` | Stellar account that gives out test dollars | The app buys them with free test XLM instead |
+| `EVM_FAUCET_KEY` | Arbitrum account that gives out test dollars | "Get 2,000 test TESTUSD" on the Ethereum page does not work |
+
+The team creates them with `scripts/setup-faucet.sh` and `scripts/ts/setup-evm-faucet.ts`. Settings for the deployment scripts are in [.env.example](.env.example).
+
 ### Good to know
 
 - **Port 3000 is in use:** `PORT=3001 npm run demo`.
