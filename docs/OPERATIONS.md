@@ -16,6 +16,7 @@ npm run build:contracts     # build all Soroban wasm
 npm run build               # SDK + web production build
 ./scripts/check-abi.sh      # gateway<->engine ABI mirror check (cross-SDK)
 
+npm run sandbox             # your own keys, contracts, tokens and pools on testnet (refuses to run where the team's key is)
 npm run deploy:testnet      # idempotent testnet deployment → deployments/testnet.json
 npm run seed:testnet        # mint test tokens, AMM liquidity, FIXTURE prices, offers
 npm run keeper:fixture      # post FIXTURE XAU prices (only for offers #1–#2, which snapshot the FIXTURE policy)

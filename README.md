@@ -6,7 +6,7 @@
 
 **[Try it live: sideriq.vercel.app](https://sideriq.vercel.app)** (Stellar testnet, nothing to install, no wallet needed)
 
-*Our bots post the prices, from the team's computer. If a price is old, they are off at that moment: please try again later. Installing the project does not help, because only our key can post prices. Until then, the [recorded transactions](docs/EVIDENCE.md) show every step.*
+*Our bots post the prices, from the team's computer. If a price is old, they are off at that moment: please try again later, or [run your own sandbox](#your-own-sandbox-your-keys-your-bots), which does not need us. The [recorded transactions](docs/EVIDENCE.md) show every step.*
 
 [Guide and local setup](#try-it) · [What works today](#what-works-today) · [All transactions](docs/EVIDENCE.md)
 
@@ -179,7 +179,7 @@ Tried on testnet:
 
 **Online:** open [sideriq.vercel.app](https://sideriq.vercel.app) and follow the steps under "A whole plan in about ten minutes".
 
-**On your computer:** you need [Node.js](https://nodejs.org) 22.12 or later and Git, on Linux, macOS or Windows with WSL. No key, wallet, `.env` file or deployment is needed: the contracts are already on Stellar testnet.
+**On your computer, with our bots:** you need [Node.js](https://nodejs.org) 22.12 or later and Git, on Linux, macOS or Windows with WSL. No key, wallet, `.env` file or deployment is needed: the contracts are already on Stellar testnet.
 
 ```bash
 git clone https://github.com/murat48/Sideriq.git
@@ -188,7 +188,7 @@ npm install
 npm run demo        # builds the app, then open http://localhost:3000
 ```
 
-The terminal says that the bots were not started. That is expected: the SIDERIQ team runs them (see below).
+The terminal says that the bots were not started. That is expected: this way uses the SIDERIQ team's bots. To run everything yourself, set up your own sandbox below.
 
 **A whole plan in about ten minutes**
 
@@ -198,28 +198,53 @@ The terminal says that the bots were not started. That is expected: the SIDERIQ 
 4. Set 1 day, sell at **+5%**, then buy the **US bond token**, and sign once. Start when the chart is near its lowest point, at about minute 7, 17, 27 and so on of the hour.
 5. The purchase appears within one or two minutes, and the sale into the bond token when the price is up 5%. Each step links to its transaction.
 
-To try **Price floors**, use two accounts in two browser profiles: one lists gold, the other takes the listing. The demo bot buttons on that page need the team's key.
+To try **Price floors**, use two accounts in two browser profiles: one lists gold, the other takes the listing. The demo bot buttons on that page work in your own sandbox only.
+
+### Your own sandbox: your keys, your bots
+
+One command creates your own keys and your own copy of the contracts on Stellar testnet. After that nothing depends on the team.
+
+1. Install the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli) 30 or later. `python3` and `curl` are needed too. Rust is not.
+2. In the project folder, after `npm install`:
+
+```bash
+npm run sandbox     # about 7 minutes, once; if it stops, run it again and it continues
+npm run demo        # the app and all your bots, then open http://localhost:3000
+```
+
+**The keys.** You do not write any key into a file. The command creates these six in the Stellar CLI's own keystore (`~/.config/stellar/identity`, see them with `stellar keys ls`) and gives each free test XLM. The bots read them from there.
+
+| Key | What it does |
+|---|---|
+| `sideriq-deployer` | Admin of your contracts; posts the gold, silver and bond prices |
+| `sideriq-usd-issuer` | Issues your test tokens |
+| `sideriq-sim` | Posts the simulated price of Demo gold |
+| `sideriq-orders` | Makes due purchases, sales and payouts |
+| `sideriq-writer` | The demo bot: sells price floors and takes the other side |
+| `sideriq-pools` | Keeps the test pools at the market price |
+
+Never use these keys on mainnet. Your contract addresses are written to `deployments/testnet.json`; the team's are kept in `deployments/testnet.team.json`. To go back to the team's contracts:
+
+```bash
+mv deployments/testnet.team.json deployments/testnet.json
+```
+
+**Not in the sandbox:** paying from Arbitrum through LayerZero, and the Aquarius pools. Trades run on Soroswap. The recorded evidence on the Activity page is still the team's.
 
 ### The bots
 
-Contracts cannot start by themselves, so small programs post prices and send due transactions. They work through the chain, so one running copy serves everybody.
+Contracts cannot start by themselves, so small programs post prices and send due transactions. `npm run demo` starts every bot whose key is on the computer.
 
-| Bot | What it does | Who can run it |
-|---|---|---|
-| Price relay | Posts gold, silver and bond prices every 5 minutes | only the team: the contracts accept one key |
-| Demo gold | Posts the simulated price every 30 seconds | only the team |
-| Quote bot | Sells price floors and takes the other side on Demo gold | the team's demo seller |
-| Pool keeper | Keeps the test pools at the market price | the team, with its own test tokens |
-| Order bot | Makes due purchases, sales and payouts | anyone |
-| Cross-chain keeper | Finishes orders that come from Arbitrum | anyone |
+| Bot | What it does | On the team's contracts | In your sandbox |
+|---|---|---|---|
+| Price relay | Posts gold, silver and bond prices every 5 minutes | team only | you |
+| Demo gold | Posts the simulated price every 30 seconds | team only | you |
+| Quote bot | Sells price floors and takes the other side on Demo gold | team | you |
+| Pool keeper | Keeps the test pools at the market price | team | you |
+| Order bot | Makes due purchases, sales and payouts | anyone | you |
+| Cross-chain keeper | Finishes orders that come from Arbitrum | anyone | not included |
 
-**If a price is missing or old,** the team's bots are not running at that moment, or the market is closed. The contracts then refuse to trade, and nothing is lost. This is the same on the website and on your computer: running `npm run demo` yourself does not start the price bots, so try again later. **More → System & evidence** shows the age of each price.
-
-To run your own order bot, install the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli), create its key once, and start the demo again. `npm run demo` starts every bot whose key it finds:
-
-```bash
-stellar keys generate sideriq-orders --network testnet --fund
-```
+Only one key may post a price because a false price could move somebody's money. If a price is missing or old, the bots are off or that market is closed: the contracts then refuse to trade, and nothing is lost. **More → System & evidence** shows the age of each price.
 
 ### Optional settings
 

@@ -25,7 +25,7 @@ export default function Activity() {
     const latest = (await server.getLatestLedger()).sequence;
     const r = await server.getEvents({
       startLedger: Math.max(latest - 17_000, 1),
-      filters: [{ type: "contract", contractIds: [D.options_market, D.order_engine, D.auto_switch, D.gateway, D.registry] }, { type: "contract", contractIds: [D.gain_share, D.gain_share_v1, D.gain_share_v2] }], // five contracts per filter at most
+      filters: [{ type: "contract", contractIds: [D.options_market, D.order_engine, D.auto_switch, D.gateway, D.registry] }, { type: "contract", contractIds: [D.gain_share, D.gain_share_v1, D.gain_share_v2].filter(Boolean) }], // five contracts per filter at most
       limit: 200,
     });
     return r.events

@@ -19,6 +19,7 @@
     "build:contracts": "cd contracts/stellar && stellar contract build && cd ../stellar-lz && stellar contract build --package sideriq-gateway && stellar contract build --package sideriq-testusd-oft",
     "deploy:testnet": "./scripts/deploy-testnet.sh",
     "seed:testnet": "./scripts/seed-testnet.sh",
+    "sandbox": "./scripts/sandbox.sh",
     "demo": "node scripts/demo.mjs",
     "demo:dev": "node scripts/demo.mjs dev",
     "demo:web": "npm -w @sideriq/web run dev",

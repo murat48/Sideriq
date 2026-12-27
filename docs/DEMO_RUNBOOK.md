@@ -14,7 +14,7 @@ for k in sideriq-deployer sideriq-keeper sideriq-writer sideriq-user sideriq-ord
 done
 ```
 
-To redeploy your own instance instead of using ours, run `npm run build:contracts && npm run deploy:testnet && npm run seed:testnet`.
+For your own instance instead of ours, run `npm run sandbox` ([README](../README.md#your-own-sandbox-your-keys-your-bots)).
 
 ## 1. Oracle prices
 
