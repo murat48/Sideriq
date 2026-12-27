@@ -36,7 +36,9 @@ function Figure({ label, value, note, tone = "text-fg" }: { label: string; value
  * One auto-buy plan: what was paid, what it is worth now, when it buys next, and the button that ends it.
  * `compact` is the row used in lists: the same facts in two lines, the rest under "Details".
  */
-export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & { buys: PlanBuyNow[] }; onChange: () => void; compact?: boolean }) {
+export const STOPPED = "Your plan is stopped. The money it had not used is back on your account.";
+
+export function PlanCard({ plan: p, onChange, onStopped, compact = false }: { plan: Plan & { buys: PlanBuyNow[] }; onChange: () => void; onStopped?: (hash: string) => void; compact?: boolean }) {
   const act = useAct();
   const tx = useTx();
   const P = productById(p.instrument);
@@ -58,7 +60,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
   const floor = guarded.reduce((a, b) => a + (b.received * b.strike) / S7, 0n);
   const value = open && !px ? null : sum((b) => (worth(b) ?? 0n) + b.paid);
   const g = value !== null && paid > 0n ? gain(value, paid) : null;
-  const stop = () => tx.run((st) => act(p.contract, "stop", [u64(p.id)], st)).then(onChange);
+  const stop = () => tx.run((st) => act(p.contract, "stop", [u64(p.id)], st)).then((r) => { if (r) onStopped?.(r.hash); onChange(); });
   // the transactions behind the card; looked up again when a purchase or a sale is added, and while one is still missing
   const settled = p.buys.filter((b) => b.sold > 0n).length;
   const lacking = useRef(true);
@@ -88,7 +90,7 @@ export function PlanCard({ plan: p, onChange, compact = false }: { plan: Plan & 
     return () => clearInterval(t);
   }, [buying]);
   const next = late < 0 ? `Next purchase ${time(p.next_run)}`
-    : late < 120 ? "Buying now. This takes about half a minute."
+    : late < 120 ? "Buying now. This usually takes one or two minutes."
       : p.terms.with_put === false ? "Waiting for a live market price and a pool close to it. It buys as soon as both are there."
         : "Waiting for a live market price and a price floor that fits. It buys as soon as both are there.";
 

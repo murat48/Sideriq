@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { FEE_BPS, ORDER_DAYS, PLAN_MAX_DEV_BPS, planFloor, planOffers, planSpend, planSplit, planTerms } from "@sideriq/sdk";
 import { Chip, Line, Outcome, Question, Step } from "./Choices";
 import { ConnectAccount } from "./ConnectAccount";
-import { PlanCard } from "./PlanCard";
+import { PlanCard, STOPPED } from "./PlanCard";
 import { PlanChart } from "./PlanChart";
 import { Advanced, Button, Card, Field, Input, Select, TxLink, TxStatus, useAsync, useTx } from "./ui";
 import { useAct } from "@/lib/act";
@@ -60,7 +60,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
   const [days, setDays] = useState(goal === "demo" ? "1" : "7");
   const [every, setEvery] = useState(DAY);
   const [max, setMax] = useState("");
-  const [made, setMade] = useState<{ hash: string; once: boolean } | null>(null);
+  const [made, setMade] = useState<{ hash: string; what: "once" | "plan" | "stopped" } | null>(null);
 
   const bal = useAsync(async () => (w.actor ? balance(D.testusd, w.actor) : null), [w.actor], 20_000);
   const plans = useAsync(async () => (w.actor ? plansOf(w.actor) : []), [w.actor], 15_000);
@@ -159,12 +159,12 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
       })], st);
     });
     if (!r) return;
-    setMade({ hash: r.hash, once: runs === 1 });
+    setMade({ hash: r.hash, what: runs === 1 ? "once" : "plan" });
     setForm(false);
     bal.refresh();
     plans.refresh();
   }
-  // a one-day plan is finished half a minute after it starts, so the newest purchase stays on the page; the rest is in My gold
+  // a one-day plan is finished a minute or two after it starts, so the newest purchase stays on the page; the rest is in My gold
   const latest = plans.data?.find((p) => p.status[0] === "Done" && Number(p.created_at) > Date.now() / 1000 - DAY);
   const shown = plans.data?.filter((p) => p.status[0] === "Active" || p === latest) ?? [];
   const more = (plans.data ?? []).filter((p) => p.buys.length > 0 && !shown.includes(p)).length;
@@ -187,7 +187,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
       <section className="rounded-xl bg-panel p-5" aria-label="Price and purchases"><PlanChart key={P.id} product={P} prices={line} buys={dots} loading={past.loading || past.data?.id !== P.id && !past.error} /></section>
       {made && (
         <div className="rounded-md border border-ok/30 bg-ok/5 p-4">
-          <p className="text-base text-fg">{made.once ? "Done. The purchase is made within about half a minute and stays below." : "Your plan is running. You do not need to keep this page open."}</p>
+          <p className="text-base text-fg">{made.what === "once" ? "Done. The purchase is usually made within one or two minutes and stays below." : made.what === "stopped" ? STOPPED : "Your plan is running. You do not need to keep this page open."}</p>
           <p className="mt-2 text-sm text-mute"><TxLink hash={made.hash} /></p>
         </div>
       )}
@@ -334,7 +334,7 @@ export function AutoPlan({ goal }: { goal?: Goal }) {
         </Card>
       </div>
     </div>}
-      {shown.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} onChange={() => (plans.refresh(), bal.refresh())} />)}
+      {shown.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} onChange={() => (plans.refresh(), bal.refresh())} onStopped={(hash) => setMade({ hash, what: "stopped" })} />)}
       {more > 0 && <p className="text-sm"><Link href="/portfolio" className="font-medium text-accent hover:underline">{more} earlier plan{more === 1 ? "" : "s"} in My gold</Link></p>}
     </div>
   );

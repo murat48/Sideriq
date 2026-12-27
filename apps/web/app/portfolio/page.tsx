@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Addr, Advanced, Badge, Button, Card, Empty, PageHeader, TxStatus, useAsync, useTx } from "@/components/ui";
+import { Addr, Advanced, Badge, Button, Card, Empty, PageHeader, TxLink, TxStatus, useAsync, useTx } from "@/components/ui";
 import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
-import { PlanCard } from "@/components/PlanCard";
+import { PlanCard, STOPPED } from "@/components/PlanCard";
 import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, switchesOf, type Position } from "@/lib/protocol";
 import { allDeals, isEven, gainCredits, type Deal } from "@/lib/gains";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
@@ -39,6 +39,7 @@ export default function Portfolio() {
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
+  const [stopped, setStopped] = useState<string | null>(null); // the transaction that stopped a plan here
   const who = w.actor;
   const data = useAsync(async () => {
     if (!who) return null;
@@ -271,7 +272,7 @@ export default function Portfolio() {
             <div className="-my-4 divide-y divide-line">
               {ready.map(guaranteeRow)}
               {gainsNow.map(gainRow)}
-              {running.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}
+              {running.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} onStopped={setStopped} />)}
               {ownMoves.map(moveRow)}
               {planMoves.length > 0 && (
                 <Row title={`${planMoves.length} purchase${planMoves.length === 1 ? "" : "s"} from your plans will be sold at your target and turned into ${[...new Set(planMoves.map((o) => o.terms.to))].join(", ")}`} sub="Waiting for the price">
@@ -297,6 +298,7 @@ export default function Portfolio() {
           )}
         </Card>
       </div>
+      {stopped && <p className="text-base text-fg">{STOPPED} <TxLink hash={stopped} /></p>}
       <TxStatus s={tx} />
       {w.actAs !== "wallet" && (
         <Advanced title="Withdraw to a Stellar wallet">
