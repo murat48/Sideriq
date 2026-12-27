@@ -4,6 +4,8 @@
 
 **Buy gold every day, protect it if you want, and rotate into bonds. One signature.**
 
+[Try it in a few minutes](#try-it) · [What works today](#what-works-today) · [All transactions](docs/EVIDENCE.md)
+
 SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three steps:
 
 | 1. Buy | 2. Protect (optional) | 3. Rotate (optional) |
@@ -171,15 +173,55 @@ Tried on testnet:
 
 ## Try it
 
+You need [Node.js](https://nodejs.org) 22.12 or later and Git, on Linux, macOS or Windows with WSL. No key, wallet, `.env` file or deployment is needed: the contracts are already on Stellar testnet.
+
 ```bash
+git clone https://github.com/murat48/Sideriq.git
+cd Sideriq
 npm install
-./scripts/setup-faucet.sh   # once: enables the in-app test dollars
-npm run demo                # then open http://localhost:3000
+npm run demo        # builds the app, then open http://localhost:3000
 ```
 
-You need Node 22.12 or later, the Stellar CLI, and funded testnet identities for the bots. The contracts are already deployed. Choose **Demo gold** on the **Buy** or **Price floors** page to see a whole deal in minutes; if you are alone, the demo bot can take the other side. The [step-by-step guide](docs/DEMO_RUNBOOK.md) and [all commands](docs/OPERATIONS.md) have the details.
+The terminal says that the bots were not started. That is expected: the SIDERIQ team runs them (see below).
 
-To run the tests you also need Rust 1.96.0 with the `wasm32v1-none` target: `npm test`.
+**A whole plan in about ten minutes**
+
+1. On the home page choose the **ML-DSA account** and create it. Download the key file when asked. A Stellar wallet set to Testnet works too.
+2. Click **Get 5,000 test TESTUSD**. It takes about 10 seconds.
+3. Open **Buy** and choose **Demo gold**. Its price is simulated and moves 8% up and down every 10 minutes, so it also works at weekends, when real gold has no price.
+4. Set 1 day, sell at **+5%**, then buy the **US bond token**, and sign once. Start when the chart is near its lowest point, at about minute 7, 17, 27 and so on of the hour.
+5. The purchase appears within one or two minutes, and the sale into the bond token when the price is up 5%. Each step links to its transaction.
+
+To try **Price floors**, use two accounts in two browser profiles: one lists gold, the other takes the listing. The demo bot buttons on that page need the team's key.
+
+### The bots
+
+Contracts cannot start by themselves, so small programs post prices and send due transactions. They work through the chain, so one running copy serves everybody.
+
+| Bot | What it does | Who can run it |
+|---|---|---|
+| Price relay | Posts gold, silver and bond prices every 5 minutes | only the team: the contracts accept one key |
+| Demo gold | Posts the simulated price every 30 seconds | only the team |
+| Quote bot | Sells price floors and takes the other side on Demo gold | the team's demo seller |
+| Pool keeper | Keeps the test pools at the market price | the team, with its own test tokens |
+| Order bot | Makes due purchases, sales and payouts | anyone |
+| Cross-chain keeper | Finishes orders that come from Arbitrum | anyone |
+
+**If a price is missing or old,** the team's bots are not running at that moment, or the market is closed. The contracts then refuse to trade, and nothing is lost. **More → System & evidence** shows the age of each price.
+
+To run your own order bot, install the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli), create its key once, and start the demo again. `npm run demo` starts every bot whose key it finds:
+
+```bash
+stellar keys generate sideriq-orders --network testnet --fund
+```
+
+### Good to know
+
+- **Port 3000 is in use:** `PORT=3001 npm run demo`.
+- **Test dollars fail:** wait a minute and try again; they depend on Stellar's free testnet service.
+- **Paying from Arbitrum** needs test ETH, and the app's Arbitrum test dollars need the team's key. The [recorded run](#layerzero-pay-on-arbitrum-own-on-stellar) shows the whole path.
+- **Tests:** `npm test` also needs Rust 1.96.0 with the `wasm32v1-none` target.
+- **More:** [step-by-step demo guide](docs/DEMO_RUNBOOK.md) and [all commands, including deployment](docs/OPERATIONS.md).
 
 ## How it works underneath
 
@@ -260,7 +302,7 @@ All SIDERIQ code was written during the hackathon. Third-party components are:
 - Third-party testnet contracts called (not vendored): Reflector FX oracle, Soroswap router/factory, Aquarius router and pools.
 - soroban-sdk 30.0.0 / 25.1.1.
 - `@stellar/stellar-sdk` 17.4.0, `@noble/post-quantum` 0.8.0, `ml-dsa` 0.1.3 (Rust tests only).
-- Next.js 16, React 19, Tailwind 4, ethers 6, Stellar Wallets Kit 2.8.0 (MIT).
+- Next.js 16, React 19, Tailwind 4, ethers 6, Stellar Wallets Kit 2.8.0 (MIT), Vercel Analytics 2 (counts visits only where the app is hosted on Vercel).
 
 See [docs/HACKATHON_CONTRIBUTIONS.md](docs/HACKATHON_CONTRIBUTIONS.md).
 

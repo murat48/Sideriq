@@ -8,11 +8,18 @@
 // does on a live market; without it the price guards would refuse to buy.
 // It also keeps the contracts' storage lifetime (TTL) two days above the point where they
 // would renew it themselves, which blocks swaps while testnet rent is high.
-// Ctrl-C stops everything. If the keeper cannot start (no `sideriq-keeper` identity
-// in the Stellar CLI keystore), the web app keeps running and a note is shown.
-import { spawn } from "node:child_process";
+// Ctrl-C stops everything. A bot whose key is not in this computer's Stellar CLI keystore is not
+// started. On a fresh clone that is all of them: the web app then uses the prices and offers that
+// the SIDERIQ team's bots put on chain.
+import { spawn, spawnSync } from "node:child_process";
 
 const kids = [];
+const missing = [];
+/** Starts a bot if its key is here. Only the public address is read. */
+function bot(name, key, script) {
+  if (spawnSync("stellar", ["keys", "address", key], { stdio: "ignore" }).status !== 0) return void missing.push(name);
+  run(name, process.execPath, ["--experimental-strip-types", `scripts/ts/${script}.ts`], { essential: false });
+}
 function run(name, cmd, args, { essential }) {
   const p = spawn(cmd, args, { stdio: "inherit" });
   kids.push(p);
@@ -45,16 +52,18 @@ function stop() {
 process.on("SIGINT", () => (stop(), process.exit(0)));
 process.on("SIGTERM", () => (stop(), process.exit(0)));
 
-run("keeper", process.execPath, ["--experimental-strip-types", "scripts/ts/crosschain-watch.ts"], { essential: false });
+bot("keeper", process.env.KEEPER ?? "sideriq-keeper", "crosschain-watch");
 // Testnet contracts cannot read mainnet prices: the relay posts them every 5 minutes.
-run("price relay", process.execPath, ["--experimental-strip-types", "scripts/ts/price-relay.ts"], { essential: false });
+bot("price relay", process.env.RELAY_ADMIN ?? "sideriq-deployer", "price-relay");
 // The demo writer's offers: priced from volatility, replaced when they go stale or sell out.
-run("quote bot", process.execPath, ["--experimental-strip-types", "scripts/ts/quote-bot.ts"], { essential: false });
+bot("quote bot", process.env.WRITER ?? "sideriq-writer", "quote-bot");
 // Stop-loss and limit orders created on Stellar: executed when their price is reached.
-run("order bot", process.execPath, ["--experimental-strip-types", "scripts/ts/order-bot.ts"], { essential: false });
+bot("order bot", process.env.ORDER_BOT ?? "sideriq-orders", "order-bot");
 // "Demo gold": a FIXTURE product with a simulated price, to show a whole plan in minutes.
-run("demo gold", process.execPath, ["--experimental-strip-types", "scripts/ts/sim-price.ts"], { essential: false });
-run("pool keeper", process.execPath, ["--experimental-strip-types", "scripts/ts/rebalance-pool.ts"], { essential: false });
+bot("demo gold", process.env.SIM_KEY ?? "sideriq-sim", "sim-price");
+bot("pool keeper", process.env.POOL_KEEPER ?? "sideriq-pools", "rebalance-pool");
+if (missing.length)
+  console.log(`[demo] not started, no key on this computer: ${missing.join(", ")}.\n[demo] The app works without them while the SIDERIQ team's bots are running: see "Try it" in README.md.`);
 // Contract lifetimes: checked now and every 6 hours (after a failure, again in 15 minutes).
 let ttlTimer;
 let stopping = false;

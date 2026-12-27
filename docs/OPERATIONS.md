@@ -36,7 +36,8 @@ node --experimental-strip-types scripts/ts/oft-wire.ts     # Stellar OFT peer + 
 node --experimental-strip-types scripts/ts/oft-bridge.ts   # bridge TESTUSD Stellar -> Arbitrum
 npm -w @sideriq/evm run submit-funded:arbsep # OFT-funded intent from Arbitrum Sepolia
 node --experimental-strip-types scripts/ts/lz-compose.ts 0x<src tx>   # permissionless lz_compose
-./scripts/setup-faucet.sh                   # Stellar TESTUSD faucet for the web app (server-only key)
+./scripts/open-faucet.sh                    # team: puts TESTUSD on sale for test XLM, so a clone without keys has a faucet
+./scripts/setup-faucet.sh                   # team: Stellar TESTUSD faucet for the web app (server-only key)
 EVM_DEPLOYER_KEY=0x… node --experimental-strip-types scripts/ts/setup-evm-faucet.ts  # Arbitrum TESTUSD faucet
 node --experimental-strip-types scripts/ts/deploy-evm-account.ts   # upload evm_account wasm + deploy its factory
 node --experimental-strip-types scripts/ts/evm-account-demo.ts     # on-chain demo: Ethereum key -> Stellar account -> protected buy
@@ -57,7 +58,7 @@ npm run ttl                 # contract lifetimes on testnet; -- --days 2 extends
 npm run demo                # web app at http://localhost:3000 + the always-on cross-chain keeper + the price relay (gold, silver, bond) + the quote bot + the order bot + the pool keeper + the contract lifetime top-up
 ```
 
-**Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+**Demo start:** `npm install` and `npm run demo`, then open http://localhost:3000. Bots whose key is not in the Stellar CLI keystore are skipped. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
 
 Test totals at the time of writing are 194 passing:
 

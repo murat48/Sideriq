@@ -4,6 +4,8 @@ Everything below runs against the contracts that are already deployed on Stellar
 
 ## 0. Setup (once)
 
+To only use the app, follow [Try it](../README.md#try-it): no key is needed. The rest of this section is for the team, whose bots post the prices.
+
 ```bash
 npm install
 # Stellar CLI identities used by the scripts (testnet, friendbot-funded):
@@ -50,7 +52,7 @@ The demo writer locks the collateral and `sideriq-user` pays the premium. The de
 npm run demo                    # builds, then http://localhost:3000 + the always-on cross-chain keeper (demo:dev = live reload)
 ```
 
-The home page has a **Get started** checklist: connect a wallet (Stellar Wallets Kit: Freighter/Varial, xBull, LOBSTR, Albedo, …, switched to **Testnet**), get test XLM from friendbot, enable the TESTUSD/TGOLD trustlines with one signature, and get 5 000 TESTUSD from the in-app faucet. The faucet needs `./scripts/setup-faucet.sh` once (it writes the server-only `FAUCET_SECRET` to `apps/web/.env.local`). Without it, add a trustline to `TESTUSD:GBGVGMO6HFI777ZAFFHWB4BZETECQ6AGRVWH5EMWE7RBKB2I756FGACT` in your wallet, then send some from a funded CLI identity:
+The home page has a **Get started** checklist: connect a wallet (Stellar Wallets Kit: Freighter/Varial, xBull, LOBSTR, Albedo, …, switched to **Testnet**), get test XLM from friendbot, enable the TESTUSD/TGOLD trustlines with one signature, and get 5 000 TESTUSD from the in-app faucet. The faucet pays from the team's account if `./scripts/setup-faucet.sh` wrote `FAUCET_SECRET` to `apps/web/.env.local`. Without it, the app buys the TESTUSD with friendbot XLM from a standing offer on the testnet exchange (`./scripts/open-faucet.sh` refills it). By hand: add a trustline to `TESTUSD:GBGVGMO6HFI777ZAFFHWB4BZETECQ6AGRVWH5EMWE7RBKB2I756FGACT` in your wallet, then send some from a funded CLI identity:
 
 ```bash
 stellar contract invoke --network testnet --source sideriq-user \
