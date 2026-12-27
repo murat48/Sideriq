@@ -86,6 +86,38 @@ Only the authorization of this account's actions is post-quantum: the network's 
 
 The pools are real testnet pools, filled with our test tokens. [How each price arrives](docs/PRICES.md).
 
+## Contracts
+
+Each address opens in the block explorer.
+
+**Stellar testnet**
+
+| Contract | What it does | Address | Code |
+|---|---|---|---|
+| Daily buy plans | holds a plan's deposit, buys on each date, places the sell or switch order | [`CBZW…IG6O`](https://stellar.expert/explorer/testnet/contract/CBZWT7WHMEXWHL4GCGKXL52BGQZCM2SKLYPORAYK6BRN62RC2AJXIG6O) | [source](contracts/stellar/contracts/auto_buy) |
+| Switch orders | at your price, sells one token and buys another | [`CBTQ…PR7B`](https://stellar.expert/explorer/testnet/contract/CBTQNAIAX5MFYDFLSMX5RMUBKLJAUILHVRYIR4A5LLDFUJFFS5ANPR7B) | [source](contracts/stellar/contracts/auto_switch) |
+| Options market | price floors, with the seller's full deposit locked | [`CCKM…6D6V`](https://stellar.expert/explorer/testnet/contract/CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V) | [source](contracts/stellar/contracts/options_market) |
+| Shared gains | a floor without a fee: a rise is shared | [`CC5Y…F73B`](https://stellar.expert/explorer/testnet/contract/CC5YJHWUYVPDBJY5H5SVYSBWNHCB4RUHBB2PZ2C4OXB573T3VQDLF73B) | [source](contracts/stellar/contracts/gain_share) |
+| Order engine | spot, limit and stop orders, and buying with a floor | [`CC5C…JBZ3`](https://stellar.expert/explorer/testnet/contract/CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3) | [source](contracts/stellar/contracts/order_engine) |
+| Registry | the allowed assets and the oracle guard | [`CCIQ…JMQJ`](https://stellar.expert/explorer/testnet/contract/CCIQVCBD23KLQZHFPHHPZ6E3HN2QOWOVMEW5VABMHY5AFIMXUL7CJMQJ) | [source](contracts/stellar/contracts/registry) |
+| Soroswap adapter | trades in Soroswap pools | [`CDE7…R7AN`](https://stellar.expert/explorer/testnet/contract/CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN) | [source](contracts/stellar/contracts/soroswap_adapter) |
+| Aquarius adapter | trades in Aquarius pools | [`CBSH…HYW5`](https://stellar.expert/explorer/testnet/contract/CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5) | [source](contracts/stellar/contracts/aquarius_adapter) |
+| ML-DSA account | an example; each user gets their own | [`CD5J…G5G2`](https://stellar.expert/explorer/testnet/contract/CD5JQO7HKNBBVFZVVKFBFB4RRQ76NE57MVLASKFRQMOZNLVJ6KX7G5G2) | [source](contracts/stellar/contracts/smart_account) |
+| Ethereum account factory | one Stellar account per Ethereum address | [`CANF…76AF`](https://stellar.expert/explorer/testnet/contract/CANFUJ5GPS4VS6VIGB4WIOHFIMRVABBXTIHHQYOLILGVQUJM7IPA76AF) | [source](contracts/stellar/contracts/evm_account_factory) |
+| LayerZero gateway | receives orders from Arbitrum, sends the result back | [`CD2B…2MMC`](https://stellar.expert/explorer/testnet/contract/CD2B4G224XACK3BGK7XP4W2I35M6JWDNJQV7NWM5BUZVQXD5SXFQ2MMC) | [source](contracts/stellar-lz/gateway) |
+| TESTUSD bridge (OFT) | receives TESTUSD from Arbitrum | [`CACY…2XYL`](https://stellar.expert/explorer/testnet/contract/CACYSTAUYYSD6KNIQS2NL2AY2GIMTNWVRMBGF3U23YIQHPLZ4D6S2XYL) | [source](contracts/stellar-lz/testusd-oft) |
+
+**Arbitrum Sepolia**
+
+| Contract | What it does | Address | Code |
+|---|---|---|---|
+| Order gateway | sends the order to Stellar, receives the result | [`0xE704…7d9c`](https://sepolia.arbiscan.io/address/0xE704faBAE0cCBf7321FB58084883dE1E5BF77d9c) | [source](contracts/evm/src/SideriqIntentGateway.sol) |
+| TESTUSD (OFT) | the test dollar on Arbitrum | [`0xD9f9…eDFe`](https://sepolia.arbiscan.io/address/0xD9f9a4C447D3e15DA97d1B8f2D512d376dAfeDFe) | [source](contracts/evm/src/SideriqTestUSD.sol) |
+
+**Test tokens on Stellar:** [TESTUSD](https://stellar.expert/explorer/testnet/contract/CCK4KJGLGAKSZ55VWBZON7NG4TMDGRMDHQI2O6O6QMT5VYQ2JYBON664) · [TGOLD](https://stellar.expert/explorer/testnet/contract/CCMP2RXFRXCW5A772VQK5ATTEDYLZMXKNXSOGBA3E6LCSLA4ZNL24IBM) · [TSILVER](https://stellar.expert/explorer/testnet/contract/CALWPNDIPM234WZZ7ZNMRCIH4UUPECS4NVMC5JLZ6NSCBLE4VXMFIJIX) · [TEUR](https://stellar.expert/explorer/testnet/contract/CBR6ITZQTLY3Z2C6GGHQE3BKH74ETBM4NI3GUFPYYUCMQI5D3W4UA5EY) · [TBOND](https://stellar.expert/explorer/testnet/contract/CBOCSNRNNK6Q3UJRN4ANPHARGQ7AUWITCODBQBBAG3WXCRXIN2XNFRVP) · [TGOLDSIM (Demo gold)](https://stellar.expert/explorer/testnet/contract/CAYGEQ3XYL5GDCQOSRSKLBXU7KQTJPO6KDWRBNKSYF23BMI5DGX72UHM)
+
+[All addresses, with price oracles and older versions](docs/OPERATIONS.md#testnet-deployment-stellar-testnet-protocol-30)
+
 ## What works today
 
 | | Status on Stellar testnet |
