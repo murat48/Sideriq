@@ -7,6 +7,7 @@ import { EvmWalletProvider } from "@/lib/evm";
 import { ProductProvider } from "@/lib/products";
 import { WalletSetup } from "@/components/WalletSetup";
 import { Nav } from "@/components/Nav";
+import { Analytics } from "@vercel/analytics/next";
 
 const archivo = localFont({
   src: "./fonts/archivo.woff2",
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </ProductProvider>
           </WalletProvider>
         </EvmWalletProvider>
+        <Analytics />
       </body>
     </html>
   );
