@@ -4,7 +4,11 @@
 
 **Buy gold every day, protect it if you want, and rotate into bonds. One signature.**
 
-[Try it in a few minutes](#try-it) · [What works today](#what-works-today) · [All transactions](docs/EVIDENCE.md)
+**[Try it live: sideriq.vercel.app](https://sideriq.vercel.app)** (Stellar testnet, nothing to install, no wallet needed)
+
+*Bots on the team's computer post the prices. If a price is old, they are off at that moment and trading waits; the pages still open.*
+
+[Guide and local setup](#try-it) · [What works today](#what-works-today) · [All transactions](docs/EVIDENCE.md)
 
 SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three steps:
 
@@ -173,7 +177,9 @@ Tried on testnet:
 
 ## Try it
 
-You need [Node.js](https://nodejs.org) 22.12 or later and Git, on Linux, macOS or Windows with WSL. No key, wallet, `.env` file or deployment is needed: the contracts are already on Stellar testnet.
+**Online:** open [sideriq.vercel.app](https://sideriq.vercel.app) and follow the steps under "A whole plan in about ten minutes".
+
+**On your computer:** you need [Node.js](https://nodejs.org) 22.12 or later and Git, on Linux, macOS or Windows with WSL. No key, wallet, `.env` file or deployment is needed: the contracts are already on Stellar testnet.
 
 ```bash
 git clone https://github.com/murat48/Sideriq.git
@@ -303,7 +309,7 @@ The 0.2% rate is fixed when the auto-buy and auto-switch contracts are deployed 
 
 - **Bots on a hosted server.** Today they run on a team computer, and prices stop when it is off. Next they run day and night on a server, restart by themselves, and send an alert when a price is late.
 - **A separate key for prices.** The price relay now uses the admin key. On a server it should have its own key that can only post prices.
-- **A public website**, so that nobody has to install anything, with the demo bot buttons working for every visitor.
+- **The full website.** The [public site](https://sideriq.vercel.app) works today, except for the demo bot buttons and price floors for a date of your choice. Those need the bots on a server.
 - **Independent price sources.** Several operators post the gold price, so that it does not depend on one key. On mainnet the contracts can read Reflector directly.
 
 **Product**
