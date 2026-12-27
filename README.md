@@ -8,7 +8,7 @@
 
 *Our bots post the prices, from the team's computer. If a price is old, they are off at that moment: please try again later, or [run your own sandbox](#your-own-sandbox-your-keys-your-bots), which does not need us. The [recorded transactions](docs/EVIDENCE.md) show every step.*
 
-[Guide and local setup](#try-it) · [What works today](#what-works-today) · [All transactions](docs/EVIDENCE.md)
+[Guide and local setup](#try-it) · [What works today](#what-works-today) · [Built on](#built-on) · [All transactions](docs/EVIDENCE.md)
 
 SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three steps:
 
@@ -148,6 +148,20 @@ Tried on testnet:
 | A correct signature, but a recipient not on the list | rejected in simulation |
 
 **What it does not cover.** Only the authorization of this account's actions is post-quantum. The network's own consensus, the key that pays the transaction fee, LayerZero and Ethereum are not. The key is kept unencrypted in the browser and in the key file, which is acceptable only on testnet; whoever has the file controls the account. [Threat model](docs/THREAT_MODEL.md) · [Account design](docs/ARCHITECTURE.md#ml-dsa-smart-account)
+
+## Built on
+
+| Service | What SIDERIQ uses it for |
+|---|---|
+| **Stellar and Soroban** | All contracts, tokens and accounts; Protocol 30 checks the ML-DSA signatures |
+| **[Reflector](https://reflector.network)** | Prices: gold and the US Treasury token from Reflector on Stellar mainnet, brought to testnet by our relay; the euro directly from Reflector on testnet |
+| **[Soroswap](https://soroswap.finance)** | Exchange: gold, silver, euro and bond tokens are bought and sold in its testnet pools |
+| **[Aquarius](https://aqua.network)** | A second exchange for the same tokens except Demo gold; the bot takes the better of the two prices |
+| **[LayerZero](https://layerzero.network)** | Carries the money and the order from Arbitrum to Stellar, and the result back |
+| **[gold-api.com](https://gold-api.com)** | The second gold price, which must agree with Reflector, and the silver price |
+| **[Stellar Wallets Kit](https://stellarwalletskit.dev)** | Connects the Stellar wallets |
+
+The pools are real testnet pools, filled with our test tokens. [How each price arrives](docs/PRICES.md).
 
 ## Also built in
 
