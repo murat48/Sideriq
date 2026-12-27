@@ -3,7 +3,7 @@
  * The RWA test instruments the app trades. All are AssetClass::Rwa test tokens
  * with no value, listed in the registry by scripts/deploy-testnet.sh (TGOLD) and
  * scripts/add-instruments-v3.sh (TSILVER, TEUR) and scripts/add-bond.sh (TBOND). Gold, silver and bond prices are
- * public market prices posted on chain by scripts/ts/price-relay.ts (see README "Prices"). Only deployed ones are shown.
+ * public market prices posted on chain by scripts/ts/price-relay.ts (see docs/PRICES.md). Only deployed ones are shown.
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { D } from "./config";

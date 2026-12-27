@@ -12,7 +12,7 @@
  *
  * Mainnet is only read: unsigned simulations with a throwaway source account. The values are market
  * data, but a single operator key (sideriq-deployer) posts them, so this is not a decentralized oracle.
- * On mainnet the contracts would read Reflector directly. See README "Prices".
+ * On mainnet the contracts would read Reflector directly. See docs/PRICES.md.
  *
  * Checks before posting (any failure: skip this slot, keep the last record):
  *   - the source answered for the right pair with a positive price;

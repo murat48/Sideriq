@@ -4,7 +4,7 @@ Everything below runs against the contracts that are already deployed on Stellar
 
 ## 0. Setup (once)
 
-To only use the app, follow [Try it](../README.md#try-it): no key is needed. The rest of this section is for the team, whose bots post the prices.
+To only use the app, follow [Try it](SETUP.md#try-it): no key is needed. The rest of this section is for the team, whose bots post the prices.
 
 ```bash
 npm install
@@ -14,7 +14,7 @@ for k in sideriq-deployer sideriq-keeper sideriq-writer sideriq-user sideriq-ord
 done
 ```
 
-For your own instance instead of ours, run `npm run sandbox` ([README](../README.md#your-own-sandbox-your-keys-your-bots)).
+For your own instance instead of ours, run `npm run sandbox` ([SETUP](SETUP.md#your-own-sandbox-your-keys-your-bots)).
 
 ## 1. Oracle prices
 

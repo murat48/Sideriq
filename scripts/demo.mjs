@@ -1,7 +1,7 @@
 // `npm run demo`: the web app plus the always-on cross-chain keeper, so an
 // order sent from MetaMask is executed and ACKed with nobody running anything,
 // and the price relay for gold, silver and the bond token (public market prices posted on
-// chain by the SIDERIQ operator key: market data, single operator; see README "Prices").
+// chain by the SIDERIQ operator key: market data, single operator; see docs/PRICES.md).
 // Also runs the quote bot that keeps the demo writer's offers priced, and the order bot
 // that executes stop-loss and limit orders, makes the buys of auto-buy plans, executes switch orders, and settles and
 // pays expired options. The pool keeper moves the test pools to the market price, as arbitrage
@@ -63,7 +63,7 @@ bot("order bot", process.env.ORDER_BOT ?? "sideriq-orders", "order-bot");
 bot("demo gold", process.env.SIM_KEY ?? "sideriq-sim", "sim-price");
 bot("pool keeper", process.env.POOL_KEEPER ?? "sideriq-pools", "rebalance-pool");
 if (missing.length)
-  console.log(`[demo] not started, no key on this computer: ${missing.join(", ")}.\n[demo] The app works without them while the SIDERIQ team's bots are running: see "Try it" in README.md.`);
+  console.log(`[demo] not started, no key on this computer: ${missing.join(", ")}.\n[demo] The app works without them while the SIDERIQ team's bots are running: see docs/SETUP.md.`);
 // Contract lifetimes: checked now and every 6 hours (after a failure, again in 15 minutes).
 let ttlTimer;
 let stopping = false;
