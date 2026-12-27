@@ -42,8 +42,8 @@ function Options() {
     <>
       <PageHeader title="Price floors" sub="One person protects what they own. Another takes the risk and earns for it. SIDERIQ only brings them together." />
       <nav aria-label="What do you want to do?" className="mb-6 grid gap-3 sm:grid-cols-2">
-        <Role href="/options" active={!covering} title="Protect what I own" text="If the price falls, you get paid." />
-        <Role href="/options?sell=1" active={covering} title="Earn by covering somebody" text="You earn if the price holds or rises, and pay if it falls." />
+        <Role href="/options" active={!covering} title={`I have ${P.noun}`} text="Protect it: if the price falls, you get paid." />
+        <Role href="/options?sell=1" active={covering} title="I have dollars" text={`Earn with them: cover somebody's ${P.noun}, and pay if it falls.`} />
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker fixtures />

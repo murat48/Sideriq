@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Advanced, Button, Card, Field, Input, TxStatus, useTx } from "./ui";
 import { AmountHelp, least, useDollarRoom } from "./AmountHelp";
-import { Chip, Outcome, Question } from "./Choices";
+import { Chip, Choice, Outcome, Question } from "./Choices";
 import { DatePicker } from "./DatePicker";
 import { until } from "./ProtectMine";
 import { TopUp } from "./TopUp";
@@ -114,9 +114,11 @@ export function CoverSomebody({ product: P, price, feeBps, offers, deals, usd, o
             </div>
             <Question label="2. What do you want for it?">
               {D.gain_share && (
-                <div className="mb-3 flex flex-wrap gap-2">
-                  <Chip onClick={() => setPay("fee")} active={pay === "fee"}>A fee now</Chip>
-                  <Chip onClick={() => setPay("share")} active={pay === "share"}>A part of the gain</Chip>
+                <div role="radiogroup" aria-label="What do you want for it?" className="mb-4 space-y-2">
+                  <Choice selected={pay === "fee"} onSelect={() => setPay("fee")} title="A fee now" sub="Yours as soon as somebody buys, even if the price falls later."
+                    side={<><strong className="block">{earn ? `$${f7(earn)}` : "—"}</strong>fixed</>} />
+                  <Choice selected={pay === "share"} onSelect={() => setPay("share")} title="A part of the gain" sub="Only if the price rises. No rise, no earnings."
+                    side={<><strong className="block">{t ? `$0 to $${f7(t.max_gain)}` : "—"}</strong>you set the limit</>} />
                 </div>
               )}
               {pay === "fee" ? (
@@ -136,7 +138,17 @@ export function CoverSomebody({ product: P, price, feeBps, offers, deals, usd, o
                       {[1, 2, 3].map((n) => <Chip key={n} onClick={() => setTimes(n)} active={times === n}>{locked ? `$${f7(locked * BigInt(n))}` : `${n}×`}</Chip>)}
                       {own("Your own maximum in dollars", times === null ? cap : "", (v) => { setTimes(null); setCap(v); }, "$")}
                     </div>
+                    <p className="mt-2 text-sm text-mute">Your limit. Above it, the rest of the gain stays with the owner.</p>
                   </div>
+                  {t && g && (
+                    <div aria-label="What you would earn" className="grid grid-cols-4 gap-2 rounded-lg bg-well p-3 text-center text-sm tabular-nums">
+                      <span className="col-span-4 font-medium text-fg">If {P.noun} rises, you earn</span>
+                      {[5n, 10n, 20n].map((n) => (
+                        <span key={String(n)}><span className="block text-mute">+{String(n)}%</span><strong className="text-fg">${f7(resultAt(t, (g * (100n + n)) / 100n).toSeller)}</strong></span>
+                      ))}
+                      <span><span className="block text-mute">at most</span><strong className="text-fg">${f7(t.max_gain)}</strong></span>
+                    </div>
+                  )}
                 </div>
               )}
             </Question>
@@ -198,7 +210,7 @@ export function CoverSomebody({ product: P, price, feeBps, offers, deals, usd, o
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-sm text-mute">Another account can take these under <Link href="/options" className="font-medium text-accent hover:underline">Protect what I own</Link>.</p>
+          <p className="mt-4 text-sm text-mute">Another account can take these under <Link href="/options" className="font-medium text-accent hover:underline">I have {P.noun}</Link>.</p>
         </Card>
       )}
     </div>
