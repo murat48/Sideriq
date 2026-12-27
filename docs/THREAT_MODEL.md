@@ -15,6 +15,7 @@ User escrow in the order engine, writer collateral and credits in the options ma
 | Order engine admin | Adapter allow-list, gateway address, pause | Escrow. Outputs always go to the order owner; adapters are balance-checked |
 | Auto-buy admin | Adapter allow-list, pause, withdrawing collected fees | Deposits. `stop` works while paused; each run is bounded by the owner's signed terms and checked against the reference price and balances |
 | Auto-switch admin | Adapter allow-list, pause, withdrawing collected fees | Deposits. `cancel` and `expire` work while paused and return the token deposited, whatever the registry says later; `execute` pays the owner only |
+| Shared-gain contract (`gain_share`) | Nobody: it has no admin, pause, fee or upgrade | `settle` and `claim` are permissionless; the caller chooses neither the price nor the receiver. The registry admin can stop new offers and acceptances for an asset, not change or block a running deal |
 | Oracle feeds | Expiry and reference prices within the guard's quorum and deviation bounds | With `min_sources ≥ 2`, a single feed cannot set the price |
 | Price relay operator (one key; TGOLD, TSILVER, TBOND) | **Those prices**, within 10% per 5-minute step. For TGOLD it posts two sources that must agree, but it posts both | — |
 | Reflector FX (testnet; TEUR, and TGOLD guarantees sold before 2026-12-24) | **The price**: one source, so the guard cannot cross-check it | — |

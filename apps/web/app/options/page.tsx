@@ -10,6 +10,7 @@ import { DatePicker } from "@/components/DatePicker";
 import { Chip, Outcome, Question } from "@/components/Choices";
 import { MAX_COLLATERAL, askDemoFloor, useGuaranteeDate } from "@/lib/quotes";
 import { PayoffChart } from "@/components/PayoffChart";
+import { GainShare } from "@/components/GainShare";
 import { D } from "@/lib/config";
 import { f7, fpx, maxPayoutPerUnit, payoffLabel, rel, safeP7, ts, type PayoffNative } from "@/lib/format";
 import { allOffers, marketConfig, quoteFill, spotPrice, type Offer } from "@/lib/protocol";
@@ -20,7 +21,7 @@ import { ProductPicker, useProduct, type Product } from "@/lib/products";
 
 const S7 = 10_000_000n;
 
-/** `/options` buys a floor, `/options?sell=1` sells one. */
+/** `/options` buys a floor, `/options?sell=1` sells one, `/options?share=1` replaces the fee with a part of the rise. */
 export default function Page() {
   return (
     <Suspense>
@@ -30,7 +31,9 @@ export default function Page() {
 }
 
 function Options() {
-  const selling = useSearchParams().has("sell");
+  const query = useSearchParams();
+  const sharing = query.has("share") && !!D.gain_share;
+  const selling = !sharing && query.has("sell");
   const w = useWallet();
   const act = useAct();
   const tx = useTx();
@@ -88,11 +91,12 @@ function Options() {
     <>
       <PageHeader
         title="Price floors"
-        sub="A market between two users: one pays a fee for a floor, the other earns the fee and takes the risk. SIDERIQ sets no prices, pays nobody and keeps 1% of the fee."
+        sub="A market between two users: one protects what they own, the other takes the risk for a fee or for a part of the rise. SIDERIQ sets no prices and pays nobody. It keeps 1% of a fee, and nothing of a shared gain."
       />
-      <nav aria-label="What do you want to do?" className="mb-6 grid gap-3 sm:grid-cols-2">
-        <Role href="/options" active={!selling} title="Buy a floor" text="You own something and fear a fall. Pay a fee once; if the price is below the floor on the date, you get the difference." />
+      <nav aria-label="What do you want to do?" className={`mb-6 grid gap-3 ${D.gain_share ? "lg:grid-cols-3" : "sm:grid-cols-2"}`}>
+        <Role href="/options" active={!selling && !sharing} title="Buy a floor" text="You own something and fear a fall. Pay a fee once; if the price is below the floor on the date, you get the difference." />
         <Role href="/options?sell=1" active={selling} title="Sell a floor" text="You think the price will hold. Earn the fee, but lock the payout first and pay the difference if it falls. You choose the most you can lose." />
+        {D.gain_share && <Role href="/options?share=1" active={sharing} title="Share the gain" text="No fee. One side covers a fall, and gets an agreed part of a rise in return, up to a limit. The rest of the rise stays with the owner." />}
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ProductPicker fixtures />
@@ -101,7 +105,9 @@ function Options() {
         </span>
       </div>
       <MarketClosed />
-      {selling ? (
+      {sharing ? (
+        <GainShare key={P.id} product={P} refPrice={spot} usd={bal.data ?? null} owned={owned} onDone={() => { bal.refresh(); own.refresh(); }} />
+      ) : selling ? (
         <WriteOffer key={P.id} product={P} refPrice={spot} feeBps={cfg.data?.[3] ?? 100} mine={open.filter((o) => o.writer === w.actor)} usd={bal.data ?? null} onDone={refresh} />
       ) : (
       <div className="grid gap-4 lg:grid-cols-5 lg:items-start">

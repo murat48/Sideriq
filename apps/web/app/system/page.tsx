@@ -118,6 +118,7 @@ export default function SystemPage() {
               [
                 ["Registry", D.registry],
                 ["Options market", D.options_market],
+                ["Shared gains", D.gain_share],
                 ["Order engine", D.order_engine],
                 ["Auto-buy plans", D.auto_buy],
                 ["Switch orders", D.auto_switch],

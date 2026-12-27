@@ -2,7 +2,7 @@
  * Order bot (TESTNET): executes waiting orders that were created directly on
  * Stellar, makes the next buy of every auto-buy plan (plans.ts), executes switch orders
  * ("sell gold, buy the bond", switches.ts), and settles guaranteed
- * prices on their date and pays them out, so none of it needs anybody at the screen.
+ * prices and shared gains (gains.ts) on their date and pays them out, so none of it needs anybody at the screen.
  *
  * Every round, for each open order in the engine:
  *   StopLoss / Sell / Buy  -> simulate `execute` on every venue; if any passes the
@@ -32,6 +32,7 @@ import { addr, cliKeypair, deployments, explorer, sendAndWait, u64 } from "./lib
 import { Keeper } from "./keeper-core.ts";
 import { planRound } from "./plans.ts";
 import { switchRound } from "./switches.ts";
+import { gainRound } from "./gains.ts";
 
 const d = deployments();
 const once = process.argv.includes("--once");
@@ -196,6 +197,7 @@ for (;;) {
   await round().catch((e) => log(`round failed: ${(e as Error).message}; retrying`));
   await planRound({ k, log, send, venuesFor, maxFee: MAX_FEE_XLM }).catch((e) => log(`plan round failed: ${(e as Error).message}; retrying`));
   await switchRound({ k, log, send, venuesFor, maxFee: MAX_FEE_XLM }).catch((e) => log(`switch round failed: ${(e as Error).message}; retrying`));
+  await gainRound({ k, log, send, maxFee: MAX_FEE_XLM }).catch((e) => log(`shared gain round failed: ${(e as Error).message}; retrying`));
   await settleRound().catch((e) => log(`settlement round failed: ${(e as Error).message}; retrying`));
   if (once) break;
   await new Promise((r) => setTimeout(r, POLL_MS));

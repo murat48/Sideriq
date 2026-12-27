@@ -33,7 +33,7 @@
 import { createServer } from "node:http";
 import { StrKey, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { LEVELS, TERMS, expiryOn, levelOf, nextExpiry, quotePremium, realizedVol, requoteReason, termOf } from "../../packages/sdk/src/pricing.ts";
-import { addr, buildTx, cliKeypair, deployments, enumVal, explorer, i128, invokeOp, retryRead, sendAndWait, server, sym, u64 } from "./lib.ts";
+import { addr, buildTx, cliKeypair, deployments, enumVal, explorer, i128, invokeOp, retryRead, sendAndWait, server, struct, sym, u64 } from "./lib.ts";
 
 const d = deployments();
 const once = process.argv.includes("--once");
@@ -259,6 +259,31 @@ async function openDemo() {
   return { id: demo.id };
 }
 
+/** The same without a fee: the bot covers the first 10% of a fall and gets 20% of a rise, at most twice what it locks. */
+let share: { id: string; until: number } | null = null;
+let shareBusy: Promise<{ id: string }> | null = null;
+async function openShare() {
+  const now = Math.floor(Date.now() / 1000);
+  if (share && share.until - now > 180) {
+    const o = (await call(d.gain_share, "deal", [u64(BigInt(share.id))])).value as { status: [string] };
+    if (o.status[0] === "Open") return { id: share.id };
+  }
+  const h = Math.floor(Date.now() / 3600_000);
+  if (h !== hour) [hour, opened] = [h, 0];
+  if (++opened > PER_HOUR) throw new Error("too many requests, try again later");
+  const spot = BigInt(((await call(d.registry, "spot_price", [sym("TGOLDSIM")])).value as { price: bigint }).price);
+  const start = nearest(spot, 10_000_000n), low = (start * 9n) / 10n, qty = 500_000n; // 0.05 oz
+  const locked = (qty * (start - low)) / 10_000_000n;
+  const expiry = Math.ceil((now + 420) / 30) * 30;
+  const r = await send(d.gain_share, "create", [addr(ME), struct({
+    instrument: sym("TGOLDSIM"), qty: i128(qty), floor: i128(start), low: i128(low), gain_from: i128(start), share_bps: xdr.ScVal.scvU32(2_000), max_gain: i128(2n * locked),
+    expiry: u64(expiry), valid_until: u64(expiry - 60),
+  })]);
+  share = { id: String(r.value), until: expiry - 60 };
+  log(`shared gain #${r.value} on request: TGOLDSIM (FIXTURE price) from ${usd(start)} x ${usd(qty)} until ${new Date(expiry * 1000).toISOString().slice(11, 19)} -> ${explorer(r.hash)}`);
+  return { id: share.id };
+}
+
 if (!once && !dry) {
   const port = Number(process.env.QUOTE_PORT ?? 3199);
   createServer(async (req, res) => {
@@ -274,6 +299,7 @@ if (!once && !dry) {
       let body = "";
       for await (const c of req) if ((body += c).length > 2000) return reply(413, { error: "too large" });
       const q = JSON.parse(body);
+      if (q.product === "TGOLDSIM" && q.share) return reply(200, await (shareBusy ??= openShare().finally(() => (shareBusy = null))));
       if (q.product === "TGOLDSIM") return reply(200, await (demoBusy ??= openDemo().finally(() => (demoBusy = null))));
       reply(200, await openRequested(q));
     } catch (e) {

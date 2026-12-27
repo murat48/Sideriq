@@ -1866,6 +1866,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sideriq-gain-share"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "sideriq-fixture-oracle",
+ "sideriq-math",
+ "sideriq-registry",
+ "sideriq-testkit",
+ "sideriq-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "sideriq-math"
 version = "0.1.0"
 dependencies = [

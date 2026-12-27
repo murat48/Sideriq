@@ -66,6 +66,21 @@ For a put spread with `q = Q`, the loss is bounded for `Kl ≤ S` at `Q × (E �
 
 The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The option leg is bounded by the exact payoff, the expiry window and `max_premium`. Escrow equals `spot_amount_in + max_premium`, and anything unspent is refunded in the same transaction.
 
+## Shared gain (`gain_share`)
+
+The seller chooses the quantity `Q`, the floor `F`, the lowest covered price `L` (0 covers the whole fall), the price `G ≥ F` above which a rise is shared, the share `s` (1 to 5 000 bps) and the most they can earn, `M` dollars. At the settlement price `S`:
+
+| | Amount | Rounding |
+|---|---|---|
+| Seller locks | `Q × (F − L)` dollars | up |
+| Owner locks | `Q` of the asset | exact |
+| Owner receives, `S < F` | `Q × (F − max(S, L))` dollars | down |
+| Seller receives, `S > G` | `min(s × Q × (S − G), M) / S` of the asset | down, at every step |
+
+Both obligations are always covered: the first is at most the seller's deposit, and the second is at most `Q × (S − G) / S / 2 < Q`. `F ≤ G` means that at most one of them is not zero. Everything else returns to the side that locked it, so the two payouts and the two refunds add up exactly to the two deposits. If there is no valid price within 24 hours, both sides get their deposit back.
+
+In option terms the owner holds a put (spread) and has sold a fraction `s` of a covered call spread, and no premium changes hands. That is only a fair exchange when the two are worth about the same. Cover that starts at today's price is worth roughly as much as **all** of the rise, not a fifth of it, so a seller who asks for a small share should start the cover lower. The app does not calculate a fair share.
+
 ## Protocol fees
 
 | Contract | Fee | Rounding |
@@ -73,7 +88,7 @@ The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The optio
 | `options_market` | `floor(premium × 100 / 10 000)`, out of the writer's side; hard cap 500 bps | down |
 | `auto_buy` | `floor(spot_in × 20 / 10 000)`; swap, premium and fee together never exceed the daily amount | down |
 | `auto_switch` | `floor(sale proceeds × 20 / 10 000)`, taken before the purchase | down |
-| `order_engine` | none | |
+| `order_engine`, `gain_share` | none | |
 
 The rate of `auto_buy` and `auto_switch` is a constructor argument (at most 50 bps) without a setter. Their solvency check is `balance ≥ deposits + fees not withdrawn`, and `withdraw_fees` moves the second part only. "At least" amounts in the app include the fee.
 

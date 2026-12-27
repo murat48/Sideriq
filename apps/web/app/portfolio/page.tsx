@@ -6,6 +6,7 @@ import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
 import { PlanCard } from "@/components/PlanCard";
 import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, switchesOf, type Position } from "@/lib/protocol";
+import { allDeals, coveredPct, gainCredits, type Deal } from "@/lib/gains";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
@@ -40,7 +41,7 @@ export default function Portfolio() {
   const who = w.actor;
   const data = useAsync(async () => {
     if (!who) return null;
-    const [usd, held, cr, positions, offers, prices, orders, plans, switches] = await Promise.all([
+    const [usd, held, cr, positions, offers, prices, orders, plans, switches, allGains] = await Promise.all([
       balance(D.testusd, who),
       Promise.all(PRODUCTS.map(async (p) => [p.id, await balance(p.token, who)] as const)),
       credit(who),
@@ -50,13 +51,15 @@ export default function Portfolio() {
       allOrders(),
       plansOf(who),
       D.auto_switch ? switchesOf(who) : [],
+      allDeals(),
     ]);
+    const deals = allGains.filter((g) => g.seller === who || g.owner === who).reverse();
     const bal: Record<string, bigint> = Object.fromEntries(held);
     const mine = positions.filter((p) => p.owner === who || p.writer === who).reverse();
     const settleAfter = await Promise.all(
       mine.filter((p) => p.status[0] === "Open").map(async (p) => [String(p.id), await tryRead<bigint>(D.options_market, "settle_after", [u64(p.id)])] as const),
     );
-    return { usd, bal, plans, switches: switches.filter((o) => o.status[0] === "Open"), waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
+    return { deals, gains: await gainCredits(who, deals), usd, bal, plans, switches: switches.filter((o) => o.status[0] === "Open"), waiting: orders.filter((o) => o.owner === who && o.status[0] === "Open"), px: Object.fromEntries(prices) as Record<string, bigint | null>, cr, mine, offers: offers.filter((o) => o.writer === who).reverse(), settleAfter: Object.fromEntries(settleAfter) };
   }, [who], 30_000);
 
   // one button: settle first if nobody has, then pay out everything this account is owed
@@ -67,6 +70,16 @@ export default function Portfolio() {
       if (due <= 0n && s) return s;
       return act(D.options_market, "claim", [addr(who!)], (m) => st("Paying you: " + m), false);
     }).then(() => data.refresh());
+  // the same for a shared gain, which can owe both dollars and the asset
+  const collectGain = (d?: Deal) =>
+    tx.run(async (st) => {
+      let last = d ? await act(D.gain_share, "settle", [u64(d.id)], (m) => st("Checking the price: " + m), false) : null;
+      for (const c of await gainCredits(who!, d ? [{ ...d, status: ["Settled"] }] : (data.data?.deals ?? [])))
+        last = await act(D.gain_share, "claim", [addr(who!), addr(c.token)], (m) => st(`Paying you ${c.symbol}: ` + m), false);
+      if (!last) throw new Error("This was already paid to you.");
+      return last;
+    }).then(() => data.refresh());
+  const cancelGain = (id: bigint) => tx.run((st) => act(D.gain_share, "cancel", [addr(who!), u64(id)], st)).then(() => data.refresh());
   const settle = (id: bigint) => tx.run((st) => act(D.options_market, "settle", [u64(id)], st, false)).then(() => data.refresh());
   const cancelOrder = (id: bigint) => tx.run((st) => act(D.order_engine, "cancel", [addr(who!), u64(id)], st)).then(() => data.refresh());
   const cancelSwitch = (contract: string, id: bigint) => tx.run((st) => act(contract, "cancel", [u64(id)], st)).then(() => data.refresh());
@@ -101,15 +114,18 @@ export default function Portfolio() {
   const ownOrders = d?.waiting.filter((o) => !fromPlans.has(String(o.id))) ?? [];
   const selling = (d?.mine ?? []).filter((p) => p.writer === who && p.status[0] === "Open");
   const openOffers = d?.offers.filter((o) => o.status[0] === "Open") ?? [];
+  const gainsNow = (d?.deals ?? []).filter((g) => g.status[0] === "Active" || g.status[0] === "Open");
+  const gainsPast = (d?.deals ?? []).filter((g) => g.status[0] === "Settled" || g.status[0] === "Voided");
   const locked = selling.reduce((a, p) => a + p.collateral, 0n) + openOffers.reduce((a, o) => a + o.collateral_total - o.collateral_assigned, 0n);
-  const nothing = running.length + (d?.waiting.length ?? 0) + (d?.switches.length ?? 0) + guarded.length + ready.length === 0 && locked === 0n;
+  const nothing = running.length + (d?.waiting.length ?? 0) + (d?.switches.length ?? 0) + guarded.length + ready.length + gainsNow.length === 0 && locked === 0n;
   const when = (t: bigint) => new Date(Number(t) * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
   // everything this account has: in the account, waiting in orders, and not yet spent by plans
   const isSale = (o: { kind: readonly unknown[] }) => o.kind[0] === "StopLoss" || o.kind[0] === "Sell";
   const inOrders = (id: string) =>
     (d?.waiting ?? []).filter((o) => isSale(o) && o.instrument === id).reduce((a, o) => a + o.escrow_amount, 0n) +
-    (d?.switches ?? []).filter((o) => o.terms.from === id).reduce((a, o) => a + o.terms.amount, 0n);
+    (d?.switches ?? []).filter((o) => o.terms.from === id).reduce((a, o) => a + o.terms.amount, 0n) +
+    gainsNow.filter((g) => g.owner === who && g.terms.instrument === id).reduce((a, g) => a + g.terms.qty, 0n);
   const usdWaiting = running.reduce((a, p) => a + p.remaining, 0n) + (d?.waiting ?? []).filter((o) => !isSale(o)).reduce((a, o) => a + o.escrow_amount, 0n);
   const held = PRODUCTS.map((p) => {
     const waiting = inOrders(p.id);
@@ -158,6 +174,31 @@ export default function Portfolio() {
     );
   };
 
+  const gainRow = (g: Deal) => {
+    const t = g.terms;
+    const dp = PRODUCTS.find((x) => x.id === t.instrument)?.qtyDp ?? 4;
+    const owns = g.owner === who;
+    const st = g.status[0];
+    // the contract settles after two resolutions of its slowest price source
+    const due = Number(t.expiry) + 2 * Math.max(...g.oracle.feeds.map((f) => f.resolution));
+    return (
+      <Row
+        key={`s${g.id}`}
+        title={owns ? `${f7(t.qty, dp)} ${t.instrument} covered below $${fpx(t.floor)} without a fee` : `You cover ${f7(t.qty, dp)} ${t.instrument} below $${fpx(t.floor)} for ${t.share_bps / 100}% of a rise`}
+        sub={
+          st === "Settled"
+            ? `The price was $${fpx(g.settle_price)}. ${g.to_owner > 0n ? `${owns ? "You received" : "You paid"} $${f7(g.to_owner)}.` : g.to_seller > 0n ? `${owns ? "The seller received" : "You earned"} ${f7(g.to_seller, 7)} ${t.instrument}, worth $${f7((g.to_seller * g.settle_price) / 10_000_000n)}.` : "Nobody owed anything."}`
+            : st === "Voided" ? "No valid price that day. Both sides got back what they locked."
+              : st === "Open" ? nowS >= Number(t.valid_until) ? `Nobody accepted it in time. Take back your $${f7(g.locked)}.` : `Waiting for an owner · $${f7(g.locked)} locked`
+                : nowS >= due ? "The date has passed. This is settled and paid automatically; you can also do it now."
+                  : nowS >= Number(t.expiry) ? "The date has passed. The result comes within about 10 minutes."
+                    : `Counts on ${when(t.expiry)} (${rel(t.expiry)}) · ${owns ? `${t.low > 0n ? `first ${coveredPct(t)}% of a fall` : "whole fall"}; the seller gets ${t.share_bps / 100}% of a rise above $${fpx(t.gain_from)}, at most $${f7(t.max_gain)}` : `you can lose $${f7(g.locked)} and earn at most $${f7(t.max_gain)}`}`
+        }
+        action={st === "Open" ? <Button kind="ghost" onClick={() => cancelGain(g.id)} disabled={tx.busy}>Take it back</Button> : st === "Active" && nowS >= due ? <Button onClick={() => collectGain(g)} disabled={tx.busy}>Get result</Button> : undefined}
+      />
+    );
+  };
+
   return (
     <>
       <PageHeader title="My gold" sub={<span className="flex flex-wrap items-center gap-2">Account <Addr a={who} n={6} />{w.actAs === "smart" && <Badge tone="ok">protected with ML-DSA</Badge>}{w.actAs === "evm" && <Badge tone="ok">controlled by your Ethereum wallet</Badge>}</span>} />
@@ -168,6 +209,15 @@ export default function Portfolio() {
             <div className="mt-1 text-sm">is waiting for you from the options market</div>
           </div>
           <Button onClick={() => collect()} disabled={tx.busy}>Get paid</Button>
+        </div>
+      )}
+      {d && d.gains.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slab p-5 text-paper sm:p-6">
+          <div>
+            <div className="display text-3xl tabular-nums text-guard">{d.gains.map((c) => (c.symbol === "TESTUSD" ? `$${f7(c.amount)}` : `${f7(c.amount, 4)} ${c.symbol}`)).join(" + ")}</div>
+            <div className="mt-1 text-sm">is waiting for you from a shared gain. It is sent automatically; you can also take it now.</div>
+          </div>
+          <Button onClick={() => collectGain()} disabled={tx.busy}>Get paid</Button>
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
@@ -184,7 +234,7 @@ export default function Portfolio() {
                     <span className="text-right tabular-nums">
                       <span className="block font-medium text-fg">{worth === null ? "no live price" : `$${f7(worth)}`}</span>
                       <span className="block text-sm text-mute">{f7(qty, p.qtyDp)} {p.id}</span>
-                      {waiting > 0n && <span className="block text-sm text-mute">{waiting === qty ? "all" : f7(waiting, p.qtyDp)} waiting in orders</span>}
+                      {waiting > 0n && <span className="block text-sm text-mute">{waiting === qty ? "all" : f7(waiting, p.qtyDp)} locked or waiting in orders</span>}
                     </span>
                   </li>
                 ))}
@@ -211,6 +261,7 @@ export default function Portfolio() {
           ) : (
             <div className="-my-4 divide-y divide-line">
               {ready.map(guaranteeRow)}
+              {gainsNow.map(gainRow)}
               {running.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}
               {ownMoves.map(moveRow)}
               {planMoves.length > 0 && (
@@ -247,6 +298,7 @@ export default function Portfolio() {
       <Advanced title={`History${ended.length + past.length > 0 ? `: ${ended.length} finished plan${ended.length === 1 ? "" : "s"}, ${past.length} finished price floor${past.length === 1 ? "" : "s"}` : ""}`}>
       {ended.length > 0 && <Card title="Finished plans"><div className="-my-4 divide-y divide-line">{ended.map((p) => <PlanCard key={`${p.contract}${p.id}`} plan={p} compact onChange={() => data.refresh()} />)}</div></Card>}
       {past.length > 0 && <Card title="Finished price floors"><div className="-my-4 divide-y divide-line">{past.map(guaranteeRow)}</div></Card>}
+      {gainsPast.length > 0 && <Card title="Finished shared gains"><div className="-my-4 divide-y divide-line">{gainsPast.map(gainRow)}</div></Card>}
       <Advanced title="Technical tables: every position and offer">
       <Card title="Option positions">
         {!d ? <p className="text-sm text-mute">Loading…</p> : d.mine.length === 0 ? <Empty>No positions as buyer or writer.</Empty> : (

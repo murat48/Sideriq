@@ -764,5 +764,36 @@
       "cd59d1373c80cf36e13fcd3bbce5f7a61ada39d9df1fd3a14a21eb41578bfe0a",
       "b6e854222365f299881dfcb21e59a17972d249f385bcce5b8c956374198780f6"
     ]
+  },
+  {
+    "at": "2026-12-27T08:31:20.207Z",
+    "kind": "shared_gain_demo_gold",
+    "note": "FIXTURE price (simulated), not a market move. Contract gain_share, Price floors > Share the gain, fresh ML-DSA test accounts, all accounts ours. Deal 1 (two accounts, no bot between them): 0.05 oz, the seller covers a fall from 3326 to the first 10%, locks 16.63 TESTUSD, asks 20% of a rise and at most 25.00 (own figure). Simulated price at the end 3769.28: the seller got 0.0011760 TGOLDSIM (worth 4.43) and the 16.63 back, the owner the other 0.0488240. Deal 2 (seller: our demo bot): 0.05 oz from 3600, 18.00 locked. Price at the end 3326.10: the owner got 13.6952 TESTUSD and all of the demo gold back, the seller 4.3048. Start times were chosen so that the simulated price rises in one and falls in the other. Settlements and payments were sent by the order bot.",
+    "contract": "CDJGV4C7O4FWIPLIKGSBAIQFQJK2H35RD6IEHL6AWU5KWMHPFMABQSBO",
+    "owner": "CDI2X5W265EVEDOGYG5TOXUFQMJS5YGUKPLQPAE2WCMTN6A4Z5FQZ3PA",
+    "rise": {
+      "deal": 1,
+      "seller": "CCPFRZSXJ7SYJKB2ASEKY72H35WB6SJVHRSKE5PYGNALAJT3CZRYXM3A",
+      "create_tx": "2c1245b27c58f79f67130c6d37e9e26c2d4a2dfcf9b39d729ea62eac3ceb5ebd",
+      "accept_tx": "df127c4f24c19206ca7575806d7656be3d6cc9be8113dc705974360c55f2a1da",
+      "settle_tx": "6eda17b2cfc7a7c1f7cad1779c8f907713228d093393f57efc85a5eaea794f69",
+      "claim_txs": [
+        "d1df7c482d54b2c2b9d0204364ddb8ab8e962e20c0951eba2006f40461be356f",
+        "1e5b3d0e53858423294702f84973da8b449d7cbdc9ad8f199e90aefc626aa0b8",
+        "e93aa6ca10afcec1da32f5f26e53999c54d3cb4f90e481f6f4dcf87c27d35b2a"
+      ]
+    },
+    "fall": {
+      "deal": 2,
+      "seller": "GBVRW5N2VL7ZB3BG7QZPLNW7TE4RXBAAUY46UOL47JZ4YLZCI6NBUGUL",
+      "create_tx": "cee543cfa52a9f7e9b0f32002fcd93b435f66f31dfb061ddb36742d51f5578c3",
+      "accept_tx": "66622bc9d47b27412d9dcd5afbe3665ffddaf656fa45d3730e66d7f33ff7d008",
+      "settle_tx": "7a5bb6e799ba267ef46c414bd80dc3b5029dc3837983f4880c3a473c33b2a293",
+      "claim_txs": [
+        "6c048d5d4a7179c56f3cb1bb489bf611b96ca3da2ff44361817853676f150415",
+        "2f3e91e4198a89423cb639fb04ef4bff95902b27657b209550ac41bbeb41f561",
+        "af1bf8209286a6208d402017dc5779ffd7cb732e3eb7ca0628ac57dc00c69d5e"
+      ]
+    }
   }
 ]
