@@ -59,8 +59,9 @@ export function Nav() {
     <nav className="border-b border-line bg-panel backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 md:gap-x-7 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2">
-          <Mark />
-          <span className="display text-xl text-fg">Sideriq</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.svg" alt="" className="h-9 w-9" />
+          <span className="display text-xl text-fg">SIDERIQ</span>
           <span className="hidden sm:block"><Badge tone="mute">Testnet</Badge></span>
         </Link>
         <div className="order-3 -mx-2.5 flex w-full gap-1 md:order-none md:mx-0 md:w-auto md:flex-1">
@@ -81,15 +82,6 @@ export function Nav() {
       </div>
       {w.error && <div className="bg-bad/10 px-4 py-1.5 text-center text-xs text-bad">{w.error}</div>}
     </nav>
-  );
-}
-
-/** A price that falls and meets the cover. */
-function Mark() {
-  return (
-    <svg viewBox="0 0 28 20" className="h-5 w-7" aria-hidden>
-      <path d="M2 3l10 12h14" fill="none" stroke="var(--color-accent)" strokeWidth="4.5" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
   );
 }
 

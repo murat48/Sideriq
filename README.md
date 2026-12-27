@@ -1,5 +1,7 @@
 # SIDERIQ
 
+<p align="center"><img src="docs/images/logo.jpg" alt="SIDERIQ logo: a gold and silver S with an orbit, a star and rising bars" width="520"></p>
+
 **Buy gold every day, protect it if you want, and rotate into bonds. One signature.**
 
 SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three steps:
