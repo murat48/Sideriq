@@ -17,10 +17,41 @@ SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three
 ## Who needs this
 
 - **Someone who saves in gold a little at a time** and does not want to watch the price every day. One signature replaces the daily purchase, the sell order and the move into bonds.
-- **Someone who will sell their gold soon**, for a house, a wedding or a debt in dollars, and is afraid of a fall until then. Someone who keeps gold for years and counts in ounces does not need protection, and the page says so.
+- **Someone who will sell their gold in the coming months** and is afraid of a fall until then. Someone who keeps gold for years and counts in ounces does not need protection, and the page says so.
 - **Someone with idle dollars** who expects the price to rise and is ready to carry a part of the risk for a part of the gain.
 
 The hard part is the last group, and we have not tested demand with real users. On testnet the other side is usually our own demo bot.
+
+## Usage scenarios
+
+The people are invented and the amounts are examples, with gold at $3,600 an ounce. They are not results or forecasts.
+
+| Way | What the user does | What happens |
+|---|---|---|
+| **1. Buy** | Emma buys $50 of gold every day for 30 days and deposits $1,500. | After 10 purchases Emma stops the plan. The gold stays with Emma and the other $1,000 comes back. |
+| **2. Buy → Rotate** | James buys $100 of gold and chooses "sell at +5%, then buy the bond token". | At +5% the gold is sold and James has about $104 of the bond token, after fees. If the target is not reached in 30 days, the gold comes back to James. |
+| **3. Buy → Protect** | Olivia buys $50 of gold with a price floor of $46 for about a week. The floor costs about $0.64 of the $50. | Gold falls 20%: Olivia's gold is worth about $39 and the seller of the floor pays about $7. If gold rises, all of the gain is Olivia's. |
+| **4. Sell at a price** | Noah has 1 oz and sets two prices: sell half if gold falls to $3,420, half if it rises to $3,960. | Each half is sold only if its price is reached. Noah can cancel at any time and get the gold back. |
+| **5. Sell and switch** | Isabella has gold and chooses "if it rises 10%, buy silver with the money". | The sale and the purchase happen in one transaction, both or neither. |
+| **6. Pay from Ethereum** | Ethan has dollars on Arbitrum and sends one order from an Ethereum wallet. | LayerZero carries the money and the order to Stellar, where the gold is bought for Ethan. |
+| **7. Start without a wallet** | Charlotte creates an ML-DSA account in the browser and saves the key file. | Charlotte can buy, sell and use price floors, within the account's spending limits. |
+
+**8. Limit my loss.** Lucas has 1 oz, worth $3,600, and will sell it in three months. Lucas accepts to lose at most 10%, $360. Sophia has dollars, expects a rise, and locks $3,240. The page gives Lucas the first 6% of a gain, $216.
+
+| Gold after three months | Lucas | Sophia |
+|---|---|---|
+| Falls to $3,000 | −$360 instead of −$600 | −$240 |
+| Falls to $3,500 | −$100 | $0 |
+| Rises to $4,200 | +$408 of a gain of $600 | +$192, paid in gold (about 0.046 oz) |
+
+Lucas then has about 0.954 oz, worth more than the ounce at the start, and can buy the missing part back for about $192.
+
+**9. Half and half.** Daniel has 0.5 oz, worth $1,800. Mia locks $900. The two share every change equally.
+
+| Gold on the date | Daniel | Mia |
+|---|---|---|
+| Falls to $3,000 | −$150 instead of −$300 | −$150 |
+| Rises to $4,200 | +$150 of a gain of $300 | +$150, paid in gold |
 
 ## Sharing the risk of gold you already have
 
