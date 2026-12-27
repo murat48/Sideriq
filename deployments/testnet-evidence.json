@@ -883,5 +883,33 @@
       "settle_tx": "0c0536173ce037ec0fd1059db0c9e62625a9217ab991bd5eeaa0faee4fe2470e",
       "execute_tx": "2cccfd17faba04360efe10d9d828fca8c559e01e48e43c2064cc2489ad233ed8"
     }
+  },
+  {
+    "at": "2026-12-27T11:25:55.153Z",
+    "kind": "shared_gain_even_demo_gold",
+    "contract": "CC5YJHWUYVPDBJY5H5SVYSBWNHCB4RUHBB2PZ2C4OXB573T3VQDLF73B",
+    "note": "FIXTURE price (simulated). Third version of gain_share, terms 'half and half': every gain and loss shared equally (loss 0, cover 50%, keep 0, share 50%). 0.05 oz each, ML-DSA test accounts and our demo bot, all ours. Settled and paid by the order bot. The page's other rule (limited loss) ran on the second version, not on this one; unit tests cover it here.",
+    "fall": {
+      "deal": 1,
+      "with": "two accounts, no bot between them",
+      "start": 3769.28,
+      "settle": 3688.9969,
+      "locked": 94.23,
+      "owner_received_testusd": 2.0071,
+      "create_tx": "9a9779d05a4f948b3bbbc96682b5004e206b08e234237b4ba44f6d1c22b69998",
+      "accept_tx": "91a60ebd389203a34b8d28cbc6e5e6d85a729754daca496d52346ef8e78a4c3a",
+      "settle_tx": "1f163e060bca99acb2f2b20ff73935cc3748f7bf0e3430511b863691660deef3"
+    },
+    "rise": {
+      "deal": 2,
+      "with": "demo bot",
+      "start": 3326.0957,
+      "settle": 3832.9969,
+      "locked": 83.1524,
+      "other_side_received_tgoldsim_about": 0.0033,
+      "create_tx": "50f0f1299997ec1be704ba2c7fead12554540897de832256ea86851a67094d75",
+      "accept_tx": "f83d5fda16f39224284c5bbc8867f672c7698e56d8c9657d6700c6dbfd5c3c72",
+      "settle_tx": "5792d435caf75dd30298c6794f1ec9a5c515504b33450e14c757421cb5dfb6c9"
+    }
   }
 ]

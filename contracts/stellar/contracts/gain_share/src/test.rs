@@ -44,6 +44,7 @@ fn terms(c: &Ctx) -> Terms {
         instrument: Symbol::new(&c.env, "TGOLD"),
         qty: S7,
         loss_bps: 1_000,
+        cover_bps: 10_000,
         keep_bps: 1_000,
         share_bps: 5_000,
         expiry: EXPIRY,
@@ -116,6 +117,27 @@ fn every_outcome() {
         assert_eq!(c.gold.balance(&c.owner), 10 * S7 - d.to_seller);
         assert_eq!(c.c.solvency(&c.usd.id), (0, 0));
         assert_eq!(c.c.solvency(&c.gold.id), (0, 0));
+    }
+}
+
+/// "Half and half, always": every gain and every loss is shared equally, whatever its size.
+#[test]
+fn half_and_half_always() {
+    // (price, dollars to the owner, dollar value of the seller's half), from 3600
+    for (price, fall, gain) in [(1_000, 1_300, 0), (3_400, 100, 0), (3_600, 0, 0), (3_800, 0, 100), (7_200, 0, 1_800)] {
+        let c = setup();
+        let mut t = terms(&c);
+        (t.loss_bps, t.cover_bps, t.keep_bps) = (0, 5_000, 0);
+        let id = active(&c, &t, 3_600);
+        let d = c.c.deal(&id);
+        assert_eq!((d.floor, d.gain_from, d.locked), (u(3_600), u(3_600), u(1_800)), "half of the value covers half of any fall");
+        end_at(&c, price);
+        let d = c.c.settle(&id);
+        assert_eq!((d.to_owner, d.to_seller), (u(fall), u(gain) * S7 / u(price)));
+        // the owner ends with the start value plus half of the change
+        let value = (S7 - d.to_seller) * u(price) / S7 + d.to_owner;
+        assert!((value - (u(3_600) + u(price)) / 2).abs() <= price + 2, "but for one unit of gold");
+        conserved(&c);
     }
 }
 
@@ -282,10 +304,11 @@ fn only_real_world_assets_with_options_on() {
 #[test]
 fn bad_terms() {
     let c = setup();
-    let edits: [fn(&mut Terms); 10] = [
+    let edits: [fn(&mut Terms); 11] = [
         |t| t.qty = 0,
         |t| t.qty = -S7,
-        |t| t.loss_bps = 0,
+        |t| t.cover_bps = 0,
+        |t| t.cover_bps = 10_001,
         |t| t.loss_bps = MAX_LOSS_BPS + 1,
         |t| t.keep_bps = MAX_KEEP_BPS + 1,
         |t| t.share_bps = 0,
@@ -333,12 +356,12 @@ mod prop {
         /// Any valid deal at any price can be settled, stays within what each side locked, and leaves nothing behind.
         #[test]
         fn always_solvent(
-            qty in 1i128..2 * S7, start in 1i128..5_000, loss in 1u32..=MAX_LOSS_BPS, keep in 0u32..=MAX_KEEP_BPS,
+            qty in 1i128..2 * S7, start in 1i128..5_000, loss in 0u32..=MAX_LOSS_BPS, cover in 1u32..=10_000, keep in 0u32..=MAX_KEEP_BPS,
             share in 1u32..=MAX_SHARE_BPS, price in 1i128..20_000,
         ) {
             let c = setup();
             let mut t = terms(&c);
-            t.qty = qty; t.loss_bps = loss; t.keep_bps = keep; t.share_bps = share;
+            t.qty = qty; t.loss_bps = loss; t.cover_bps = cover; t.keep_bps = keep; t.share_bps = share;
             let id = active(&c, &t, start);
             let locked = c.c.deal(&id).locked;
             end_at(&c, price);
@@ -346,7 +369,9 @@ mod prop {
             prop_assert!(d.to_owner <= locked && d.to_seller <= qty / 2);
             prop_assert!(d.to_owner == 0 || d.to_seller == 0);
             // "at most": what the owner has at the end is worth the floor or more, but for one rounding step per division
-            prop_assert!((qty - d.to_seller) * u(price) / S7 + d.to_owner + 2 >= qty * d.floor / S7);
+            if cover == 10_000 {
+                prop_assert!((qty - d.to_seller) * u(price) / S7 + d.to_owner + 2 >= qty * d.floor / S7);
+            }
             conserved(&c);
             for (who, tk) in [(&c.seller, &c.usd), (&c.owner, &c.usd), (&c.seller, &c.gold), (&c.owner, &c.gold)] {
                 let _ = c.c.try_claim(who, &tk.id);

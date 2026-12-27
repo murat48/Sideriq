@@ -22,8 +22,8 @@ interface Ctx {
 }
 const n4 = (v: bigint) => (Number(v) / 1e7).toFixed(4);
 const closed = new Set<string>();
-/** The version in use, and the one before it (offers came from the seller), whose deals must still end. */
-const CONTRACTS = [d.gain_share, d.gain_share_v1].filter(Boolean);
+/** The version in use, and the earlier ones, whose deals must still end. */
+const CONTRACTS = [d.gain_share, d.gain_share_v2, d.gain_share_v1].filter(Boolean);
 /** "contract|account|token" that may be owed something */
 const toPay = new Set<string>();
 

@@ -3,14 +3,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button, Card, Input, TxStatus, useAsync, useTx } from "./ui";
 import { AmountHelp, least } from "./AmountHelp";
-import { Chip, Outcome, Question } from "./Choices";
+import { Chip, Choice, Outcome, Question } from "./Choices";
 import { DatePicker } from "./DatePicker";
 import { SplitTable } from "./SplitTable";
 import { useAct } from "@/lib/act";
 import { D } from "@/lib/config";
 import { DEFAULT_WITHDRAW_LIMITS, evmSpendLimit } from "@/lib/evmAccount";
 import { f7, fpx, safeP7, usd2 } from "@/lib/format";
-import { HALF_BPS, fairKeep, splitAt, worth, type Deal } from "@/lib/gains";
+import { EVEN, HALF_BPS, fairKeep, isEven, splitAt, worth, type Deal } from "@/lib/gains";
 import { usePrepareGain } from "@/lib/prepare";
 import type { Product } from "@/lib/products";
 import { MAX_COLLATERAL, askDemoBot, useGuaranteeDate } from "@/lib/quotes";
@@ -38,6 +38,7 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
   const [mins, setMins] = useState(8);
   const [amount, setAmount] = useState(START[P.id]?.[0] ?? "1");
   const [loss, setLoss] = useState(START[P.id]?.[1] ?? "10");
+  const [even, setEven] = useState(false);
   const [asking, setAsking] = useState<bigint | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const short = !!P.fixture;
@@ -48,10 +49,10 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
   const room = owned === null ? null : lim === null ? owned : least(owned, lim);
 
   const qty = safeP7(amount), lossBps = bps(loss);
-  const ok = lossBps !== null && lossBps >= 100 && lossBps <= 5_000;
+  const ok = even || (lossBps !== null && lossBps >= 100 && lossBps <= 5_000);
   const secs = short ? mins * 60 : date.expiry ? date.expiry - Date.now() / 1000 : null;
-  const fair = ok && secs ? fairKeep(P, lossBps, secs) : null;
-  const terms = ok && qty && secs ? { qty, loss_bps: lossBps, keep_bps: fair ?? 0, share_bps: HALF_BPS } : null;
+  const fair = !even && ok && secs ? fairKeep(P, lossBps!, secs) : null;
+  const terms = ok && qty && secs ? { qty, ...(even ? EVEN : { loss_bps: lossBps!, cover_bps: 10_000, keep_bps: fair ?? 0, share_bps: HALF_BPS }) } : null;
   const t = terms && spot ? splitAt(terms, spot) : null;
   const keep = t ? worth(t.qty, t.gain_from - t.from) : 0n;
   const missing = !!qty && owned !== null && owned < qty;
@@ -72,7 +73,7 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
       // the split is balanced for this length, so a listing does not wait until most of it is over
       const valid = short ? expiry - 60 : now + Math.min(WEEK, Math.floor((expiry - now) / 2));
       return act(D.gain_share, "create", [addr(who), struct({
-        instrument: sym(P.id), qty: i128(terms.qty), loss_bps: u32(terms.loss_bps), keep_bps: u32(terms.keep_bps), share_bps: u32(terms.share_bps), expiry: u64(expiry), valid_until: u64(valid),
+        instrument: sym(P.id), qty: i128(terms.qty), loss_bps: u32(terms.loss_bps), cover_bps: u32(terms.cover_bps), keep_bps: u32(terms.keep_bps), share_bps: u32(terms.share_bps), expiry: u64(expiry), valid_until: u64(valid),
       })], st);
     });
     if (r) await onDone();
@@ -104,8 +105,8 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
               return (
                 <li key={String(d.id)} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <span>
-                    <span className="block text-fg">{f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}, lose at most {d.terms.loss_bps / 100}%, until {until(d.terms.expiry, short)}</span>
-                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. Your loss is not limited yet."}</span>
+                    <span className="block text-fg">{f7(d.terms.qty, P.qtyDp)} {P.unit} of {P.noun}, {isEven(d.terms) ? "all gains and losses half and half" : `lose at most ${d.terms.loss_bps / 100}%`}, until {until(d.terms.expiry, short)}</span>
+                    <span className="block text-sm text-mute">{late ? "Nobody took it in time" : "Waiting for somebody with dollars. Until then the whole loss is yours."}</span>
                   </span>
                   <span className="flex flex-wrap gap-2">
                     {!late && <Button onClick={() => askBot(d.id)} disabled={asking !== null || tx.busy}>{asking === d.id ? "Asking…" : "Let our demo bot take it"}</Button>}
@@ -129,11 +130,16 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
                 {t ? <>Worth <strong>${usd2(worth(t.qty, t.from))}</strong> now. </> : null}You have {f7(owned, P.qtyDp)} {P.unit}.
               </AmountHelp>
             </div>
-            <Question label="2. What is the most you can lose?" note="somebody else carries the rest">
-              <div className="flex flex-wrap items-center gap-2">
+            <Question label="2. How do you share?">
+              <div role="radiogroup" aria-label="How do you share?" className="space-y-2">
+                <Choice selected={!even} onSelect={() => setEven(false)} title="Limit my loss" sub="You lose at most a set amount. A large gain is shared." />
+                <Choice selected={even} onSelect={() => setEven(true)} title="Half and half" sub="Every gain and every loss, whatever the amount." />
+              </div>
+              {!even && <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="w-full text-sm text-fg">The most you can lose:</span>
                 {["2", "5", "10", "20"].map((c) => <Chip key={c} onClick={() => setLoss(c)} active={loss === c}>{c}%</Chip>)}
                 <span className="flex w-28 items-center gap-1.5"><Input inputMode="decimal" aria-label="Your own percentage" placeholder="other" value={loss} onChange={(e) => setLoss(e.target.value)} />%</span>
-              </div>
+              </div>}
               {!ok && <p className="mt-2 text-sm text-bad">Choose from 1% to 50%.</p>}
             </Question>
             {short ? (
@@ -147,9 +153,18 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
         <section aria-label="What can happen" className="rounded-xl bg-slab p-6 text-paper">
           <h2 className="text-lg font-semibold">What can happen</h2>
           <ul className="mt-2 divide-y divide-paper/15">
-            <Outcome when="You can lose at most" what={t ? `$${usd2(worth(t.qty, t.from - t.floor))}` : ok ? `${lossBps / 100}%` : "—"} note="the other side pays the rest of a fall" bad />
-            {fair !== null && fair > 0 && <Outcome when="The first gain is yours" what={t ? `$${usd2(keep)}` : `${fair / 100}%`} note={t ? `up to $${fpx(t.gain_from)}` : "of the price when it starts"} />}
-            <Outcome when={fair ? "Any gain above that" : "Any gain"} what="Half and half" note="shared with the other side" />
+            {even ? (
+              <>
+                <Outcome when="If the price rises" what="Half is yours" note="the other half goes to the other side" />
+                <Outcome when="If the price falls" what="You lose half" note="the other side pays the other half" bad />
+              </>
+            ) : (
+              <>
+                <Outcome when="You can lose at most" what={t ? `$${usd2(worth(t.qty, t.from - t.floor))}` : ok ? `${lossBps! / 100}%` : "—"} note="the other side pays the rest of a fall" bad />
+                {fair !== null && fair > 0 && <Outcome when="The first gain is yours" what={t ? `$${usd2(keep)}` : `${fair / 100}%`} note={t ? `up to $${fpx(t.gain_from)}` : "of the price when it starts"} />}
+                <Outcome when={fair ? "Any gain above that" : "Any gain"} what="Half and half" note="shared with the other side" />
+              </>
+            )}
           </ul>
           {t && <SplitTable t={t} name={P.name} you="owner" unit={P.unit} dp={P.qtyDp} />}
           <div className="mt-5">
@@ -159,12 +174,13 @@ export function ProtectMine({ product: P, deals, spot, owned, onDone }: {
           </div>
           {problem && <p className="mt-3 text-sm">{problem}{missing && <> <Link href="/protected" className="font-semibold underline">Buy {P.noun}</Link></>}</p>}
           <p className="mt-4 text-sm text-slab-mute">
-            {short ? "The price is simulated, so both amounts are equal here. "
+            {even ? "Both sides get and give the same. There is no limit: if the price falls a lot, you still lose half of the fall. "
+              : short ? "The price is simulated, so both amounts are equal here. "
               : terms && fair === null ? "This is not balanced: for so small a loss over so long a time, even half of every gain does not pay for the risk. Choose a larger loss or an earlier date, or nobody may take it. "
                 : "The first gain is set so that both sides get about as much as they give for this length of time. It is an estimate. "}
             It starts at the price when somebody accepts. Until then you can take your {P.noun} back.
           </p>
-          <p className="mt-3 text-sm text-slab-mute">After a large gain, the other side&apos;s half is taken from your {P.noun}: you have a little less of it, worth more than before. You can buy that part back with dollars in My gold. If you will keep your {P.noun} for years, you do not need this.</p>
+          <p className="mt-3 text-sm text-slab-mute">After a {even ? "" : "large "}gain, the other side&apos;s half is taken from your {P.noun}: you have a little less of it, worth more than before. You can buy that part back with dollars in My gold. If you will keep your {P.noun} for years, you do not need this.</p>
         </section>
       </div>
       <TxStatus s={tx} />

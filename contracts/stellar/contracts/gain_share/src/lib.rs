@@ -1,9 +1,11 @@
 //! Shared gain: protection against a fall, paid for with a part of the rise.
 //!
-//! * `create`  the owner locks an asset and publishes how much of a fall they carry (`loss_bps`), how much of a
-//!             rise they keep alone (`keep_bps`) and which part of the rest they give (`share_bps`).
+//! * `create`  the owner locks an asset and publishes four percentages: the first part of a fall they carry alone
+//!             (`loss_bps`), the part of the rest of a fall the other side pays (`cover_bps`), the first part of a rise
+//!             they keep alone (`keep_bps`) and the part of the rest of a rise the other side gets (`share_bps`).
+//!             "At most 10% lost" is cover 100%; "half and half, always" is loss 0, cover 50%, keep 0, share 50%.
 //! * `accept`  somebody else takes the risk. The guarded reference price of that moment becomes the start price,
-//!             and they lock enough dollars to pay for any fall below the floor, down to zero. No fee on either side.
+//!             and they lock enough dollars to pay their part of any fall, down to a price of zero. No fee on either side.
 //! * `cancel`  the owner takes back a listing nobody accepted.
 //! * `settle`  anyone, after the date. Below the floor the owner receives the difference in dollars. Above
 //!             `gain_from` the seller receives `share_bps` of the rise, in the asset at the settlement price.
@@ -21,7 +23,7 @@
 //! * Rounding is against the side that receives; solvency is asserted per token after every transfer.
 #![no_std]
 
-use sideriq_math::{mul_div_ceil, mul_div_floor, required_collateral, settle_split, Payoff};
+use sideriq_math::{mul_div_ceil, mul_div_floor, payout, required_collateral, Payoff};
 use sideriq_types::oracle::{observe_at, observe_spot};
 use sideriq_types::{AssetClass, OraclePolicy, RegistryClient, PRICE_DECIMALS};
 use soroban_sdk::{
@@ -76,6 +78,8 @@ pub struct Terms {
     pub qty: i128,
     /// The first part of a fall, which the owner carries alone.
     pub loss_bps: u32,
+    /// The other side's part of a fall beyond that; 10 000 limits the owner's loss.
+    pub cover_bps: u32,
     /// The first part of a rise, which the owner keeps alone.
     pub keep_bps: u32,
     /// The seller's part of a rise beyond that.
@@ -252,6 +256,12 @@ fn settle_from(d: &Deal) -> u64 {
     d.terms.expiry + 2 * slowest
 }
 
+/// Dollars the owner receives at `price`: the seller's part of the fall below the floor, rounded down.
+fn fall_dollars(d: &Deal, price: i128) -> Result<i128, Error> {
+    let fall = math(payout(&Payoff::Put { strike: d.floor }, d.terms.qty, price, d.unit_scale))?;
+    Ok(math(mul_div_floor(fall, d.terms.cover_bps as i128, BPS))?.min(d.locked))
+}
+
 /// Asset units the seller earns at `price`: a share of the rise, rounded down.
 fn gain_units(d: &Deal, price: i128) -> Result<i128, Error> {
     if price <= d.gain_from {
@@ -329,8 +339,9 @@ impl GainShare {
         let now = env.ledger().timestamp();
         let t = &terms;
         if t.qty <= 0
-            || t.loss_bps == 0
             || t.loss_bps > MAX_LOSS_BPS
+            || t.cover_bps == 0
+            || t.cover_bps as i128 > BPS
             || t.keep_bps > MAX_KEEP_BPS
             || t.share_bps == 0
             || t.share_bps > MAX_SHARE_BPS
@@ -417,7 +428,8 @@ impl GainShare {
         if d.floor <= 0 {
             return Err(Error::NoPrice);
         }
-        d.locked = math(required_collateral(&Payoff::Put { strike: d.floor }, d.terms.qty, d.unit_scale))?;
+        let whole = math(required_collateral(&Payoff::Put { strike: d.floor }, d.terms.qty, d.unit_scale))?;
+        d.locked = math(mul_div_ceil(whole, d.terms.cover_bps as i128, BPS))?;
         if d.locked > inst.max_option_collateral {
             return Err(Error::CollateralCap);
         }
@@ -453,9 +465,8 @@ impl GainShare {
         }
         match observe_at(&env, &d.oracle, PRICE_DECIMALS, d.terms.expiry) {
             Ok(obs) => {
-                let (fall, _) = math(settle_split(&Payoff::Put { strike: d.floor }, d.terms.qty, obs.price, d.unit_scale, d.locked))?;
                 d.settle_price = obs.price;
-                d.to_owner = fall;
+                d.to_owner = fall_dollars(&d, obs.price)?;
                 d.to_seller = gain_units(&d, obs.price)?;
                 d.status = Status::Settled;
             }

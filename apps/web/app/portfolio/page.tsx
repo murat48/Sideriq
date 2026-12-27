@@ -6,7 +6,7 @@ import { D } from "@/lib/config";
 import { f7, fpx, payoffLabel, rel, ts } from "@/lib/format";
 import { PlanCard } from "@/components/PlanCard";
 import { allOffers, allOrders, allPositions, credit, plansOf, spotPrice, switchesOf, type Position } from "@/lib/protocol";
-import { allDeals, gainCredits, type Deal } from "@/lib/gains";
+import { allDeals, isEven, gainCredits, type Deal } from "@/lib/gains";
 import { addr, balance, tryRead, u64 } from "@/lib/stellar";
 import { useWallet } from "@/lib/wallet";
 import { useAct } from "@/lib/act";
@@ -192,15 +192,15 @@ export default function Portfolio() {
     return (
       <Row
         key={`s${g.id}`}
-        title={st === "Open" ? `${f7(t.qty, dp)} ${t.instrument}, waiting for somebody to take it` : owns ? `${f7(t.qty, dp)} ${t.instrument} with your loss limited at $${fpx(g.floor)}` : `You cover ${f7(t.qty, dp)} ${t.instrument} below $${fpx(g.floor)}`}
+        title={st === "Open" ? `${f7(t.qty, dp)} ${t.instrument}, waiting for somebody to take it` : isEven(t) ? `${f7(t.qty, dp)} ${t.instrument}${owns ? "" : " of somebody else"}, half and half from $${fpx(g.start_price)}` : owns ? `${f7(t.qty, dp)} ${t.instrument} with your loss limited at $${fpx(g.floor)}` : `You cover ${f7(t.qty, dp)} ${t.instrument} below $${fpx(g.floor)}`}
         sub={
           st === "Settled"
             ? `The price was $${fpx(g.settle_price)}. ${g.to_owner > 0n ? `${owns ? "You received" : "You paid"} $${f7(g.to_owner)}.` : g.to_seller > 0n ? `${owns ? "The seller received" : "You earned"} ${f7(g.to_seller, 7)} ${t.instrument}, worth $${f7((g.to_seller * g.settle_price) / 10_000_000n)}.` : "Nobody owed anything."}`
             : st === "Voided" ? "No valid price that day. Both sides got back what they locked."
-              : st === "Open" ? nowS >= Number(t.valid_until) ? `Nobody took it in time. Take back your ${t.instrument}.` : `You lose at most ${t.loss_bps / 100}% · until ${when(t.expiry)}`
+              : st === "Open" ? nowS >= Number(t.valid_until) ? `Nobody took it in time. Take back your ${t.instrument}.` : `${isEven(t) ? "All gains and losses half and half" : `You lose at most ${t.loss_bps / 100}%`} · until ${when(t.expiry)}`
                 : nowS >= due ? "The date has passed. This is settled and paid automatically; you can also do it now."
                   : nowS >= Number(t.expiry) ? "The date has passed. The result comes within about 10 minutes."
-                    : `Counts on ${when(t.expiry)} (${rel(t.expiry)}) · ${owns ? "the seller gets" : "you get"} ${t.share_bps / 100}% of a gain above $${fpx(g.gain_from)}${owns ? "" : ` · $${f7(g.locked)} locked`}`
+                    : `Counts on ${when(t.expiry)} (${rel(t.expiry)}) · ${isEven(t) ? "every gain and loss is shared equally" : `${owns ? "the other side gets" : "you get"} half of a gain above $${fpx(g.gain_from)}`}${owns ? "" : ` · $${f7(g.locked)} locked`}`
         }
         action={st === "Open" ? <Button kind="ghost" onClick={() => cancelGain(g.id)} disabled={tx.busy}>Take it back</Button> : st === "Active" && nowS >= due ? <Button onClick={() => collectGain(g)} disabled={tx.busy}>Get result</Button> : undefined}
       />

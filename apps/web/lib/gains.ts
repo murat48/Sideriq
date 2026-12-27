@@ -12,6 +12,8 @@ export interface GainTerms {
   qty: bigint;
   /** percentages count from the price at which somebody accepts */
   loss_bps: number;
+  /** the other side's part of the rest of a fall */
+  cover_bps: number;
   keep_bps: number;
   share_bps: number;
   expiry: bigint;
@@ -43,20 +45,26 @@ export interface Deal {
 /** Calls a smart account's policy must allow. */
 export const GAIN_CALLS = ["accept", "cancel", "claim_to", "create"];
 /**
- * The one rule of the Price floors page: the owner loses at most X, keeps the first Y of a gain, and shares the rest half and half.
- * The seller locks the whole floor, so "at most" holds however deep the fall is. The contract also allows other shares.
+ * The Price floors page offers two rules. "Limit my loss": the owner loses at most X, keeps the first Y of a gain, and shares the rest half and half.
+ * The other side pays all of a deeper fall and locks the whole floor, so "at most" holds however deep it is.
+ * "Half and half": every gain and every loss is shared equally, whatever its size. The contract also allows other terms.
  */
 export const HALF_BPS = 5_000;
+type Shares = Pick<GainTerms, "loss_bps" | "cover_bps" | "keep_bps" | "share_bps">;
+export const EVEN: Shares = { loss_bps: 0, cover_bps: HALF_BPS, keep_bps: 0, share_bps: HALF_BPS };
+export const isEven = (t: Shares) => t.loss_bps === 0 && t.keep_bps === 0 && t.cover_bps === HALF_BPS && t.share_bps === HALF_BPS;
+export const isLimit = (t: Shares) => t.loss_bps > 0 && t.cover_bps === 10_000 && t.share_bps === HALF_BPS;
 
 /** Y for a given X and time, so that both sides give about as much as they get. On the simulated price they are equal. null: no fair Y exists. */
 export const fairKeep = (P: Product, lossBps: number, secs: number) => (P.fixture ? lossBps : balancedKeep(lossBps, secs, SHARE_VOL[P.id] ?? SHARE_VOL.TGOLD));
 
-export interface Split { qty: bigint; from: bigint; floor: bigint; gain_from: bigint; share_bps: number; locked: bigint }
+export interface Split { qty: bigint; from: bigint; floor: bigint; gain_from: bigint; cover_bps: number; share_bps: number; locked: bigint }
 /** What the terms mean if somebody accepts at this price, rounded as the contract does. */
-export function splitAt(t: Pick<GainTerms, "qty" | "loss_bps" | "keep_bps" | "share_bps">, price: bigint): Split {
+export function splitAt(t: Shares & { qty: bigint }, price: bigint): Split {
   const floor = (price * BigInt(10_000 - t.loss_bps)) / 10_000n;
   const gain_from = (price * BigInt(10_000 + t.keep_bps) + 9_999n) / 10_000n;
-  return { qty: t.qty, from: price, floor, gain_from, share_bps: t.share_bps, locked: (t.qty * floor + S7 - 1n) / S7 };
+  const whole = (t.qty * floor + S7 - 1n) / S7;
+  return { qty: t.qty, from: price, floor, gain_from, cover_bps: t.cover_bps, share_bps: t.share_bps, locked: (whole * BigInt(t.cover_bps) + 9_999n) / 10_000n };
 }
 export const worth = (qty: bigint, price: bigint) => (qty * price) / S7;
 
@@ -79,7 +87,7 @@ export async function gainCredits(who: string, deals: Deal[]): Promise<{ token: 
 
 /** Dollars each side gets at this price, as the contract computes it. */
 export function resultAt(t: Split, price: bigint) {
-  const toOwner = price >= t.floor ? 0n : worth(t.qty, t.floor - price);
+  const toOwner = price >= t.floor ? 0n : (worth(t.qty, t.floor - price) * BigInt(t.cover_bps)) / 10_000n;
   const rise = price <= t.gain_from ? 0n : worth(t.qty, price - t.gain_from);
   return { toOwner, toSeller: (rise * BigInt(t.share_bps)) / 10_000n };
 }

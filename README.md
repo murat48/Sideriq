@@ -21,12 +21,13 @@ SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three
 - **Someone who will sell their gold soon**, for a house, a wedding or a debt in dollars, and does not want to receive far less on that day. They limit the loss without paying a fee. Someone who keeps gold for years and counts in ounces does not need this, and the page says so.
 - **Someone with idle dollars** who expects the price to rise and is ready to take the other side: they get half of a large gain, and pay for a large fall.
 
-The hard part is the last group. A floor exists only if somebody sells it, and on testnet the only regular seller is our own demo bot. We have not tested demand with real users.
+The hard part is the last group. A floor exists only if somebody sells it, and on testnet the only regular seller is our own demo bot. We have not tested demand with real users. With a limited loss, the other side carries the rare large fall and earns nothing extra for it, and locked dollars earn no interest. **Next steps:** let those dollars wait in the bond token and keep what it earns, and let the two sides agree on a share other than half; the contract already accepts any share of a fall, and up to half of a gain.
 
 ## The options venue and its oracle guards
 
 - **Between users.** SIDERIQ is the venue, not the insurer, and guarantees nothing itself. The other side is another user, who locks the full payout first and can lose it. A daily plan can also buy a floor for a fee, which is a put option. A floor counts once, on its date. No leverage, no margin, no crypto options: only real-world assets.
 - **Protection without a fee, in one sentence.** You can lose at most, say, $20; the first $12 of a gain is yours; anything above it you share half and half with the person who covers you. The owner of the gold posts a listing; somebody with dollars picks it and locks enough to pay for any fall. The $12 is not a taste: it is computed from the loss and the length of time so that both sides give about as much as they get. The contract has no admin and takes no fee. After a large gain, that half is taken from the gold, so the owner has a little less gold, worth more; **My gold** offers to buy the missing part back with dollars, and after a fall to buy more gold with the dollars received.
+- **Or simply half and half.** The owner can instead choose to share every gain and every loss equally, whatever the amount. Both sides then get and give exactly the same, and the other side locks only half of the value. It halves the risk; it does not limit it.
 - **No good price, no trade.** The contracts refuse a price that is stale, two gold sources more than 0.5% from their mean, and a pool more than 1% above the market. If there is no valid price at the end, the floor is void and its fee goes back.
 - **Nobody can move the money.** Contracts hold it for the user's account only, and check that they can pay everyone after every transfer. Admin keys cannot touch deposits, and anyone may run the bot's transactions, because the contracts check price, amount and target themselves.
 
@@ -89,7 +90,7 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 
 **Then one rule: half and half**, still on the earlier version. An owner accepted to lose at most 3.67 dollars on 0.0552 oz of demo gold; the seller [locked 180 TESTUSD](https://stellar.expert/explorer/testnet/tx/f4a2aec51d23ebd6867e0879e2665d95c2c98c81f35f1b4e277a6d8e880d2b6f) for the whole fall. The simulated price [rose from $3,326 to $3,689](https://stellar.expert/explorer/testnet/tx/a6e05775e581f6e4bf18b3253c63cf4ebf257e4e40290ef6b89255f80e53e578), a gain of 20.05. The first 3.67 were the owner's, and the other 16.37 were halved: 11.87 for the owner, 8.18 for the seller.
 
-**Now: the owner posts a listing, somebody with dollars takes it.** Current version, same simulated price, 2% most to lose, 6 to 8 minutes. On Demo gold the first gain equals the most to lose; on real assets it is computed from the loss and the time. The starts were chosen to show each ending, and all accounts are ours:
+**Now: the owner posts a listing, somebody with dollars takes it.** Same simulated price, 2% most to lose, 6 to 8 minutes. On Demo gold the first gain equals the most to lose; on real assets it is computed from the loss and the time. The starts were chosen to show each ending, and all accounts are ours:
 
 | | Listing taken | Price | Owner | The other side |
 |---|---|---|---|---|
@@ -97,13 +98,15 @@ Two test accounts of ours used the **Price floors** page with **Demo gold** (FIX
 | Rise, our demo bot lists | [197.98 TESTUSD locked](https://stellar.expert/explorer/testnet/tx/b8b0e108ded3377ad93a8df7db87ed13b4f035bf1ec05cedc7f6292f19a1c040) | $3,367 → [$3,769](https://stellar.expert/explorer/testnet/tx/510e3c7eb5d4a3d122476aaa97473c969dddcb52f574002e993344f4668d6f40) | +14.09 of a gain of 24.14 | [+10.05](https://stellar.expert/explorer/testnet/tx/5109a3634e2fa07f1788d0ebaf2a98983c9113c797532c36d7fc01bde27106ac), paid in demo gold |
 | In between, two accounts, no bot between them | [164.98 TESTUSD locked](https://stellar.expert/explorer/testnet/tx/eed66cddde6c0c3398bca7fa1035cbc9fa3f409f19207585a53540cd96985e95) | $3,367 → [$3,326](https://stellar.expert/explorer/testnet/tx/b3dd74b7cfeee3404f5330087797750b2d1d416615bc6883a562578632f365e6) | −2.05 | 0, everything back |
 
+**Half and half, always.** Two more runs of 0.05 oz. The price [fell from $3,769 to $3,689](https://stellar.expert/explorer/testnet/tx/1f163e060bca99acb2f2b20ff73935cc3748f7bf0e3430511b863691660deef3): 4.01 lost, 2.01 by each side. It [rose from $3,326 to $3,833](https://stellar.expert/explorer/testnet/tx/5792d435caf75dd30298c6794f1ec9a5c515504b33450e14c757421cb5dfb6c9): 25.35 gained, 12.67 for each side.
+
 **Keeping the ounces.** After another rise the other side's share left the owner with 0.0478 of 0.05 oz. One button in **My gold** [bought the missing part for 7.77 dollars](https://stellar.expert/explorer/testnet/tx/2cccfd17faba04360efe10d9d828fca8c559e01e48e43c2064cc2489ad233ed8). After the fall above, the same button [turned the 18.39 dollars into about 0.0055 oz more](https://stellar.expert/explorer/testnet/tx/1f096964ef8a043351b122983fe10820ab9ae3b4cf47b4f82a8600de6ebf782d).
 
 **Try it yourself:** `npm run demo`, then **Buy → Demo gold** or **Price floors → Demo gold** (two browser profiles, or one: the demo bot can take your listing or post one for you). The bots need funded testnet identities; see [Commands](#commands) and the [step-by-step guide](docs/DEMO_RUNBOOK.md).
 
 ## What works today (verified on Stellar testnet)
 
-What works ran on testnet; its transactions are recorded in [deployments/testnet-evidence.json](deployments/testnet-evidence.json) and [crosschain-evidence.json](deployments/crosschain-evidence.json). `npm test` runs 171 Rust tests, plus the SDK and EVM tests.
+What works ran on testnet; its transactions are recorded in [deployments/testnet-evidence.json](deployments/testnet-evidence.json) and [crosschain-evidence.json](deployments/crosschain-evidence.json). `npm test` runs 172 Rust tests, plus the SDK and EVM tests.
 
 | | Status |
 |---|---|
@@ -125,7 +128,7 @@ What works ran on testnet; its transactions are recorded in [deployments/testnet
 | **0.2% fee** on daily purchases and switches, fixed at deployment, shown before signing | ✅ testnet: two purchases (fee 0.0987 of 49.97 TESTUSD each) and a switch; the admin withdrew the collected switch fee | `fees` evidence |
 | **Gold price from two sources that must agree** (Reflector mainnet and gold-api.com, within 0.5% of their mean) | ✅ testnet, both relayed by one operator key | `gold_real_price` evidence |
 | Atomic Protected Order: escrow, AMM spot buy and put-spread fill in one tx | ✅ testnet (TEST AMM) | tx `ad89dc93…f442` |
-| **Shared gain**: a floor without a fee. The owner lists an asset and the most they can lose; whoever accepts locks dollars for the whole fall and gets half of a gain above the first part. Its own contract, without admin or fee; starts at the guarded price of the moment it is accepted; settled and paid by the order bot | ✅ testnet, on the simulated price (FIXTURE): a rise, a fall and an ending in between | `shared_gain_listings_demo_gold` evidence; earlier version: `shared_gain_demo_gold`, `shared_gain_half_and_half_demo_gold` |
+| **Shared gain**: a floor without a fee. The owner lists an asset and the most they can lose; whoever accepts locks dollars for the whole fall and gets half of a gain above the first part. Or both share every gain and loss half and half. Its own contract, without admin or fee; starts at the guarded price of the moment it is accepted; settled and paid by the order bot | ✅ testnet, on the simulated price (FIXTURE): a rise, a fall and an ending in between | `shared_gain_listings_demo_gold`, `shared_gain_even_demo_gold` evidence; earlier version: `shared_gain_demo_gold`, `shared_gain_half_and_half_demo_gold` |
 | Same Protected Order routed through live testnet DEXes | ✅ testnet: **Soroswap** router (tx `d7c9390f…fa49`) and **Aquarius** pool (tx `7049debf…8d16`) | `deployments/testnet-evidence.json` |
 | Reflector oracle read directly: TGOLD policy until 2026-12-24, TEUR still, from Reflector FX testnet (`registry.spot_price` = 3652.77) | ✅ testnet, single source | `reflector_oracle_policy` evidence |
 | **Price floor settled and paid automatically** by the order bot from the live Reflector price (position 26, strike 3728.56 set 2% above the market on purpose, settle 3655.45, buyer paid 14.62 TESTUSD) | ✅ testnet | settle `55ecb6c8…072a`, payment `c016ed9d…d40e` |
@@ -258,7 +261,7 @@ npm run demo                # web app at http://localhost:3000 + the always-on c
 
 **Demo start:** `npm install && ./scripts/setup-faucet.sh` (once, enables the in-app TESTUSD faucet) and `npm run demo`, then open http://localhost:3000. The contracts are already deployed on testnet (addresses below). You only need to redeploy if you want your own instance. The step-by-step script is in [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
-Test totals at the time of writing are 193 passing:
+Test totals at the time of writing are 194 passing:
 
 | Suite | Tests |
 |---|---|
@@ -268,7 +271,7 @@ Test totals at the time of writing are 193 passing:
 | order_engine | 14 |
 | auto_buy | 24 (includes a randomized conservation property) |
 | auto_switch | 13 |
-| gain_share | 14 (includes a randomized conservation property) |
+| gain_share | 15 (includes a randomized conservation property) |
 | smart_account | 13 |
 | evm_account / evm_account_factory | 12 / 1 |
 | relay_oracle | 5 |
@@ -286,7 +289,7 @@ Test totals at the time of writing are 193 passing:
 | Options market | `CCKMGEPZYPJXBX4FIYFB5KEV7UV4HLP7PIMBGJ5WM3NCSU4ROSRM6D6V` |
 | Auto-buy plans | `CBZWT7WHMEXWHL4GCGKXL52BGQZCM2SKLYPORAYK6BRN62RC2AJXIG6O` (third version, a floor with every purchase: `CBBRGQTYCC2AWYSRCHQUEGDUXZFE53PXWU7CXBWO6WMXNCS6GDIKUIPX`; second version: `CCWK6NPBXLSVMQAS6EINGE3SSMER3HTQ5N54LOWTGHBIMWAZGBDMHOZI`; first version, no fee: `CDDRD7PDNSH2R5T6FO37AYBEKWVAS3D5NUPQ7X2RLKKBDOFWJJLMZ6GY`) |
 | Switch orders | `CBTQNAIAX5MFYDFLSMX5RMUBKLJAUILHVRYIR4A5LLDFUJFFS5ANPR7B` (second version: `CATAUJSDJWK44EWU6456SEUDF5DPCPVKOWTYXSQ5QX57I3S6WFB3U7D2`; first version, no fee: `CCEO2CIZQGXFPCPRLLLGAPM63B5WM3DIIFWEVNKQAQIAWFG2H3SYCOR4`) |
-| Shared gains | `CDY5IHRRCFMF5LHN6B4W3PZIIL3S3Z5G2Y7XKBFZPXTJFSFAVWM4KKWD` (first version, offers from the seller: `CDJGV4C7O4FWIPLIKGSBAIQFQJK2H35RD6IEHL6AWU5KWMHPFMABQSBO`) |
+| Shared gains | `CC5YJHWUYVPDBJY5H5SVYSBWNHCB4RUHBB2PZ2C4OXB573T3VQDLF73B` (second version, limited loss only: `CDY5IHRRCFMF5LHN6B4W3PZIIL3S3Z5G2Y7XKBFZPXTJFSFAVWM4KKWD`; first version, offers from the seller: `CDJGV4C7O4FWIPLIKGSBAIQFQJK2H35RD6IEHL6AWU5KWMHPFMABQSBO`) |
 | Order engine | `CC5CF72Q2DO75777PQGGWPB3EBLGZLFOQEWCBKAC4A6U7NS26AWRJBZ3` |
 | TEST AMM | `CACEI2DB6ZPVSDP3EJGYM5HEZCCD3YLICZH6JYC7KSJI6SE5BE4F6R7B` |
 | Soroswap adapter / Aquarius adapter | `CDE7H4DS7HV6TD5PYH3QDQQJBAG74G2SF3ASRPQM3TDQCYSQDUR5R7AN` / `CBSHKYPGJSAAIG2KVFYTFRDNBNRZZ3RFLIEPOZEALBCNQSWFTSXVHYW5` |

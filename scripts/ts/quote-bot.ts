@@ -236,7 +236,7 @@ async function openRequested(q: Record<string, string>) {
 }
 
 // ----- shared gains: the bot stands in for the other person --------------------
-interface Deal { id: bigint; owner: string; seller?: string | null; status: [string]; terms: { instrument: string; qty: bigint; loss_bps: number; keep_bps: number; share_bps: number; expiry: bigint; valid_until: bigint } }
+interface Deal { id: bigint; owner: string; seller?: string | null; status: [string]; terms: { instrument: string; qty: bigint; loss_bps: number; cover_bps: number; keep_bps: number; share_bps: number; expiry: bigint; valid_until: bigint } }
 const MAX_TAKE = 5_000_000_000n; // the bot protects at most 500 dollars per listing
 const spotOf = async (product: string) => BigInt(((await call(d.registry, "spot_price", [sym(product)])).value as { price: bigint }).price);
 const oneAtATime = new Map<string, Promise<{ id: string }>>();
@@ -255,7 +255,9 @@ async function takeListing(id: bigint) {
   const x = (await call(d.gain_share, "deal", [u64(id)])).value as Deal;
   const t = x.terms;
   if (x.status[0] !== "Open") throw new Error("this listing is no longer open");
-  if (t.share_bps !== 5_000 || t.keep_bps > t.loss_bps || t.loss_bps < 100) throw new Error("the demo bot takes only half-and-half listings");
+  const even = t.loss_bps === 0 && t.cover_bps === 5_000 && t.keep_bps === 0; // every gain and loss half and half
+  const limit = t.loss_bps >= 100 && t.cover_bps === 10_000 && t.keep_bps <= t.loss_bps;
+  if (t.share_bps !== 5_000 || !(even || limit)) throw new Error("the demo bot takes only the listings this page makes");
   const spot = await spotOf(t.instrument);
   if ((t.qty * spot) / 10_000_000n > MAX_TAKE) throw new Error(`the demo bot protects at most $${Number(MAX_TAKE) / 1e7} at once`);
   const r = await send(d.gain_share, "accept", [addr(ME), u64(id), i128((MAX_TAKE * 105n) / 100n)]);
@@ -272,7 +274,7 @@ async function listDemoGold() {
   const expiry = Math.ceil((now + 420) / 30) * 30; // the simulated price has a record every 30 seconds
   const bps = xdr.ScVal.scvU32;
   const r = await send(d.gain_share, "create", [addr(ME), struct({
-    instrument: sym("TGOLDSIM"), qty: i128(qty), loss_bps: bps(200), keep_bps: bps(200), share_bps: bps(5_000), expiry: u64(expiry), valid_until: u64(expiry - 60),
+    instrument: sym("TGOLDSIM"), qty: i128(qty), loss_bps: bps(200), cover_bps: bps(10_000), keep_bps: bps(200), share_bps: bps(5_000), expiry: u64(expiry), valid_until: u64(expiry - 60),
   })]);
   listed = { id: String(r.value), until: expiry - 60 };
   log(`shared gain #${r.value}: listed ${usd(qty)} TGOLDSIM (FIXTURE price) -> ${explorer(r.hash)}`);

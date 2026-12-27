@@ -10,7 +10,7 @@ import { TopUp } from "./TopUp";
 import { useAct } from "@/lib/act";
 import { D } from "@/lib/config";
 import { f7, fpx, rel, usd2 } from "@/lib/format";
-import { HALF_BPS, fairKeep, splitAt, worth, type Deal } from "@/lib/gains";
+import { fairKeep, isEven, isLimit, splitAt, worth, type Deal } from "@/lib/gains";
 import { usePrepareGain } from "@/lib/prepare";
 import type { Product } from "@/lib/products";
 import { askDemoBot } from "@/lib/quotes";
@@ -33,7 +33,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
   const short = !!P.fixture;
 
   const now = Date.now() / 1000;
-  const open = (deals ?? []).filter((d) => d.status[0] === "Open" && d.terms.instrument === P.id && Number(d.terms.valid_until) > now && d.terms.share_bps === HALF_BPS);
+  const open = (deals ?? []).filter((d) => d.status[0] === "Open" && d.terms.instrument === P.id && Number(d.terms.valid_until) > now && (isEven(d.terms) || isLimit(d.terms)));
   const items = open.filter((d) => d.owner !== w.actor)
     .sort((a, b) => Number(a.owner === D.demo_writer) - Number(b.owner === D.demo_writer) || Number(b.id - a.id));
   const d = items.find((x) => x.id === sel) ?? items[0] ?? null;
@@ -43,7 +43,8 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
   const max = t ? (t.locked * 105n) / 100n : 0n;
   const poor = !!t && usd !== null && usd < max;
   const tooMuch = !!t && dollars.limit !== null && dollars.limit < max;
-  const fair = d ? fairKeep(P, d.terms.loss_bps, Number(d.terms.expiry) - now) : null;
+  const even = !!d && isEven(d.terms);
+  const fair = d && !even ? fairKeep(P, d.terms.loss_bps, Number(d.terms.expiry) - now) : null;
 
   async function ask() {
     setAsking("…");
@@ -83,7 +84,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
                 onSelect={() => { setSel(x.id); setDone(false); }}
                 title={<>{f7(x.terms.qty, P.qtyDp)} {P.unit}{spot && `, worth $${usd2(worth(x.terms.qty, spot))}`}</>}
                 sub={<>Until {until(x.terms.expiry, short)} ({rel(x.terms.expiry)}) · {x.owner === D.demo_writer ? "demo bot" : <>by <Addr a={x.owner} n={4} /></>}</>}
-                side={<><strong className="block">after {x.terms.loss_bps / 100}%</strong>you pay for a fall</>}
+                side={isEven(x.terms) ? <><strong className="block">half and half</strong>gains and losses</> : <><strong className="block">after {x.terms.loss_bps / 100}%</strong>you pay for a fall</>}
               />
             ))}
             {shown.length < items.length && <Button kind="ghost" onClick={() => setAll(true)}>Show all {items.length}</Button>}
@@ -109,9 +110,18 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
           {t ? (
             <>
               <ul className="mt-2 divide-y divide-paper/15">
+                {even ? (
+                  <>
+                    <Outcome when="If the price rises" what="Half is yours" note="of the whole gain" />
+                    <Outcome when="If the price falls" what="You pay half" note="of the whole fall" bad />
+                  </>
+                ) : (
+                  <>
                 <Outcome when={`${P.name} rises above $${fpx(t.gain_from)}`} what="Half is yours" note="of the gain above that price" />
                 <Outcome when="It stays in between" what="$0" note="you get all your dollars back" bad />
                 <Outcome when={`It falls below $${fpx(t.floor)}`} what="You pay" note="the rest of the fall" bad />
+                  </>
+                )}
               </ul>
               <SplitTable t={t} name={P.name} you="seller" />
             </>
@@ -123,7 +133,7 @@ export function CoverSomebody({ product: P, deals, error, spot, usd, refresh, on
           </div>
           {tooMuch && <p className="mt-3 text-sm">Your account can send at most ${f7(dollars.limit)} now.</p>}
           <p className="mt-4 text-sm text-slab-mute">
-            You can lose all ${t ? usd2(t.locked) : "—"}, but only if the price goes to zero. {fair !== null && d.terms.keep_bps <= fair
+            You can lose all ${t ? usd2(t.locked) : "—"}, but only if the price goes to zero. {even ? "Both sides get and give the same. " : fair !== null && d.terms.keep_bps <= fair
               ? short ? "The price is simulated. " : "By our estimate, this listing is balanced: your half of the gains is worth about as much as the falls you cover. "
               : "By our estimate, this listing favours the owner. "}
             It starts at the price of this moment. Your dollars come back {short ? "after" : "on"} {until(d.terms.expiry, short)}, less what you owe.

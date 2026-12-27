@@ -68,20 +68,22 @@ The spot leg's slippage is bounded by `min_qty_out` and `limit_price`. The optio
 
 ## Shared gain (`gain_share`)
 
-The owner lists a quantity `Q` with three percentages: the part of a fall they carry, `l` (0.01% to 50%), the part of a rise they keep alone, `k` (0 to 100%), and the share `s` of the rest that they give (up to 50%). When somebody accepts, the reference price `P` of that moment fixes the floor `F = P × (1 − l)`, rounded down, and `G = P × (1 + k)`, rounded up. At the settlement price `S`:
+The owner lists a quantity `Q` with four percentages: the first part of a fall they carry alone, `l` (0 to 50%), the other side's part of the rest of it, `c` (up to 100%), the first part of a rise they keep alone, `k` (0 to 100%), and the share `s` of the rest that they give (up to 50%). When somebody accepts, the reference price `P` of that moment fixes the floor `F = P × (1 − l)`, rounded down, and `G = P × (1 + k)`, rounded up. At the settlement price `S`:
 
 | | Amount | Rounding |
 |---|---|---|
 | Owner locks | `Q` of the asset | exact |
-| The other side locks | `Q × F` dollars | up |
-| Owner receives, `S < F` | `Q × (F − S)` dollars | down |
+| The other side locks | `c × Q × F` dollars | up |
+| Owner receives, `S < F` | `c × Q × (F − S)` dollars | down, at every step |
 | The other side receives, `S > G` | `s × Q × (S − G) / S` of the asset | down, at every step |
 
 Both obligations are always covered: the first is at most the dollars locked, and the second is at most `Q × (S − G) / S / 2 < Q`. `F ≤ P ≤ G` means that at most one of them is not zero. Everything else returns to the side that locked it, so the two payouts and the two refunds add up exactly to the two deposits. If there is no valid price within 24 hours, both sides get their deposit back.
 
-In option terms the owner holds a put struck at `F` and has sold a fraction `s` of a call struck at `G`; no premium changes hands.
+In option terms the owner holds a fraction `c` of a put struck at `F` and has sold a fraction `s` of a call struck at `G`; no premium changes hands.
 
-**Balance.** The page fixes `s = 50%` and computes `k`, so that the two are worth about the same. With `σ = vol × √T` and `h(d)` the average excess of a standard normal variable over `d`, it solves `h(k / σ) = 2 × h(l / σ)` (`balancedKeep` in `packages/sdk/src/pricing.ts`) and rounds `k` down to 0.1%. The yearly volatilities are fixed: gold 20%, silver 45%, euro 8%, bond token 2%. For $200 of gold and a loss of at most $20, the owner keeps the first $19 for a week, $17 for a month and $12 for three months. If even `k = 0` is not enough (a small loss over a long time), the page says that the listing is not balanced. This is an estimate: the model is symmetric, has no trend and no dealer's margin, and real volatility changes. The contract does not check it; whoever accepts sees the table and whether the listing is balanced. Demo gold follows a simulated wave, so there the page simply uses `k = l`.
+**Half and half.** `l = k = 0` and `c = s = 50%`: `F = G = P`, and each side ends with exactly half of the change, `Q × (S − P) / 2`, but for rounding. The other side locks `Q × P / 2`. This is the same as the other side holding half of the asset, so no estimate of volatility is needed. The owner's loss is halved, not limited.
+
+**Balance of a limited loss.** The page fixes `c = 100%` and `s = 50%`, and computes `k`, so that the two are worth about the same. With `σ = vol × √T` and `h(d)` the average excess of a standard normal variable over `d`, it solves `h(k / σ) = 2 × h(l / σ)` (`balancedKeep` in `packages/sdk/src/pricing.ts`) and rounds `k` down to 0.1%. The yearly volatilities are fixed: gold 20%, silver 45%, euro 8%, bond token 2%. For $200 of gold and a loss of at most $20, the owner keeps the first $19 for a week, $17 for a month and $12 for three months. If even `k = 0` is not enough (a small loss over a long time), the page says that the listing is not balanced. This is an estimate: the model is symmetric, has no trend and no dealer's margin, and real volatility changes. The contract does not check it; whoever accepts sees the table and whether the listing is balanced. Demo gold follows a simulated wave, so there the page simply uses `k = l`.
 
 ## Protocol fees
 
