@@ -10,7 +10,7 @@ SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three
 
 | Step | What it does | Proof |
 |---|---|---|
-| **1. Buy** | An amount every day, for as many days as you choose. Stop at any time and the rest comes back. | Signed once: [first purchase](https://stellar.expert/explorer/testnet/tx/2d9ec559ac13c6189a7fe10541b726f9ab6620bd2398cd2476461417da2e459c), [the next one 24 hours later](https://stellar.expert/explorer/testnet/tx/c907fc8e48b60d18b9bcc0c4b6eaa1d466b66fd10f1e7e1a681c3d5d366fdd68) |
+| **1. Buy** | An amount every day, for as many days as you choose. Stop at any time and the rest comes back. | Signed once: [first purchase](https://stellar.expert/explorer/testnet/tx/2d9ec559ac13c6189a7fe10541b726f9ab6620bd2398cd2476461417da2e459c), then every 24 hours the [second](https://stellar.expert/explorer/testnet/tx/c907fc8e48b60d18b9bcc0c4b6eaa1d466b66fd10f1e7e1a681c3d5d366fdd68), [third](https://stellar.expert/explorer/testnet/tx/ca62d99e4e77b6e36f23e8191e5909d90d35e7f7349b0a00a97d5d0fa4b36448) and [fourth](https://stellar.expert/explorer/testnet/tx/b9d11d164a55fed252db4b73bb31cab6fb281ef6b2184ff35950f36fc3a0f7f7) |
 | **2. Protect** (optional) | A price floor: a put option whose seller locks the full payout first. | At the real gold price a floor [settled](https://stellar.expert/explorer/testnet/tx/55ecb6c8ac7958298ada225a31ce1eabbe4adf659b2a1f78232048c6fc2a072a) and [paid $14.62](https://stellar.expert/explorer/testnet/tx/c016ed9d4fed98d405d86e7981574b1a8fa3d2adb169c8181dcc4a8f1653d40e), with no action by the user ¹ |
 | **3. Rotate** (optional) | At your target the gold is sold and all of the money buys a bond token, in one transaction. | Bought, then [sold at +5% into the bond token](https://stellar.expert/explorer/testnet/tx/6c74edcbce4d8774cacd48446f2864728dad4aed9716d0684eca120bd12ed77e) under three minutes later ² |
 
@@ -123,7 +123,7 @@ Each address opens in the block explorer.
 | | Status on Stellar testnet |
 |---|---|
 | Buy, protect and rotate with one signature | ✅ [at the real gold price](https://stellar.expert/explorer/testnet/tx/bc24d985051fbeecd554a6299bb136a2d9913320ddcf6298607e54a89179d72b) with a +0.01% test target; at +5% only on the simulated price |
-| Purchases every 24 hours | ✅ two so far; the 7-day plan is still running |
+| Purchases every 24 hours | ✅ four so far; the 7-day plan is still running |
 | Price floors and shared gains, settled and paid | ✅ also between two accounts with no bot; shared gains only on the simulated price |
 | Trades on Soroswap and Aquarius | ✅ real testnet exchanges, pools filled by us |
 | ML-DSA, MetaMask and Stellar wallet accounts | ✅ not every wallet has been tried by hand |

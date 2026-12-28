@@ -958,5 +958,13 @@
     "accept_tx": "8523c8cd377690a551fec6cbb58a9910398e86327e35c46308ae8734c60ea1ed",
     "tx": "b995b72056ef7b8839e8454f0b8253e4e40707748526ad93b2d3634d0470ea1c",
     "paid_tx": "d8d679182ed7a4b68bf8be0ca868a0e241bafce1103685d91a9066b9afbd943b"
+  },
+  {
+    "at": "2026-12-28T21:29:15.625Z",
+    "key": "daily_plan_four_days",
+    "summary": "Plan #7 (gold, 7 days, one signature): the third and fourth purchases came at 24-hour intervals, made by the order bot, 50 TESTUSD each. The fourth received 0.0138578 TGOLD, against 0.0136824 the day before. The plan is still running",
+    "plan": "7",
+    "third_buy_tx": "ca62d99e4e77b6e36f23e8191e5909d90d35e7f7349b0a00a97d5d0fa4b36448",
+    "tx": "b9d11d164a55fed252db4b73bb31cab6fb281ef6b2184ff35950f36fc3a0f7f7"
   }
 ]
