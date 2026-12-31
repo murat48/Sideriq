@@ -204,7 +204,7 @@ export async function submit(opts: {
         cpuInsns: (sim as { cost?: { cpuInsns?: string } }).cost?.cpuInsns,
       };
     }
-    if (r.status === "FAILED") throw new Error(`Transaction ${sent.hash} failed on-chain`);
+    if (r.status === "FAILED") throw new Error(`The network did not carry out this transaction, and nothing was taken except the small network fee. Something may have changed at the same moment, such as the price or another order. Please try again. (Transaction ${sent.hash})`);
   }
   throw new Error(`Timed out waiting for ${sent.hash}`);
 }
