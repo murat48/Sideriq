@@ -4,7 +4,7 @@
 
 **Buy gold every day, protect it if you want, and rotate into bonds. One signature.**
 
-**[Try it live: sideriq.vercel.app](https://sideriq.vercel.app)** · nothing to install, no wallet needed, Stellar testnet
+**[Try it live: sideriq.vercel.app](https://sideriq.vercel.app)** · nothing to install, no wallet needed, Stellar testnet · **[Run your own copy](#try-it)** in about 10 minutes
 
 SIDERIQ is an app on Stellar for people who save in gold. A plan has up to three steps, and each one has run on testnet:
 
@@ -154,6 +154,8 @@ npm install
 npm run sandbox     # once, about 7 minutes: creates your keys and deploys your contracts
 npm run demo        # the app and your bots: http://localhost:3000
 ```
+
+Then open http://localhost:3000 and do the same as in step 1: create an ML-DSA account, get test dollars, buy Demo gold. This copy does not depend on our computer.
 
 No key has to be written into a file. Without `npm run sandbox` the app uses our contracts and bots, and the Stellar CLI is not needed. [Keys, bots and settings](docs/SETUP.md)
 
